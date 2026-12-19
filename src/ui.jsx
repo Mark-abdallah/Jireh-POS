@@ -10,7 +10,7 @@ export const today = () => new Date().toLocaleDateString('en-CA');
 export const can = (user, feature) => user?.role === 'owner' || !!user?.features?.includes(feature);
 
 // بنصغّر الصورة قبل ما تتبعت (صورة الحضور أو الكشف الطبي)
-export function shrinkImage(file, size = 900, type = 'image/jpeg') {
+export function shrinkImage(file, size = 900) {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => {
@@ -20,7 +20,7 @@ export function shrinkImage(file, size = 900, type = 'image/jpeg') {
       canvas.height = Math.round(image.height * scale);
       canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
       URL.revokeObjectURL(image.src);
-      resolve(canvas.toDataURL(type, 0.7));
+      resolve(canvas.toDataURL('image/jpeg', 0.7));
     };
     image.onerror = () => reject(new Error('الصورة مش مقروءة'));
     image.src = URL.createObjectURL(file);

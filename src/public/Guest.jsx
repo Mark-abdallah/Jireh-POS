@@ -1,11 +1,10 @@
 // منيو الزبون على موبايله بعد ما يصوّر كود الترابيزة
-import { Loader, Brand, useBrand } from '../Logo';
+import { Loader } from '../Logo';
 import { useEffect, useState } from 'react';
 import { Modal, fmt } from '../ui';
 import { ask } from './api';
 
 export default function Guest({ table, tableKey }) {
-  const brand = useBrand(ask);
   const [menu, setMenu] = useState(null);
   const [category, setCategory] = useState(null);
   const [cart, setCart] = useState([]);
@@ -51,7 +50,7 @@ export default function Guest({ table, tableKey }) {
 
   return (
     <div className="public">
-      <header><h1><Brand brand={brand} /></h1><b>ترابيزة {table}</b></header>
+      <header><h1>Jireh</h1><b>ترابيزة {table}</b></header>
       {message && <div className="notice">{message}</div>}
       <div className="chips">{categories.map((c) => <button key={c} className={c === current ? 'on' : ''} onClick={() => setCategory(c)}>{c}</button>)}</div>
       <div className="menu-list">

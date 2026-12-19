@@ -1,75 +1,37 @@
-// الهوية: شعار المحل هو اللي بيظهر في كل حتة. علامة البرنامج بتظهر بس قبل ما المحل يحط شعاره (التفعيل وأول تشغيل)
-import { useEffect, useState } from 'react';
-import { productName } from '../package.json';
-import { applyTheme } from './theme';
-import { splitLogo } from './trace';
+// لوجو Jireh مرسوم SVG علشان يتحرك في شاشة التحميل
+const RAYS = [-150, -120, -90, -60, -30];
+const LEAVES = [[0, 150], [1, 138], [0, 126], [1, 114], [0, 102], [1, 90]];
 
-// آخر شعار وألوان اتعرفوا، محفوظين على الجهاز علشان الشاشة الافتتاحية تظهر بيهم على طول
-let current = (() => { try { return JSON.parse(localStorage.getItem('brand')) || null; } catch { return null; } })();
-if (current) applyTheme(current.theme);
-
-export function setBrand(brand) {
-  current = brand;
-  applyTheme(brand?.theme);
-  try { localStorage.setItem('brand', JSON.stringify(brand)); } catch { /* الشعار كبير على التخزين: هيظهر بعد التحميل */ }
-}
-
-export function ProductMark({ className = '' }) {
+export function Logo({ animate = false, tagline = true, className = '' }) {
+  const cx = 128;
+  const cy = 118;
   return (
-    <div className={`product-mark ${className}`} data-keep="1">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M5 9h12v5a6 6 0 0 1-12 0zM17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M11 3v3M14 3v3" />
-      </svg>
-      <span>{productName}</span>
-    </div>
+    <svg className={`logo${animate ? ' animate' : ''} ${className}`} viewBox="20 30 260 170" role="img" aria-label="Jireh" data-keep="1">
+      <g className="rays" stroke="#97432a" strokeWidth="3.2" strokeLinecap="round">
+        {RAYS.map((a, i) => {
+          const r = (a * Math.PI) / 180;
+          return <line key={a} style={{ '--i': i }} x1={cx + Math.cos(r) * 52} y1={cy + Math.sin(r) * 52} x2={cx + Math.cos(r) * 80} y2={cy + Math.sin(r) * 80} />;
+        })}
+      </g>
+      <path className="arc" d={`M${cx - 44},${cy} A44,44 0 0 1 ${cx + 44},${cy}`} fill="none" stroke="#97432a" strokeWidth="3.5" strokeLinecap="round" />
+      <g className="sprig" stroke="#5d6b3a" fill="#5d6b3a">
+        <path d="M62 172 C60 140 58 112 62 84" fill="none" strokeWidth="2.4" strokeLinecap="round" />
+        {LEAVES.map(([side, y], i) => (
+          <ellipse key={y} style={{ '--i': i }} cx={side ? 70 : 53} cy={y} rx="8" ry="3.4" transform={`rotate(${side ? -35 : 35} ${side ? 70 : 53} ${y})`} stroke="none" />
+        ))}
+      </g>
+      <text className="word" x="160" y="168" textAnchor="middle" fill="#97432a" fontFamily="Didot, 'Bodoni MT', Georgia, serif" fontSize="66" fontWeight="500">Jireh</text>
+      {tagline && <text className="tag" x="160" y="192" textAnchor="middle" fill="#3a2a1f" fontFamily="'Segoe UI', sans-serif" fontSize="10.5" letterSpacing="3.2">PURE . FRESH . HONEST</text>}
+    </svg>
   );
 }
-
-// شعار المحل لو اترفع، وإلا اسمه، وإلا علامة البرنامج
-export function Brand({ brand = current, className = '' }) {
-  if (brand?.logo) return <img className={`brand-logo ${className}`} src={brand.logo} alt={brand.name} data-keep="1" />;
-  if (brand?.name) return <span className={`brand-name ${className}`} data-keep="1">{brand.name}</span>;
-  return <ProductMark className={className} />;
-}
-
-export const hasLogo = () => !!current?.logo;
-
-// شعار المحل متقسم لأجزائه، وكل جزء بيتحرك زي لوجو Jireh القديم (ترسم/تتهز/تطلع). لو الصورة مش مناسبة: بتطلع مرة واحدة
-export function AnimatedLogo({ brand = current, className = '' }) {
-  const [shape, setShape] = useState(undefined);
-  useEffect(() => {
-    let live = true;
-    setShape(undefined);
-    splitLogo(brand?.logo).then((s) => { if (live) setShape(s); });
-    return () => { live = false; };
-  }, [brand?.logo]);
-  if (!brand?.logo) return <Brand brand={brand} className={className} />;
-  if (shape === undefined) return <div className={`logo-anim ${className}`} />;
-  if (!shape) return <div className={`logo-anim ${className}`} data-keep="1"><img className="part rise whole" src={brand.logo} alt={brand.name} /></div>;
-  return (
-    <div className={`logo-anim ${className}`} data-keep="1" style={{ aspectRatio: `${shape.w} / ${shape.h}` }} role="img" aria-label={brand.name}>
-      {shape.parts.map((p, k) => (
-        <img key={k} className={`part ${p.kind}`} src={p.src} alt="" style={{ left: `${p.left}%`, top: `${p.top}%`, width: `${p.width}%`, height: `${p.height}%`, '--i': p.i ?? 0, '--d': `${p.delay ?? 0}s`, '--ox': `${p.ox}%`, '--oy': `${p.oy}%` }} />
-      ))}
-    </div>
-  );
-}
-
-export const Logo = ({ className = '' }) => <Brand className={className} />;
 
 export function Loader({ full = false, text }) {
   return (
     <div className={full ? 'loader full' : 'loader'} data-keep="1">
-      {full ? <AnimatedLogo className="loader-brand" /> : <Brand className="loader-brand" />}
+      <Logo animate tagline={full} />
       <div className="loader-bar"><i /></div>
       {text && <p>{text}</p>}
     </div>
   );
-}
-
-// صفحات الموبايل بتجيب شعار المحل وألوانه من السيرفر
-export function useBrand(ask) {
-  const [brand, setState] = useState(current);
-  useEffect(() => { ask('brand').then((b) => { setBrand(b); setState(b); }, () => {}); }, []);
-  return brand;
 }

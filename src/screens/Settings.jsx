@@ -1,25 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Field, Modal, call, useUi, shrinkImage } from '../ui';
-import { applyTheme, brandColorOf, parseTheme, removeBackground } from '../theme';
-import { AnimatedLogo } from '../Logo';
+import { Field, Modal, call, useUi } from '../ui';
 
 function General() {
   const { run, toast } = useUi();
   const [form, setForm] = useState(null);
   const [printers, setPrinters] = useState([]);
-  const [preview, setPreview] = useState(0);
   useEffect(() => {
     run(async () => {
-      const saved = await call('settings');
-      setForm({ cafeName: '', phone: '', address: '', logo: '', footer: 'شكراً لزيارتكم', width: '80', cashierPrinter: '', kitchenPrinter: '', a4Printer: '', tableCount: 20, ...saved, theme: parseTheme(saved.theme) });
+      setForm({ cafeName: 'Jireh', footer: 'شكراً لزيارتكم', width: '80', cashierPrinter: '', kitchenPrinter: '', a4Printer: '', tableCount: 20, ...(await call('settings')) });
       setPrinters(await call('printers'));
     });
   }, []);
   if (!form) return null;
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
-  // الألوان بتتجرب على الشاشة على طول، وبتتحفظ مع حفظ
-  const setTheme = (theme) => { applyTheme(theme); setForm((f) => ({ ...f, theme })); };
-  const fromLogo = async (logo) => { const c = logo && await brandColorOf(logo); setTheme(c ? { brand: c } : null); };
   const printer = (key, label) => (
     <label className="field"><span>{label}</span>
       <select value={form[key]} onChange={set(key)}>
@@ -29,36 +22,8 @@ function General() {
     </label>
   );
   return (
-    <form className="card narrow" onSubmit={(e) => { e.preventDefault(); run(async () => { await call('saveSettings', form); window.dispatchEvent(new Event('brand-changed')); toast('اتحفظ'); }); }}>
-      <h3>بيانات المحل</h3>
-      <Field label="اسم المحل" value={form.cafeName} onChange={set('cafeName')} />
-      <div className="field"><span>الشعار (بيظهر في البرنامج والإيصالات وصفحات الموبايل)</span>
-        <div className="row">
-          {form.logo ? <img className="logo-preview" src={form.logo} alt="" /> : <small>مفيش شعار — هيتكتب اسم المحل مكانه</small>}
-          <label className="button">{form.logo ? 'تغيير الشعار' : 'رفع شعار'}
-            <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files[0]; e.target.value = ''; if (f) run(async () => { const logo = await removeBackground(await shrinkImage(f, 400, 'image/png')); setForm((x) => ({ ...x, logo })); await fromLogo(logo); }); }} />
-          </label>
-          {form.logo && <button type="button" onClick={() => setPreview(preview + 1)}>شوف الحركة</button>}
-          {form.logo && <button type="button" onClick={() => setForm({ ...form, logo: '' })}>شيل الشعار</button>}
-        </div>
-      </div>
-      <div className="field"><span>ألوان البرنامج</span>
-        <div className="row">
-          <label className="color-pick">اللون الأساسي <input type="color" value={form.theme?.brand || '#97432a'} onChange={(e) => setTheme({ ...form.theme, brand: e.target.value })} /></label>
-          <label className="color-pick">لون القائمة <input type="color" value={form.theme?.side || '#2f2219'} onChange={(e) => setTheme({ brand: form.theme?.brand || '#97432a', side: e.target.value })} /></label>
-          {form.logo && <button type="button" onClick={() => run(() => fromLogo(form.logo))}>خد الألوان من الشعار</button>}
-          {form.theme && <button type="button" onClick={() => setTheme(null)}>الألوان الأصلية</button>}
-        </div>
-      </div>
-      <Field label="التليفون (على إيصال الزبون)" value={form.phone} onChange={set('phone')} />
-      <Field label="العنوان (على إيصال الزبون)" value={form.address} onChange={set('address')} />
-      {preview > 0 && (
-        <Modal title="الشاشة الافتتاحية" onClose={() => setPreview(0)}>
-          <div className="loader full preview-splash"><AnimatedLogo key={preview} brand={{ name: form.cafeName, logo: form.logo }} /></div>
-          <button type="button" onClick={() => setPreview(preview + 1)}>تاني</button>
-        </Modal>
-      )}
-      <h3>الإيصال والطابعات</h3>
+    <form className="card narrow" onSubmit={(e) => { e.preventDefault(); run(async () => { await call('saveSettings', form); toast('اتحفظ'); }); }}>
+      <Field label="اسم الكافيه على الإيصال" value={form.cafeName} onChange={set('cafeName')} />
       <Field label="سطر آخر الإيصال" value={form.footer} onChange={set('footer')} />
       <label className="field"><span>عرض ورق الطابعة</span>
         <select value={form.width} onChange={set('width')}><option value="80">80mm</option><option value="58">58mm</option></select>
@@ -171,31 +136,15 @@ function Users() {
 function Data() {
   const { run, toast } = useUi();
   const [result, setResult] = useState(null);
-  const [lic, setLic] = useState(null);
-  useEffect(() => { call('licenseInfo').then(setLic, () => {}); }, []);
   return (
     <div className="card narrow">
-      {lic && (
-        <>
-          <h3>الترخيص</h3>
-          <p>مرخّص لـ <b>{lic.shop}</b> — {lic.expires ? `لحد ${lic.expires}` : 'دايم'}<br />كود الجهاز: <b dir="ltr" data-keep="1">{lic.machineCode}</b><br />الإصدار: <b dir="ltr" data-keep="1">{lic.version}</b></p>
-          <p><small>التحديث: سطّب الـ Setup الجديد فوق القديم. البيانات والتفعيل بيفضلوا زي ما هم، وبنحفظ نسخة احتياطية أوتوماتيك قبل أول تشغيل للإصدار الجديد.</small></p>
-        </>
-      )}
       <h3>استيراد المنيو والوصفات والخامات</h3>
-      <p>نزّل القالب واملاه بالمنتجات والخامات والوصفات (أو من Google Sheets: ملف ← تنزيل ← Microsoft Excel)، وبعدين استورده. الاستيراد بيعدّل الموجود ويضيف الجديد، وبنحفظ نسخة احتياطية قبله.</p>
-      <div className="row">
-        <button className="primary" onClick={() => run(async () => { const r = await call('importSheet'); if (r) { setResult(r); toast('تم الاستيراد'); } })}>استيراد من ملف xlsx</button>
-        <button onClick={() => run(async () => { if (await call('saveTemplate')) toast('اتحفظ القالب'); })}>تنزيل قالب فاضي</button>
-      </div>
+      <p>المنيو والوصفات متحمّلين جوه البرنامج. للتحديث من Google Sheets: ملف ← تنزيل ← Microsoft Excel (.xlsx)، وبعدين اختاره هنا.</p>
+      <button className="primary" onClick={() => run(async () => { const r = await call('importSheet'); if (r) { setResult(r); toast('تم الاستيراد'); } })}>استيراد من ملف xlsx</button>
       {result && <p>{result.products} منتج، {result.ingredients} خامة، {result.recipeLines} سطر وصفة.{result.missing.length > 0 && ` مش متطابقين: ${result.missing.join('، ')}`}</p>}
       <h3>النسخ الاحتياطي</h3>
       <p>فيه نسخة تلقائية كل يوم. احفظ نسخة على فلاشة من وقت للتاني.</p>
-      <div className="row">
-        <button onClick={() => run(async () => { if (await call('backup')) toast('اتحفظت النسخة'); })}>حفظ نسخة الآن</button>
-        <button className="danger" onClick={() => run(() => call('restore'))}>استرجاع نسخة…</button>
-      </div>
-      <p><small>الاسترجاع بيرجّع البرنامج لوقت النسخة اللي هتختارها، وبيحفظ الوضع الحالي الأول. النسخ التلقائية في فولدر backups.</small></p>
+      <button onClick={() => run(async () => { if (await call('backup')) toast('اتحفظت النسخة'); })}>حفظ نسخة الآن</button>
     </div>
   );
 }

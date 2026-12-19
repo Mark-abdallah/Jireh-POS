@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Ui, Modal, call, can, shrinkImage } from './ui';
-import { applyTheme, brandColorOf, removeBackground } from './theme';
+import { Ui, Modal, call, can } from './ui';
 import { isTablet } from './transport';
 import Purchases from './screens/Purchases';
 import Hr, { SUBS as hrSubs } from './screens/Hr';
@@ -11,13 +10,12 @@ import Drawer from './screens/Drawer';
 import Reports, { SUBS as reportSubs } from './screens/Reports';
 import Settings, { SUBS as settingsSubs } from './screens/Settings';
 import Sales, { SUBS as salesSubs } from './screens/Sales';
-import { Loader, Brand, setBrand, hasLogo } from './Logo';
+import { Logo, Loader } from './Logo';
 import { lang, toggleLang } from './i18n';
 import Payroll, { SUBS as payrollSubs } from './screens/Payroll';
 import Recipes, { SUBS as recipeSubs } from './screens/Recipes';
 import Staff from './screens/Staff';
 import Suppliers from './screens/Suppliers';
-import Help from './screens/Help';
 
 function beep() {
   try {
@@ -81,7 +79,6 @@ const ICONS = {
   purchases: 'M3 4h2l2 11h11l2-8H6M9 20a1 1 0 1 0 0-.1M17 20a1 1 0 1 0 0-.1',
   hr: 'M12 3a3 3 0 1 0 0 .1M5 21v-3a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v3M12 14v7',
   permissions: 'M12 2l8 4v6c0 5-3.5 9-8 10c-4.5-1-8-5-8-10V6zM9 12l2 2 4-4',
-  help: 'M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01',
 };
 const Icon = ({ d }) => <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
 
@@ -100,9 +97,8 @@ const TABS = [
   { id: 'recipes', label: 'الوصفات والتحضيرات', Screen: Recipes, subs: recipeSubs, feature: 'recipes' },
   { id: 'settings', label: 'الإعدادات', Screen: Settings, subs: settingsSubs, feature: 'settings' },
   { id: 'permissions', label: 'الصلاحيات', Screen: Permissions, owner: true },
-  { id: 'help', label: 'دليل الاستخدام', Screen: Help, always: true },
 ];
-const visible = (tab, user) => (tab.always ? true : tab.owner ? user?.role === 'owner' : can(user, tab.feature));
+const visible = (tab, user) => (tab.owner ? user?.role === 'owner' : can(user, tab.feature));
 // الإيجارات لمين يقدر يصرف بس
 const subsOf = (tab, user) => (tab.id === 'payroll' && !can(user, 'payroll_pay') ? tab.subs.filter((s) => s !== 'الإيجارات') : tab.subs);
 
@@ -119,17 +115,7 @@ function AskModal({ ask, done }) {
 }
 
 function Login({ status, onDone, run }) {
-  const [name, setName] = useState(status.needsSetup ? 'صاحب المحل' : status.users[0]?.name);
-  const [shopName, setShopName] = useState('');
-  const [logo, setLogo] = useState('');
-  const [color, setColor] = useState('');
-  // أول تشغيل: الشعار بيتحط والألوان بتتاخد منه، وتقدر تغيّر اللون
-  const pickColor = (c) => { setColor(c); applyTheme(c ? { brand: c } : null); };
-  const pickLogo = (file) => run(async () => {
-    const image = await removeBackground(await shrinkImage(file, 400, 'image/png'));
-    setLogo(image);
-    pickColor(await brandColorOf(image) || '');
-  });
+  const [name, setName] = useState(status.needsSetup ? 'المحاسب' : status.users[0]?.name);
   const [pin, setPin] = useState('');
   const [confirm, setConfirm] = useState('');
   const submit = (e) => {
@@ -137,7 +123,7 @@ function Login({ status, onDone, run }) {
     run(async () => {
       if (status.needsSetup) {
         if (pin !== confirm) throw new Error('الرقمين مش زي بعض');
-        await call('setup', { name, pin, shopName, logo, theme: color ? { brand: color } : null });
+        await call('setup', { name, pin });
       }
       await call('login', { name, pin });
       onDone();
@@ -146,27 +132,18 @@ function Login({ status, onDone, run }) {
   };
   return (
     <form className="login" onSubmit={submit}>
-      <Brand brand={status.needsSetup ? { name: shopName, logo } : status.brand} className="login-brand" />
+      <Logo animate />
       {status.needsSetup ? (
         <>
-          <p>أول تشغيل: حط هوية المحل (الاسم والشعار) واعمل حساب صاحب البيزنس — مفتوح له كل حاجة وبيحدد صلاحيات الباقيين</p>
-          <label className="field"><span>اسم المحل</span><input value={shopName} onChange={(e) => setShopName(e.target.value)} autoFocus /></label>
-          <div className="field"><span>شعار المحل — بيظهر في الشاشة الافتتاحية والإيصالات، وألوان البرنامج بتتاخد منه</span>
-            <div className="row">
-              <label className="button">{logo ? 'تغيير الشعار' : 'اختار صورة الشعار'}
-                <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files[0]; e.target.value = ''; if (f) pickLogo(f); }} />
-              </label>
-              {logo && <label className="color-pick">اللون الأساسي <input type="color" value={color || '#97432a'} onChange={(e) => pickColor(e.target.value)} /></label>}
-            </div>
-          </div>
-          <label className="field"><span>اسم صاحب البيزنس</span><input value={name} onChange={(e) => setName(e.target.value)} /></label>
+          <p>أول تشغيل: اعمل رقم سري للمحاسب (4 لـ 8 أرقام)</p>
+          <input value={name} onChange={(e) => setName(e.target.value)} />
         </>
       ) : (
         <select value={name} onChange={(e) => setName(e.target.value)}>
           {status.users.map((u) => <option key={u.name}>{u.name}</option>)}
         </select>
       )}
-      <input type="password" inputMode="numeric" placeholder="الرقم السري (4 لـ 8 أرقام)" value={pin} onChange={(e) => setPin(e.target.value)} autoFocus={!status.needsSetup} />
+      <input type="password" inputMode="numeric" placeholder="الرقم السري" value={pin} onChange={(e) => setPin(e.target.value)} autoFocus />
       {status.needsSetup && <input type="password" inputMode="numeric" placeholder="تأكيد الرقم السري" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}
       <button className="primary big">دخول</button>
       {isTablet && <a className="ghost" href="?page=attendance">الحضور والإجازات (للموظفين) ←</a>}
@@ -196,15 +173,12 @@ export default function App() {
 
   const [intro, setIntro] = useState(true);
   useEffect(() => {
-    // الشعار المرسوم محتاج وقت أطول علشان يكمل
-    const timer = setTimeout(() => setIntro(false), hasLogo() ? 2200 : 1800);
+    const timer = setTimeout(() => setIntro(false), 1800);
     return () => clearTimeout(timer);
   }, []);
 
-  const refresh = () => run(async () => { const s = await call('status'); if (!s.needsSetup) setBrand(s.brand); setStatus(s); });
+  const refresh = () => run(async () => setStatus(await call('status')));
   useEffect(() => { refresh(); }, []);
-  // الإعدادات بتبعت ده لما الاسم أو الشعار يتغير
-  useEffect(() => { const f = () => refresh(); window.addEventListener('brand-changed', f); return () => window.removeEventListener('brand-changed', f); }, []);
 
   const tabs = TABS.filter((t) => visible(t, status?.user)).map((t) => (t.subs ? { ...t, subs: subsOf(t, status.user) } : t));
   const current = tabs.find((t) => t.id === nav.tab) ?? tabs[0] ?? TABS[0];
@@ -227,7 +201,7 @@ export default function App() {
           <aside className="side">
             <div className="side-head">
               <button className="ghost menu-toggle" onClick={toggleMenu} title="القائمة">☰</button>
-              {!collapsed && <Brand brand={status.brand} />}
+              {!collapsed && <Logo tagline={false} />}
             </div>
             <div className="side-list">
               {tabs.map((t) => {

@@ -84,7 +84,6 @@ const PATTERNS = [
   [/^✔ آخر جهاز وصل للبرنامج: (\S+) الساعة (.+)$/, (m) => `✔ Last device that reached the program: ${m[1]} at ${m[2]}`],
   [/^⛔ الدخول من الموبايل متوقف — شغّله من "الموبايل والتابلت"$/, () => '⛔ Phone access is off — turn it on under "Phones & tablets"'],
   [/^سبب إلغاء الأوردر #(\d+)(.*)$/, (m) => `Reason for voiding order #${m[1]}${m[2]}`],
-  [/^الترخيص خلص يوم (\S+)$/, (m) => `The license ended on ${m[1]}`],
   [/^قيمة المخزون: (.+) ج — .+$/, (m) => `Stock value: ${m[1]} EGP — adjust stock from Settings → Stock`],
 ];
 

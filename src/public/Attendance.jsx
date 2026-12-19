@@ -1,14 +1,12 @@
 // بوابة الموظف من الموبايل: تسجيل دخول وخروج بالوقت الفعلي، وطلب إجازة، وموافقات المدير المباشر
 import { useEffect, useState } from 'react';
 import { ask } from './api';
-import { Brand, useBrand } from '../Logo';
 import { shrinkImage } from '../ui';
 
 const STATUS = { pending: '⏳ مستنية', approved: '✔ موافق عليها', rejected: '✖ مرفوضة' };
 const today = () => new Date().toLocaleDateString('en-CA');
 
 export default function Attendance() {
-  const brand = useBrand(ask);
   const [employees, setEmployees] = useState([]);
   const [login, setLogin] = useState({ id: '', pin: '' });
   const [me, setMe] = useState(null);
@@ -75,7 +73,7 @@ export default function Attendance() {
 
   return (
     <div className="public">
-      <header><h1><Brand brand={brand} /></h1><b>{me ? me.name : 'الحضور والإجازات'}</b></header>
+      <header><h1>Jireh</h1><b>{me ? me.name : 'الحضور والإجازات'}</b></header>
       {message && <div className="notice" onClick={() => setMessage('')}>{message}</div>}
 
       {!me && (

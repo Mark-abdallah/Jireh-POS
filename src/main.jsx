@@ -4,13 +4,11 @@ import App from './App';
 import { startI18n } from './i18n';
 import Guest from './public/Guest';
 import Attendance from './public/Attendance';
-import Activate from './Activate';
 import './styles.css';
 
 // موبايل الزبون والموظف بيفتحوا نفس الصفحة بباراميتر مختلف
 const query = new URLSearchParams(location.search);
-const screen = query.has('activate') ? <Activate />
-  : query.has('t') ? <Guest table={Number(query.get('t'))} tableKey={query.get('k') || ''} />
+const screen = query.has('t') ? <Guest table={Number(query.get('t'))} tableKey={query.get('k') || ''} />
   : query.get('page') === 'attendance' ? <Attendance /> : <App />;
 
 createRoot(document.getElementById('root')).render(screen);

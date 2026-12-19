@@ -184,36 +184,10 @@ test('cashier drawer: own expenses, counted close, waiters ranking and A4 data',
   assert.equal(sales.closings[0].closed_by, 'كاشير');
 });
 
-test('first setup makes the business owner and saves the shop name', () => {
-  const api = createApi(openDb(':memory:'));
-  assert.throws(() => api.call('setup', { name: 'صاحب المحل', pin: '1234', shopName: '  ' }), /اسم المحل/);
-  api.call('setup', { name: 'صاحب المحل', pin: '1234', shopName: 'كافيه النيل' });
-  assert.equal(api.call('status').users[0].role, 'owner');
-  assert.equal(api.public.brand().name, 'كافيه النيل');
-  api.call('login', { name: 'صاحب المحل', pin: '1234' });
-  assert.throws(() => api.call('saveSettings', { logo: 'javascript:alert(1)' }), /صورة/);
-  api.call('saveSettings', { logo: 'data:image/png;base64,iVBORw0KGgo=' });
-  assert.ok(api.call('status').brand.logo.startsWith('data:image/png'));
-});
-
-test('setup takes the logo and colors; colors must be plain hex', () => {
-  const api = createApi(openDb(':memory:'));
-  assert.throws(() => api.call('setup', { name: 'م', pin: '1234', shopName: 'ك', theme: { brand: 'red;}body{x' } }), /الألوان/);
-  api.call('setup', { name: 'م', pin: '1234', shopName: 'ك', logo: 'data:image/png;base64,iVBORw0KGgo=', theme: { brand: '#336699' } });
-  assert.deepEqual(api.call('status').brand.theme, { brand: '#336699' });
-  api.call('login', { name: 'م', pin: '1234' });
-  api.call('saveSettings', { theme: { brand: '#112233', side: '#000000' } });
-  assert.deepEqual(api.public.brand().theme, { brand: '#112233', side: '#000000' });
-  api.call('saveSettings', { theme: null });
-  assert.equal(api.public.brand().theme, null);
-});
-
 test('owner picks what each role and user can open; HR sees staff only', () => {
   const { api } = setup();
   api.call('saveUser', { name: 'المالك', pin: '9999', role: 'owner' });
   api.call('saveUser', { name: 'شؤون', pin: '3333', role: 'hr' });
-  api.call('saveUser', { name: 'محاسب', pin: '5555', role: 'accountant' });
-  api.call('login', { name: 'محاسب', pin: '5555' });
   assert.throws(() => api.call('permissions'), /للمحاسب|مش مسموح|العملية/);
   api.call('login', { name: 'شؤون', pin: '3333' });
   assert.ok(api.call('payroll'));

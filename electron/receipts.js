@@ -1,13 +1,8 @@
 // قوالب الإيصالات (HTML) — العربي بيطلع مظبوط لأن الطباعة من خلال ويندوز
-// شعار المحل لو اترفع، ولو مفيش بنكتب اسمه
-const shopLogo = (settings) => settings.logo || '';
-const logo = (settings) => (shopLogo(settings)
-  ? `<div class="c"><img src="${shopLogo(settings)}" alt="${esc(settings.cafeName)}" style="max-width:75%;max-height:30mm"></div>`
-  : `<div class="c" style="font-size:22px;font-weight:bold">${esc(settings.cafeName)}</div>`);
-const contact = (settings) => [settings.address, settings.phone].filter(Boolean).map((l) => `<div class="c" style="font-size:11px">${esc(l)}</div>`).join('');
-const { productName } = require('../package.json');
-// لون المحل في التقارير (بيتاخد من الهوية)، ومن غير هوية لون محايد
-const accentOf = (settings) => { try { const c = JSON.parse(settings.theme || 'null')?.brand; return /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#444444'; } catch { return '#444444'; } };
+const fs = require('node:fs');
+const path = require('node:path');
+const LOGO = `data:image/png;base64,${fs.readFileSync(path.join(__dirname, 'logo.png')).toString('base64')}`;
+const logo = (settings) => `<div class="c"><img src="${LOGO}" alt="${esc(settings.cafeName || 'Jireh')}" style="width:75%"></div>`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n = (v) => (Number(v) || 0).toFixed(2);
 
@@ -35,7 +30,7 @@ ${order.guest ? `<div class="c">طلب الزبون</div>` : ''}<hr><table>${row
 function customer(order, settings) {
   const rows = order.items.map((i) => `<tr><td>${esc(i.qty)} × ${esc(i.name)}${i.options ? `<br><small>${esc(i.options)}</small>` : ''}</td><td class="v">${n(i.price * i.qty)}</td></tr>`).join('');
   const line = (label, value, cls = '') => `<tr class="${cls}"><td>${label}</td><td class="v">${value}</td></tr>`;
-  return page(`${logo(settings)}${contact(settings)}<div class="c">${esc(place(order))}</div>
+  return page(`${logo(settings)}<div class="c">${esc(place(order))}</div>
 ${order.waiter ? `<div class="c">الويتر: ${esc(order.waiter)}</div>` : ''}<div class="c">فاتورة أوردر #${esc(order.id)} — ${esc(order.paid_at || order.created_at)}</div><hr><table>${rows}</table><hr><table>
 ${line('الإجمالي', n(order.subtotal))}
 ${order.discount ? line('الخصم', n(order.discount)) : ''}
@@ -80,7 +75,7 @@ tr{break-inside:avoid}.cols{display:grid;grid-template-columns:1fr 1fr;gap:0 14p
 .sign{display:flex;justify-content:space-between;margin-top:36px}
 </style><body>
 <header><div><h1>تقرير آخر اليوم</h1><div>التاريخ: ${esc(s.business_date)}</div><div>فتح: ${esc(s.opened_by)} — ${esc(s.opened_at)}</div>
-<div>${closed ? `قفل: ${esc(s.closed_by)} — ${esc(s.closed_at)}` : 'اليوم لسه مفتوح'}</div></div>${shopLogo(settings) ? `<img src="${shopLogo(settings)}" alt="">` : `<h1>${esc(settings.cafeName)}</h1>`}</header>
+<div>${closed ? `قفل: ${esc(s.closed_by)} — ${esc(s.closed_at)}` : 'اليوم لسه مفتوح'}</div></div><img src="${LOGO}" alt=""></header>
 <div class="cols">
 <div>${table('المبيعات', ['البند', 'القيمة'], [['عدد الأوردرات', t.orders], ['إجمالي المبيعات', n(t.gross)], ['الخصومات', n(t.discount)], ['الضيافة', n(t.hospitality)], ['صافي المبيعات', n(t.net)], ...s.payments.map((p) => [`محصّل ${p.method}`, n(p.amount)])])}</div>
 <div>${table('الدرج', ['البند', 'القيمة'], [['العهدة', n(s.opening_cash)], ['مبيعات كاش', n(s.cashSales)], ['مصروفات من الدرج', n(s.cashSpent)], ['المفروض كاش', n(s.expectedCash)], ['الفعلي كاش', closed ? n(s.actual_cash) : '—'], ['عجز / زيادة الكاش', diff(s.actual_cash, s.expected_cash)], ['المفروض إلكتروني', n(s.expectedElectronic)], ['الفعلي إلكتروني', closed ? n(s.actual_electronic) : '—'], ['عجز / زيادة الإلكتروني', diff(s.actual_electronic, s.expected_electronic)]])}</div>
@@ -98,7 +93,7 @@ ${s.note ? `<h2>ملاحظات</h2><div>${esc(s.note)}</div>` : ''}
 
 // بادجات الكيو آر على A4
 function qrSheet(cards, settings) {
-  const card = (c) => `<div class="card">${shopLogo(settings) ? `<img class="logo" src="${shopLogo(settings)}" alt="">` : `<h2>${esc(settings.cafeName)}</h2>`}<h2>${esc(c.title)}</h2><img class="qr" src="${c.img}" alt=""><p>${esc(c.hint)}</p>${c.wifi ? `<small>${esc(c.wifi)}</small>` : ''}</div>`;
+  const card = (c) => `<div class="card"><img class="logo" src="${LOGO}" alt=""><h2>${esc(c.title)}</h2><img class="qr" src="${c.img}" alt=""><p>${esc(c.hint)}</p>${c.wifi ? `<small>${esc(c.wifi)}</small>` : ''}</div>`;
   return `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>
 @page{size:A4;margin:8mm}body{margin:0;font-family:Tahoma,Arial,sans-serif;display:grid;grid-template-columns:1fr 1fr;gap:5mm}
 .card{border:1.5px dashed #000;border-radius:4mm;text-align:center;padding:3mm;height:88mm;box-sizing:border-box;break-inside:avoid}
@@ -132,7 +127,6 @@ const isNeg = (v) => /^-\d/.test(String(v));
 const num = (v) => (/^-?[\d.,]+%?$/.test(String(v)) ? `<span dir="ltr">${esc(v)}</span>` : esc(v));
 
 function reportA4(doc, settings, landscape = false) {
-  const accent = accentOf(settings);
   const dir = doc.dir === 'ltr' ? 'ltr' : 'rtl';
   const cell = (v, isNum, tag = 'td') => `<${tag} class="${isNum ? 'num' : ''}${isNeg(v) ? ' neg' : ''}">${num(v)}</${tag}>`;
   const table = (t) => {
@@ -156,26 +150,26 @@ ${t.totals ? `<tfoot><tr>${t.totals.map((c, j) => cell(c, numeric(j))).join('')}
 @page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:11mm 10mm}
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box}
 body{font-family:Tahoma,Arial,sans-serif;font-size:${landscape ? 10.5 : 11.5}px;color:#1d1612;margin:0}
-header{display:flex;justify-content:space-between;align-items:center;border-bottom:2.5px solid ${accent};padding-bottom:7px;margin-bottom:8px}
-header img{height:19mm}h1{font-size:19px;margin:0 0 3px;color:${accent}}.meta{color:#555;font-size:11px;line-height:1.5}
+header{display:flex;justify-content:space-between;align-items:center;border-bottom:2.5px solid #97432a;padding-bottom:7px;margin-bottom:8px}
+header img{height:19mm}h1{font-size:19px;margin:0 0 3px;color:#97432a}.meta{color:#555;font-size:11px;line-height:1.5}
 .kpis{display:grid;grid-template-columns:repeat(${landscape ? 6 : 4},1fr);gap:5px;margin:6px 0}
 .kpi{border:1px solid #d9cbb8;border-radius:5px;padding:5px 8px;background:#fbf7f0;break-inside:avoid}
 .kpi small{display:block;color:#6b5443;font-size:9.5px}.kpi b{font-size:14px;white-space:nowrap}
 section{break-inside:auto;margin-top:10px}
-h2{font-size:12.5px;margin:0 0 4px;color:#3a2a1f;border-inline-start:3px solid ${accent};padding-inline-start:6px;break-after:avoid}
+h2{font-size:12.5px;margin:0 0 4px;color:#3a2a1f;border-inline-start:3px solid #97432a;padding-inline-start:6px;break-after:avoid}
 table{width:100%;border-collapse:collapse}thead{display:table-header-group}tfoot{display:table-row-group}
 th{background:#efe4d4;font-weight:bold}th,td{border:1px solid #cdbfae;padding:3px 5px;text-align:start;vertical-align:top}
 .num{text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}
 tbody tr:nth-child(even) td{background:#faf6ef}tfoot td{font-weight:bold;background:#efe4d4}tr{break-inside:avoid}
 .neg{color:#b3261e}.empty{text-align:center;color:#777}
-.barcell{width:24%}.bar{background:#eee;height:8px;border-radius:4px}.bar i{display:block;height:100%;background:${accent};border-radius:4px}
+.barcell{width:24%}.bar{background:#efe4d4;height:8px;border-radius:4px}.bar i{display:block;height:100%;background:#97432a;border-radius:4px}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-items:start}
 footer{margin-top:12px;color:#777;font-size:9.5px;display:flex;justify-content:space-between;border-top:1px solid #ddd;padding-top:4px}
 </style><body>
-<header><div><h1>${esc(doc.title)}</h1><div class="meta">${esc(doc.range)}<br>${esc(settings.cafeName)}</div></div>${shopLogo(settings) ? `<img src="${shopLogo(settings)}" alt="">` : ''}</header>
+<header><div><h1>${esc(doc.title)}</h1><div class="meta">${esc(doc.range)}<br>${esc(settings.cafeName || 'Jireh')}</div></div><img src="${LOGO}" alt=""></header>
 ${doc.kpis?.length ? `<div class="kpis">${doc.kpis.map(([l, v]) => `<div class="kpi"><small>${esc(l)}</small><b class="${isNeg(v) ? 'neg' : ''}">${num(v)}</b></div>`).join('')}</div>` : ''}
 ${body}
-<footer><span>${esc(productName)}</span><span>${esc(printed)}</span></footer>
+<footer><span>Jireh POS</span><span>${esc(printed)}</span></footer>
 </body></html>`;
 }
 

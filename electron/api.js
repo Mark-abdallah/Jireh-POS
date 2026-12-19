@@ -358,41 +358,14 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
   }
 
   const settingsObject = () => Object.fromEntries(all('SELECT * FROM settings').map((r) => [r.key, r.value]));
-  // اسم المحل وشعاره: بيظهروا في البرنامج والإيصالات وصفحات الموبايل
-  const brand = () => {
-    const s = settingsObject();
-    let theme = null;
-    try { theme = s.theme ? JSON.parse(s.theme) : null; } catch { theme = null; }
-    return { name: s.cafeName || '', logo: s.logo || '', theme };
-  };
-  // الشعار صورة بس، والألوان #rrggbb بس (بتدخل في CSS)
-  const checkLogo = (logo) => { if (logo && !(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logo) && logo.length < 400000)) fail('الشعار لازم يكون صورة أصغر من 300 كيلو'); };
-  const themeValue = (theme) => {
-    if (!theme) return '';
-    const t = typeof theme === 'string' ? JSON.parse(theme) : theme;
-    const color = /^#[0-9a-f]{6}$/i;
-    if (!color.test(t.brand || '') || (t.side && !color.test(t.side))) fail('الألوان لازم تكون بالشكل #rrggbb');
-    return JSON.stringify({ brand: t.brand, ...(t.side ? { side: t.side } : {}) });
-  };
-  const setSetting = (key, value) => run('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(value ?? ''));
   const alertDays = () => { const v = settingsObject().dueAlertDays; return v === undefined || v === '' ? 3 : Number(v); };
 
   // [الصلاحية, الدالة] — public من غير دخول
   const handlers = {
-    status: ['public', () => ({ needsSetup: !get('SELECT 1 FROM users'), users: all('SELECT name, role FROM users WHERE active=1'), user: withFeatures(user), brand: brand() })],
-    // أول تشغيل في محل جديد: اسم المحل وحساب صاحب البيزنس (مفتوح له كل حاجة)
-    setup: ['public', ({ name, pin, shopName, logo, theme }) => {
+    status: ['public', () => ({ needsSetup: !get('SELECT 1 FROM users'), users: all('SELECT name, role FROM users WHERE active=1'), user: withFeatures(user) })],
+    setup: ['public', ({ name, pin }) => {
       if (get('SELECT 1 FROM users')) fail('البرنامج متظبط قبل كده');
-      const shop = String(shopName ?? '').trim();
-      if (shopName !== undefined && !shop) fail('اكتب اسم المحل');
-      checkLogo(logo);
-      const colors = themeValue(theme);
-      tx(db, () => {
-        addUser({ name, pin, role: 'owner' });
-        if (shop) setSetting('cafeName', shop);
-        if (logo) setSetting('logo', logo);
-        if (colors) setSetting('theme', colors);
-      });
+      addUser({ name, pin, role: 'accountant' });
     }],
     login: ['public', ({ name, pin }) => {
       const u = get('SELECT * FROM users WHERE name=? AND active=1', name);
@@ -764,10 +737,7 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
         if (get("SELECT 1 FROM orders WHERE status='open' AND table_no>?", n)) fail('في ترابيزة مفتوحة برقم أكبر من العدد الجديد');
       }
       if ('dueAlertDays' in values && !(Number.isInteger(Number(values.dueAlertDays)) && Number(values.dueAlertDays) >= 0 && Number(values.dueAlertDays) <= 60)) fail('أيام التنبيه من 0 لـ 60');
-      if ('cafeName' in values && !String(values.cafeName ?? '').trim()) fail('اكتب اسم المحل');
-      checkLogo(values.logo);
-      if ('theme' in values) values.theme = themeValue(values.theme);
-      for (const key of ['dueAlertDays', 'guestOrders', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'phone', 'address', 'logo', 'theme', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount']) {
+      for (const key of ['dueAlertDays', 'guestOrders', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount']) {
         if (key in values) run('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(values[key] ?? ''));
       }
       log('تعديل الإعدادات');
@@ -891,7 +861,7 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
   handlers.savePermissions = ['owner', (values) => { perms.save(values); log('تعديل الصلاحيات'); }];
 
   return { call, log, flag, createSession, currentUser: () => user, can, has: (name) => Object.hasOwn(handlers, name),
-    public: { ...extras.public, ...hr.public, brand }, brand, withIngredients: extras.withIngredients };
+    public: { ...extras.public, ...hr.public }, withIngredients: extras.withIngredients };
 }
 
 module.exports = { createApi, localDate };

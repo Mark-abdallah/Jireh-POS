@@ -9,42 +9,15 @@ const QRCode = require('qrcode');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const { createServer } = require('./server');
-const license = require('./license');
 
 let win;
 let db;
 let api;
-// gate: البرنامج مش متفعّل على الجهاز ده، فمفيش غير شاشة التفعيل. licensed: بيانات الترخيص
-let gate = null;
-let licensed = null;
 
 // JIREH_DATA_DIR للتجربة من غير ما نلمس بيانات المحل
-// فولدر بيانات البرنامج: نسخة منفصلة عن Jireh POS القديمة اللي على جهاز الكافيه، فمش بيلمسها.
-// اسمه مينفعش يتغير بعد ما أول محل يشتغل، وإلا المحلات هتفتح فاضية بعد التحديث
-const { dataFolder } = require('../package.json');
-app.setPath('userData', process.env.JIREH_DATA_DIR || path.join(app.getPath('appData'), dataFolder));
+app.setPath('userData', process.env.JIREH_DATA_DIR || path.join(app.getPath('appData'), 'JirehPOS'));
 if (!app.requestSingleInstanceLock()) app.exit(0);
 app.on('second-instance', () => { if (win) { win.restore(); win.focus(); } });
-
-// التحديث: لو الإصدار اتغير، بناخد نسخة من البيانات قبل ما الإصدار الجديد يعدّل في شكلها
-function backupBeforeUpdate(file) {
-  if (!fs.existsSync(file)) return;
-  const { DatabaseSync } = require('node:sqlite');
-  const old = new DatabaseSync(file);
-  try {
-    const row = old.prepare("SELECT value FROM settings WHERE key='appVersion'").get();
-    const from = row?.value || 'قديم';
-    if (from === app.getVersion()) return;
-    const dir = path.join(app.getPath('userData'), 'backups');
-    fs.mkdirSync(dir, { recursive: true });
-    const target = path.join(dir, `before-update-${from}-to-${app.getVersion()}-${Date.now()}.db`);
-    old.prepare('VACUUM INTO ?').run(target);
-  } catch (e) {
-    console.error('backup before update', e);
-  } finally {
-    old.close();
-  }
-}
 
 function dailyBackup() {
   const dir = path.join(app.getPath('userData'), 'backups');
@@ -61,8 +34,8 @@ const sendToPrinter = (contents, printer, pageSize, landscape = false) => new Pr
 });
 
 // شريط المعاينة: روابط عادية علشان الصفحة من غير جافاسكريبت، ومبيتطبعش
-const PREVIEW_BAR = `<style>.pv{position:fixed;top:0;left:0;right:0;display:flex;gap:8px;justify-content:center;padding:8px;background:#333}
-.pv a{color:#fff;background:#1f6f43;padding:8px 22px;border-radius:8px;text-decoration:none;font:600 15px Tahoma}.pv a.no{background:#777}
+const PREVIEW_BAR = `<style>.pv{position:fixed;top:0;left:0;right:0;display:flex;gap:8px;justify-content:center;padding:8px;background:#3b2a20}
+.pv a{color:#fff;background:#9a4429;padding:8px 22px;border-radius:8px;text-decoration:none;font:600 15px Tahoma}.pv a.no{background:#777}
 @media screen{body{padding-top:62px!important}}@media print{.pv{display:none!important}}</style>
 <div class="pv"><a href="https://jireh.invalid/print">🖨️ طباعة</a><a class="no" href="https://jireh.invalid/close">إغلاق</a></div>`;
 
@@ -223,8 +196,6 @@ const native = {
     if (picked.canceled) return null;
     db.prepare('VACUUM INTO ?').run(path.join(app.getPath('userData'), 'backups', `before-import-${Date.now()}.db`));
     const result = await importWorkbook(db, picked.filePaths[0]);
-    // التحضيرات بتتقري مرة واحدة بس (القراية التانية كانت هتكرر مكوناتها)
-    if (!db.prepare('SELECT 1 FROM preps LIMIT 1').get()) result.preps = await importPreps(db, picked.filePaths[0]);
     api.log('استيراد من الشيت', `${result.products} منتج`);
     return result;
   },
@@ -235,54 +206,6 @@ const native = {
     const { salaries, rents } = api.call('payroll');
     await exportReport({ ...report, salaries, rents }, picked.filePath);
     return picked.filePath;
-  },
-  // ملف فاضي بنفس شكل شيت المنيو، المحل يملاه ويستورده
-  async saveTemplate() {
-    requireUser('settings');
-    const picked = await dialog.showSaveDialog(win, { defaultPath: 'قالب-المنيو.xlsx', filters: [{ name: 'Excel', extensions: ['xlsx'] }] });
-    if (picked.canceled) return null;
-    fs.copyFileSync(path.join(__dirname, '..', 'seed', 'template.xlsx'), picked.filePath);
-    return picked.filePath;
-  },
-  // استرجاع نسخة: بنحفظ الوضع الحالي الأول، ونبدّل الملف، والبرنامج يفتح تاني
-  async restore() {
-    requireUser('settings');
-    const dir = path.join(app.getPath('userData'), 'backups');
-    const picked = await dialog.showOpenDialog(win, { defaultPath: dir, filters: [{ name: 'Backup', extensions: ['db'] }], properties: ['openFile'] });
-    if (picked.canceled) return null;
-    const file = picked.filePaths[0];
-    const target = path.join(app.getPath('userData'), 'jireh.db');
-    if (path.resolve(file).toLowerCase() === target.toLowerCase()) throw Object.assign(new Error(), { userMessage: 'اختار ملف نسخة احتياطية، مش ملف البرنامج نفسه' });
-    let check;
-    try {
-      const { DatabaseSync } = require('node:sqlite');
-      check = new DatabaseSync(file, { readOnly: true });
-      const tables = check.prepare("SELECT count(*) AS c FROM sqlite_master WHERE type='table' AND name IN ('users','orders','settings','products')").get().c;
-      if (tables !== 4 || !check.prepare('SELECT 1 FROM users LIMIT 1').get()) throw new Error('not ours');
-    } catch {
-      throw Object.assign(new Error(), { userMessage: 'الملف ده مش نسخة احتياطية من البرنامج' });
-    } finally {
-      check?.close();
-    }
-    const { response } = await dialog.showMessageBox(win, {
-      type: 'warning', buttons: ['استرجاع', 'إلغاء'], defaultId: 1, cancelId: 1, title: 'استرجاع نسخة احتياطية',
-      message: `استرجاع "${path.basename(file)}"؟`,
-      detail: 'أي حاجة اتسجلت بعد وقت النسخة دي هتتشال. هنحفظ نسخة من الوضع الحالي الأول علشان لو احتجتها، والبرنامج هيقفل ويفتح تاني لوحده.',
-    });
-    if (response !== 0) return null;
-    fs.mkdirSync(dir, { recursive: true });
-    db.prepare('VACUUM INTO ?').run(path.join(dir, `before-restore-${Date.now()}.db`));
-    server?.close();
-    db.close();
-    for (const ext of ['-wal', '-shm']) fs.rmSync(target + ext, { force: true });
-    fs.copyFileSync(file, target);
-    app.relaunch();
-    app.exit(0);
-    return true;
-  },
-  licenseInfo() {
-    requireUser('settings');
-    return { ...licensed, version: app.getVersion() };
   },
   async backup() {
     requireUser('settings');
@@ -297,13 +220,6 @@ const native = {
 
 ipcMain.handle('api', async (_event, name, args) => {
   try {
-    if (gate) {
-      if (name === 'licenseStatus') return { data: gate };
-      if (name !== 'activate') return { error: 'البرنامج محتاج تفعيل' };
-      await license.activate(app.getPath('userData'), args?.key || '');
-      setTimeout(() => { app.relaunch(); app.exit(0); }, 1500);
-      return { data: true };
-    }
     const data = Object.hasOwn(native, name) ? await native[name](args || {}) : api.call(name, args || {});
     if (name === 'saveSettings') syncServer();
     return { data };
@@ -313,34 +229,8 @@ ipcMain.handle('api', async (_event, name, args) => {
   }
 });
 
-function openWindow(search) {
-  Menu.setApplicationMenu(null);
-  win = new BrowserWindow({
-    width: 1366,
-    height: 800,
-    show: false,
-    title: app.getName(),
-    webPreferences: { preload: path.join(__dirname, 'preload.js') },
-  });
-  win.maximize();
-  win.show();
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('will-navigate', (e, url) => { if (url.split(/[?#]/)[0] !== win.webContents.getURL().split(/[?#]/)[0]) e.preventDefault(); });
-  win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), search ? { search } : undefined);
-}
-
 app.whenReady().then(async () => {
-  // من غير ترخيص للجهاز ده: لا بيانات ولا سيرفر للموبايل، شاشة التفعيل بس
-  const lic = await license.check(app.getPath('userData'));
-  if (!lic.ok) {
-    gate = lic;
-    openWindow('activate');
-    return;
-  }
-  licensed = lic;
-  backupBeforeUpdate(path.join(app.getPath('userData'), 'jireh.db'));
   db = openDb(path.join(app.getPath('userData'), 'jireh.db'));
-  db.prepare("INSERT INTO settings VALUES ('appVersion', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(app.getVersion());
   const photoDir = path.join(app.getPath('userData'), 'attendance');
   fs.mkdirSync(photoDir, { recursive: true });
   api = createApi(db, {
@@ -357,9 +247,29 @@ app.whenReady().then(async () => {
       }
     },
   });
+  // أول تشغيل: المنيو والوصفات والخامات جاهزين جوه البرنامج
+  if (!db.prepare('SELECT 1 FROM products LIMIT 1').get()) {
+    await importWorkbook(db, path.join(__dirname, '..', 'seed', 'data.xlsx'))
+      .catch((e) => dialog.showErrorBox('Jireh POS', `تعذر تحميل المنيو: ${e.message}`));
+  }
+  if (!db.prepare('SELECT 1 FROM preps LIMIT 1').get()) {
+    await importPreps(db, path.join(__dirname, '..', 'seed', 'data.xlsx')).catch((e) => console.error(e));
+  }
   dailyBackup();
   syncServer();
-  openWindow();
+  Menu.setApplicationMenu(null);
+  win = new BrowserWindow({
+    width: 1366,
+    height: 800,
+    show: false,
+    title: 'Jireh POS',
+    webPreferences: { preload: path.join(__dirname, 'preload.js') },
+  });
+  win.maximize();
+  win.show();
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e, url) => { if (url.split(/[?#]/)[0] !== win.webContents.getURL().split(/[?#]/)[0]) e.preventDefault(); });
+  win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
 });
 
 app.on('window-all-closed', () => app.quit());

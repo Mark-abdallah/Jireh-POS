@@ -1,24 +1,23 @@
 {
-  "name": "cafe-pos",
-  "productName": "Cafe POS",
+  "name": "jireh-pos",
+  "productName": "Jireh POS",
   "version": "1.0.0",
-  "description": "Point of sale for cafes",
-  "author": "Cafe POS",
+  "description": "Jireh cafe point of sale",
+  "author": "Jireh",
   "private": true,
   "main": "electron/main.js",
   "scripts": {
     "dev": "vite build && electron .",
     "test": "node --test test/*.test.js",
-    "dist": "vite build && electron-builder --win nsis",
-    "license": "node tools/license.js"
+    "dist": "vite build && electron-builder --win nsis"
   },
   "build": {
-    "appId": "com.cafepos.app",
-    "productName": "Cafe POS",
+    "appId": "com.jireh.pos",
+    "productName": "Jireh POS",
     "files": [
       "electron/**",
       "dist/**",
-      "seed/template.xlsx",
+      "seed/data.xlsx",
       "package.json"
     ],
     "directories": {
@@ -28,19 +27,10 @@
       "target": "nsis"
     },
     "nsis": {
-      "artifactName": "CafePOS-Setup.exe",
+      "artifactName": "JirehPOS-Setup.exe",
       "oneClick": true,
       "createDesktopShortcut": "always",
-      "shortcutName": "Cafe POS",
-      "deleteAppDataOnUninstall": false
-    },
-    "electronFuses": {
-      "runAsNode": false,
-      "enableNodeOptionsEnvironmentVariable": false,
-      "enableNodeCliInspectArguments": false,
-      "enableEmbeddedAsarIntegrityValidation": true,
-      "onlyLoadAppFromAsar": true,
-      "enableCookieEncryption": true
+      "shortcutName": "Jireh POS"
     }
   },
   "dependencies": {
@@ -54,6 +44,5 @@
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
     "vite": "^8.4.2"
-  },
-  "dataFolder": "CafePOS"
+  }
 }
