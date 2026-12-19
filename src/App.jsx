@@ -36,10 +36,20 @@ function Alerts({ run, onGo }) {
   const [list, setList] = useState([]);
   const [open, setOpen] = useState(false);
   const seen = useRef(new Set());
+  // اللي اتقرا ميتعدّش: الرقم على الجرس بيقل ويختفي لما تفتح التنبيهات
+  const [read, setRead] = useState(() => new Set(JSON.parse(localStorage.getItem('alerts-read') || '[]')));
+  const readRef = useRef(read);
+  const markRead = (rows) => {
+    const next = new Set([...readRef.current, ...rows.map((r) => r.key)]);
+    readRef.current = next;
+    localStorage.setItem('alerts-read', JSON.stringify([...next].slice(-200)));
+    setRead(next);
+  };
+  const unread = list.filter((a) => !read.has(a.key)).length;
   const load = async () => {
     try {
       const rows = await call('alerts');
-      if (rows.some((r) => !seen.current.has(r.key))) { beep(); setOpen(true); }
+      if (rows.some((r) => !seen.current.has(r.key) && !readRef.current.has(r.key))) beep();
       seen.current = new Set(rows.map((r) => r.key));
       setList(rows);
     } catch { /* هيحاول تاني */ }
@@ -51,11 +61,11 @@ function Alerts({ run, onGo }) {
   }, []);
   return (
     <>
-      <button className={list.length ? 'bell on' : 'bell'} onClick={() => setOpen(!open)}>🔔 {list.length || ''}</button>
+      <button className={unread ? 'bell on' : 'bell'} onClick={() => { if (!open) markRead(list); setOpen(!open); }}>🔔{unread ? ` ${unread}` : ''}</button>
       {open && list.length > 0 && (
         <div className="alerts">
           {list.map((a) => (
-            <div key={a.key}>⚠️ {a.go ? <a href="#" className="alert-link" onClick={(e) => { e.preventDefault(); setOpen(false); onGo(a.go); }}>{a.text}</a> : a.text}{a.dismiss && <button onClick={() => run(async () => { await call('clearAlert', { key: a.key }); await load(); })}>تم</button>}</div>
+            <div key={a.key}>{a.go ? <a href="#" className="alert-link" onClick={(e) => { e.preventDefault(); setOpen(false); onGo(a.go); }}>{a.text}</a> : a.text}{a.dismiss && <button onClick={() => run(async () => { await call('clearAlert', { key: a.key }); await load(); })}>تم</button>}</div>
           ))}
           <button onClick={() => setOpen(false)}>إخفاء</button>
         </div>
@@ -150,6 +160,14 @@ function Login({ status, onDone, run }) {
       <button type="button" className="ghost" data-keep="1" onClick={toggleLang}>{lang === 'en' ? 'عربي' : 'English'}</button>
     </form>
   );
+}
+
+// أي خانة رقم: أقصى قيمة 9,999,999 (سبع خانات)
+if (typeof document !== 'undefined') {
+  document.addEventListener('input', (e) => {
+    const el = e.target;
+    if (el?.type === 'number' && Number(el.value) > 9999999) el.value = '9999999';
+  }, true);
 }
 
 export default function App() {

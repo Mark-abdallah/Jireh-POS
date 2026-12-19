@@ -32,7 +32,10 @@ function PayModal({ order, methods, canDiscount, onPay, onClose }) {
   const [amounts, setAmounts] = useState({});
   // ضيافة العاملين: رصيد كل موظف على قد أيام شغله
   const [staff, setStaff] = useState(null);
-  const total = Math.round((order.subtotal - (Number(discount) || 0)) * 100) / 100;
+  // لو اتختار موظف: رصيده يغطي من الحساب، والباقي بيتدفع عادي
+  const [picked, setPicked] = useState(null);
+  const covered = picked ? Math.min(order.subtotal, picked.remaining) : 0;
+  const total = Math.round((order.subtotal - covered - (picked ? 0 : Number(discount) || 0)) * 100) / 100;
   const paid = methods.reduce((s, m) => s + (Number(amounts[m]) || 0), 0);
   const rest = Math.round((total - paid) * 100) / 100;
   // الكاش لو زاد عن المطلوب بيتسجل المطلوب بس والباقي بيرجع للعميل
@@ -40,8 +43,9 @@ function PayModal({ order, methods, canDiscount, onPay, onClose }) {
   const payments = methods.map((m) => ({ method: m, amount: (Number(amounts[m]) || 0) - (m === 'كاش' ? change : 0) }));
   return (
     <Modal title={`تسجيل دفع أوردر #${order.id}`} onClose={onClose}>
+      {picked && <div className="total">ضيافة {picked.name}: {fmt(covered)} ج من الحساب <button onClick={() => { setPicked(null); setAmounts({}); }}>إلغاء</button></div>}
       <div className="total">المطلوب: {fmt(total)} ج</div>
-      {canDiscount && <Field label="خصم (ج)" type="number" min="0" value={discount} onChange={(e) => setDiscount(e.target.value)} />}
+      {canDiscount && !picked && <Field label="خصم (ج)" type="number" min="0" value={discount} onChange={(e) => setDiscount(e.target.value)} />}
       {methods.map((m) => (
         <div className="pay-row" key={m}>
           <button onClick={() => setAmounts({ [m]: String(total) })}>{m} (الكل)</button>
@@ -50,7 +54,7 @@ function PayModal({ order, methods, canDiscount, onPay, onClose }) {
       ))}
       <div className="total">{change ? `الباقي للعميل: ${fmt(change)} ج` : `المتبقي: ${fmt(rest)} ج`}</div>
       <div className="row">
-        <button className="primary" disabled={rest !== 0 && !change} onClick={() => onPay({ discount, payments })}>تم الدفع</button>
+        <button className="primary" disabled={rest !== 0 && !change} onClick={() => onPay(picked ? { staffId: picked.id, payments } : { discount, payments })}>تم الدفع</button>
         {canDiscount && <button onClick={() => onPay({ hospitality: true })}>ضيافة</button>}
         <button onClick={() => run(async () => setStaff(await call('staffAllowances')))}>ضيافة عاملين</button>
       </div>
@@ -59,8 +63,8 @@ function PayModal({ order, methods, canDiscount, onPay, onClose }) {
           <h3>ضيافة أثناء أيام العمل — مين؟</h3>
           {staff.map((s) => (
             <div className="pay-row" key={s.id}>
-              <button disabled={s.remaining < order.subtotal} onClick={() => onPay({ staffId: s.id })}>{s.name}</button>
-              <span className={s.remaining < order.subtotal ? 'warn' : ''}>رصيده {fmt(s.remaining)} ج <small>({s.days} يوم شغل × {fmt(s.monthly / 30)} − اتصرف {fmt(s.used)})</small></span>
+              <button disabled={!(s.remaining > 0)} onClick={() => { setPicked(s); setStaff(null); setAmounts({}); }}>{s.name}</button>
+              <span className={s.remaining < order.subtotal ? 'warn' : ''}>رصيده {fmt(s.remaining)} ج{s.remaining < order.subtotal ? ` — والباقي ${fmt(order.subtotal - s.remaining)} ج يتدفع` : ''} <small>({s.days} يوم شغل × {fmt(s.monthly / 30)} − اتصرف {fmt(s.used)})</small></span>
             </div>
           ))}
           {!staff.length && <p>مفيش موظفين ليهم ضيافة — شؤون العاملين تحددها من ملف الموظف</p>}

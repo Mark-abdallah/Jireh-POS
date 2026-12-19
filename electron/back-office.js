@@ -282,7 +282,10 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
       const expenseId = kind === 'سلفة'
         ? payExpense({ category: 'سلف', amount: value, method, supplier: employee.name, note: `${period} ${note || ''}`.trim(), fromDrawer })
         : null;
-      if (kind === 'زيادة') run('UPDATE employees SET base_salary = base_salary + ? WHERE id=?', value, employee.id);
+      if (kind === 'زيادة') {
+        if (employee.base_salary + value > 9999999) fail('المرتب بعد الزيادة أكبر من 9,999,999');
+        run('UPDATE employees SET base_salary = base_salary + ? WHERE id=?', value, employee.id);
+      }
       run('INSERT INTO adjustments (employee_id, month, kind, amount, note, at, by, expense_id) VALUES (?,?,?,?,?,?,?,?)',
         employee.id, period, kind, value, note || '', stamp(), user().name, expenseId);
       log(kind, `${employee.name} ${period}: ${value}`);

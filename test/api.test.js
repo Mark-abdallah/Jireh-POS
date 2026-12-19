@@ -315,3 +315,24 @@ test('price rise: on/off with a reason and a time window, base price untouched; 
   assert.throws(() => api.call('deleteIngredient', { id: milk }), /وصفة/);
   api.call('renameIngredient', { id: prep, name: 'صوص جديد', unit: 'مل' });
 });
+
+test('amounts stop at 7 digits; staff allowance covers part of the bill and the rest is paid normally', () => {
+  const { api, db } = setup();
+  assert.throws(() => api.call('saveEmployee', { name: 'س', baseSalary: 10000000 }), /9,999,999/);
+  api.call('saveEmployee', { name: 'علي', baseSalary: 3000, mealAllowance: 300 });
+  const emp = db.prepare("SELECT id FROM employees WHERE name='علي'").get().id;
+  const month = new Date().toLocaleDateString('en-CA').slice(0, 7);
+  for (let d = 1; d <= 3; d++) db.prepare("INSERT INTO attendance (employee_id, day, shift, from_time, to_time, in_at, in_ms) VALUES (?,?,'صباحي','09:00','17:00',?,0)").run(emp, `${month}-0${d}`, `${month}-0${d} 09:00`);
+  const prod = Number(db.prepare("INSERT INTO products (name, category, price) VALUES ('شاي','أخرى',50)").run().lastInsertRowid);
+  api.call('login', { name: 'كاشير', pin: '5555' });
+  api.call('openingCash', { amount: 0 });
+  const order = (qty) => { const o = api.call('newOrder', { type: 'takeaway' }); const id = o.id ?? o.order?.id; api.call('addItem', { orderId: id, productId: prod }); for (let i = 1; i < qty; i++) api.call('addItem', { orderId: id, productId: prod }); return id; };
+  assert.equal(api.call('staffAllowances')[0].remaining, 30);
+  // الحساب 50 والرصيد 30: 30 ضيافة و 20 كاش
+  const id = order(1);
+  assert.throws(() => api.call('pay', { orderId: id, staffId: emp, payments: [] }), /المدفوع/);
+  const paid = api.call('pay', { orderId: id, staffId: emp, payments: [{ method: 'كاش', amount: 20 }] });
+  assert.deepEqual([paid.hospitality, paid.total, paid.staff_id], [30, 20, emp]);
+  assert.equal(api.call('staffAllowances')[0].remaining, 0);
+  assert.throws(() => api.call('pay', { orderId: order(1), staffId: emp, payments: [] }), /مفيش رصيد/);
+});

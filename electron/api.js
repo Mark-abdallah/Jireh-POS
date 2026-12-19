@@ -22,9 +22,11 @@ function fail(message) {
   throw e;
 }
 
+const MAX_AMOUNT = 9999999;
 function amountOf(value, label) {
   const n = Number(value);
   if (!Number.isFinite(n) || n < 0) fail(`${label} لازم يكون رقم صحيح`);
+  if (n > MAX_AMOUNT) fail(`${label} كبير قوي — أقصى رقم 9,999,999`);
   return money(n);
 }
 
@@ -442,17 +444,19 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
       const order = orderFull(orderId);
       if (!order.items.length) fail('الأوردر فاضي');
       // ضيافة العاملين: بتتخصم من رصيد الموظف اللي اتفتح على قد أيام شغله
+      // لو رصيده أقل من الحساب، الرصيد يتخصم والباقي يتدفع عادي
       let staff = null;
+      let covered = 0;
       if (staffId) {
         staff = hr.allowance(Number(staffId));
-        if (order.subtotal > staff.remaining) fail(`رصيد ضيافة ${staff.name} ${staff.remaining} ج بس والأوردر ${order.subtotal} ج`);
-        hospitality = true;
-      }
-      const disc = hospitality ? 0 : amountOf(discount, 'الخصم');
+        if (!(staff.remaining > 0)) fail(`مفيش رصيد ضيافة متاح لـ ${staff.name}`);
+        covered = money(Math.min(order.subtotal, staff.remaining));
+      } else if (hospitality) covered = order.subtotal;
+      const disc = covered ? 0 : amountOf(discount, 'الخصم');
       if ((disc || (hospitality && !staff)) && !can('discount')) fail('الخصم والضيافة من المدير');
       if (disc > order.subtotal) fail('الخصم أكبر من الأوردر');
-      const total = hospitality ? 0 : money(order.subtotal - disc);
-      const lines = hospitality ? [] : payments
+      const total = money(order.subtotal - covered - disc);
+      const lines = covered >= order.subtotal ? [] : payments
         .map((p) => ({ method: p.method, amount: amountOf(p.amount, 'المبلغ') }))
         .filter((p) => p.amount > 0);
       if (lines.some((p) => !METHODS.includes(p.method))) fail('طريقة دفع غير معروفة');
@@ -469,10 +473,10 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
       }
       for (const p of lines) run('INSERT INTO payments (order_id, method, amount) VALUES (?,?,?)', orderId, p.method, p.amount);
       run("UPDATE orders SET status='paid', paid_at=?, subtotal=?, discount=?, hospitality=?, total=?, cost=?, shift_id=?, paid_by=? WHERE id=?",
-        stamp(), order.subtotal, disc, hospitality ? order.subtotal : 0, total, money(cost), currentShift().id, user.name, orderId);
+        stamp(), order.subtotal, disc, covered, total, money(cost), currentShift().id, user.name, orderId);
       if (staff) {
         run('UPDATE orders SET staff_id=? WHERE id=?', staff.id, orderId);
-        log('ضيافة عاملين', `أوردر ${orderId}: ${staff.name} ${order.subtotal} (الباقي ${money(staff.remaining - order.subtotal)})`);
+        log('ضيافة عاملين', `أوردر ${orderId}: ${staff.name} ${covered}${total ? ` والباقي ${total} اتدفع` : ''} (رصيده بعدها ${money(staff.remaining - covered)})`);
       } else if (hospitality) log('ضيافة', `أوردر ${orderId}: ${order.subtotal}`);
       else if (disc) log('خصم', `أوردر ${orderId}: ${disc}`);
       log('دفع', `أوردر ${orderId}: ${total} (${lines.map((p) => `${p.method} ${p.amount}`).join('، ')})`);
@@ -711,7 +715,8 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
     saveIngredient: ['accountant', ({ id, stock, reorder_level, unit_cost }) => {
       const value = Number(stock);
       if (!Number.isFinite(value)) fail('الرصيد لازم يكون رقم');
-      run('UPDATE ingredients SET stock=?, reorder_level=?, unit_cost=? WHERE id=?', value, amountOf(reorder_level, 'حد الطلب'), Math.max(0, Number(unit_cost) || 0), id);
+      if (Math.abs(value) > 9999999) fail('الرصيد كبير قوي — أقصى رقم 9,999,999');
+      run('UPDATE ingredients SET stock=?, reorder_level=?, unit_cost=? WHERE id=?', value, amountOf(reorder_level, 'حد الطلب'), amountOf(Math.max(0, Number(unit_cost) || 0), 'سعر الوحدة'), id);
       log('تعديل خامة', `${get('SELECT name FROM ingredients WHERE id=?', id)?.name}: رصيد ${value}`);
     }],
     saveProduct: ['accountant', ({ id, name, name_en, category, price, active }) => {

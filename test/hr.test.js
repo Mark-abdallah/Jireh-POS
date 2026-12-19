@@ -60,7 +60,7 @@ test('punch uses real time and schedule, allowance opens per worked day, HR repo
   const order = api.call('newOrder', { type: 'تيك أواي' });
   api.call('addItem', { orderId: order.id, productId: 1 });
   api.call('addItem', { orderId: order.id, productId: 1 });
-  assert.throws(() => api.call('pay', { orderId: order.id, staffId: 2 }), /رصيد ضيافة/);
+  assert.throws(() => api.call('pay', { orderId: order.id, staffId: 2 }), /المدفوع لازم يساوي 10/);
   api.call('setQty', { itemId: api.call('order', { id: order.id }).items[0].id, qty: 1 });
   const paid = api.call('pay', { orderId: order.id, staffId: 2 });
   assert.deepEqual([paid.total, paid.hospitality], [0, 20]);
