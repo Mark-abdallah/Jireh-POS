@@ -846,5 +846,6 @@
  "اكتب اسم المحل": "Enter the shop name",
  "الشعار لازم يكون صورة أصغر من 300 كيلو": "The logo must be an image under 300 KB",
  "الإصدار:": "Version:",
- "التحديث: سطّب الـ Setup الجديد فوق القديم. البيانات والتفعيل بيفضلوا زي ما هم، وبنحفظ نسخة احتياطية أوتوماتيك قبل أول تشغيل للإصدار الجديد.": "Updating: install the new Setup over the old one. Data and activation stay as they are, and a backup is saved automatically before the new version first runs."
+ "التحديث: سطّب الـ Setup الجديد فوق القديم. البيانات والتفعيل بيفضلوا زي ما هم، وبنحفظ نسخة احتياطية أوتوماتيك قبل أول تشغيل للإصدار الجديد.": "Updating: install the new Setup over the old one. Data and activation stay as they are, and a backup is saved automatically before the new version first runs.",
+ "دليل الاستخدام": "User guide"
 }

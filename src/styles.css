@@ -357,3 +357,15 @@ label.button { display: inline-flex; align-items: center; cursor: pointer; }
 .activate .machine b { font: 700 24px Consolas, monospace; letter-spacing: 2px; }
 .activate textarea { width: 100%; box-sizing: border-box; font: 13px Consolas, monospace; border-radius: 8px; border: 1px solid #cdbfae; padding: 10px; background: var(--card); }
 .activate .ok { color: #2f7a3b; font-weight: 600; }
+
+.guide-head { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.guide-head p { margin: 0; }
+.guide-section h3 { margin: 0; }
+.guide-section h3 button { width: 100%; text-align: start; font: inherit; font-weight: 700; padding: 4px 0; border: 0; }
+.guide-section ol { display: none; margin: 10px 0 0; padding-inline-start: 22px; line-height: 1.8; }
+.guide-section.open ol { display: block; }
+@media print {
+  body.print-guide .no-print { display: none !important; }
+  body.print-guide .guide-section ol { display: block; }
+  body.print-guide .guide-section { break-inside: avoid; box-shadow: none; border: 1px solid #ddd; }
+}

@@ -16,6 +16,7 @@ import Payroll, { SUBS as payrollSubs } from './screens/Payroll';
 import Recipes, { SUBS as recipeSubs } from './screens/Recipes';
 import Staff from './screens/Staff';
 import Suppliers from './screens/Suppliers';
+import Help from './screens/Help';
 
 function beep() {
   try {
@@ -79,6 +80,7 @@ const ICONS = {
   purchases: 'M3 4h2l2 11h11l2-8H6M9 20a1 1 0 1 0 0-.1M17 20a1 1 0 1 0 0-.1',
   hr: 'M12 3a3 3 0 1 0 0 .1M5 21v-3a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v3M12 14v7',
   permissions: 'M12 2l8 4v6c0 5-3.5 9-8 10c-4.5-1-8-5-8-10V6zM9 12l2 2 4-4',
+  help: 'M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01',
 };
 const Icon = ({ d }) => <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
 
@@ -97,8 +99,9 @@ const TABS = [
   { id: 'recipes', label: 'الوصفات والتحضيرات', Screen: Recipes, subs: recipeSubs, feature: 'recipes' },
   { id: 'settings', label: 'الإعدادات', Screen: Settings, subs: settingsSubs, feature: 'settings' },
   { id: 'permissions', label: 'الصلاحيات', Screen: Permissions, owner: true },
+  { id: 'help', label: 'دليل الاستخدام', Screen: Help, always: true },
 ];
-const visible = (tab, user) => (tab.owner ? user?.role === 'owner' : can(user, tab.feature));
+const visible = (tab, user) => (tab.always ? true : tab.owner ? user?.role === 'owner' : can(user, tab.feature));
 // الإيجارات لمين يقدر يصرف بس
 const subsOf = (tab, user) => (tab.id === 'payroll' && !can(user, 'payroll_pay') ? tab.subs.filter((s) => s !== 'الإيجارات') : tab.subs);
 
