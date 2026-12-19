@@ -350,3 +350,10 @@ tr.off td { opacity: .45; text-decoration: line-through; }
 .public header h1 .brand-name { font-size: 26px; }
 .logo-preview { max-width: 160px; max-height: 80px; object-fit: contain; border: 1px solid var(--line, #ddd); border-radius: 8px; padding: 4px; background: #fff; }
 label.button { display: inline-flex; align-items: center; cursor: pointer; }
+
+.activate { max-width: 520px; }
+.activate h2 { margin: 4px 0; text-align: center; }
+.activate .machine { display: flex; gap: 10px; align-items: center; justify-content: center; background: #f3e9dc; border-radius: 10px; padding: 12px; }
+.activate .machine b { font: 700 24px Consolas, monospace; letter-spacing: 2px; }
+.activate textarea { width: 100%; box-sizing: border-box; font: 13px Consolas, monospace; border-radius: 8px; border: 1px solid #cdbfae; padding: 10px; background: var(--card); }
+.activate .ok { color: #2f7a3b; font-weight: 600; }

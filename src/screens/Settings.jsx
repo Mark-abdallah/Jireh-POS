@@ -149,8 +149,16 @@ function Users() {
 function Data() {
   const { run, toast } = useUi();
   const [result, setResult] = useState(null);
+  const [lic, setLic] = useState(null);
+  useEffect(() => { call('licenseInfo').then(setLic, () => {}); }, []);
   return (
     <div className="card narrow">
+      {lic && (
+        <>
+          <h3>الترخيص</h3>
+          <p>مرخّص لـ <b>{lic.shop}</b> — {lic.expires ? `لحد ${lic.expires}` : 'دايم'}<br />كود الجهاز: <b dir="ltr" data-keep="1">{lic.machineCode}</b></p>
+        </>
+      )}
       <h3>استيراد المنيو والوصفات والخامات</h3>
       <p>نزّل القالب واملاه بالمنتجات والخامات والوصفات (أو من Google Sheets: ملف ← تنزيل ← Microsoft Excel)، وبعدين استورده. الاستيراد بيعدّل الموجود ويضيف الجديد، وبنحفظ نسخة احتياطية قبله.</p>
       <div className="row">

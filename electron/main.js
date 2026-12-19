@@ -9,10 +9,14 @@ const QRCode = require('qrcode');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const { createServer } = require('./server');
+const license = require('./license');
 
 let win;
 let db;
 let api;
+// gate: البرنامج مش متفعّل على الجهاز ده، فمفيش غير شاشة التفعيل. licensed: بيانات الترخيص
+let gate = null;
+let licensed = null;
 
 // JIREH_DATA_DIR للتجربة من غير ما نلمس بيانات المحل
 app.setPath('userData', process.env.JIREH_DATA_DIR || path.join(app.getPath('appData'), 'JirehPOS'));
@@ -253,6 +257,10 @@ const native = {
     app.exit(0);
     return true;
   },
+  licenseInfo() {
+    requireUser('settings');
+    return licensed;
+  },
   async backup() {
     requireUser('settings');
     const picked = await dialog.showSaveDialog(win, { defaultPath: `jireh-backup-${localDate()}.db`, filters: [{ name: 'Backup', extensions: ['db'] }] });
@@ -266,6 +274,13 @@ const native = {
 
 ipcMain.handle('api', async (_event, name, args) => {
   try {
+    if (gate) {
+      if (name === 'licenseStatus') return { data: gate };
+      if (name !== 'activate') return { error: 'البرنامج محتاج تفعيل' };
+      await license.activate(app.getPath('userData'), args?.key || '');
+      setTimeout(() => { app.relaunch(); app.exit(0); }, 1500);
+      return { data: true };
+    }
     const data = Object.hasOwn(native, name) ? await native[name](args || {}) : api.call(name, args || {});
     if (name === 'saveSettings') syncServer();
     return { data };
@@ -275,7 +290,31 @@ ipcMain.handle('api', async (_event, name, args) => {
   }
 });
 
+function openWindow(search) {
+  Menu.setApplicationMenu(null);
+  win = new BrowserWindow({
+    width: 1366,
+    height: 800,
+    show: false,
+    title: 'Jireh POS',
+    webPreferences: { preload: path.join(__dirname, 'preload.js') },
+  });
+  win.maximize();
+  win.show();
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e, url) => { if (url.split(/[?#]/)[0] !== win.webContents.getURL().split(/[?#]/)[0]) e.preventDefault(); });
+  win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), search ? { search } : undefined);
+}
+
 app.whenReady().then(async () => {
+  // من غير ترخيص للجهاز ده: لا بيانات ولا سيرفر للموبايل، شاشة التفعيل بس
+  const lic = await license.check(app.getPath('userData'));
+  if (!lic.ok) {
+    gate = lic;
+    openWindow('activate');
+    return;
+  }
+  licensed = lic;
   db = openDb(path.join(app.getPath('userData'), 'jireh.db'));
   const photoDir = path.join(app.getPath('userData'), 'attendance');
   fs.mkdirSync(photoDir, { recursive: true });
@@ -302,19 +341,7 @@ app.whenReady().then(async () => {
   }
   dailyBackup();
   syncServer();
-  Menu.setApplicationMenu(null);
-  win = new BrowserWindow({
-    width: 1366,
-    height: 800,
-    show: false,
-    title: 'Jireh POS',
-    webPreferences: { preload: path.join(__dirname, 'preload.js') },
-  });
-  win.maximize();
-  win.show();
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('will-navigate', (e, url) => { if (url.split(/[?#]/)[0] !== win.webContents.getURL().split(/[?#]/)[0]) e.preventDefault(); });
-  win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  openWindow();
 });
 
 app.on('window-all-closed', () => app.quit());
