@@ -91,13 +91,15 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
   function guestMenu({ table, key }) {
     checkTable(table, key);
     const { products, milks, sweeteners } = menuData();
+    const en = names();
     const order = openTable(table);
     return {
       table,
-      milks,
-      sweeteners,
+      milks: milks.map((m) => ({ ...m, nameEn: en[m.name] || '' })),
+      sweeteners: sweeteners.map((s) => ({ ...s, nameEn: en[s.name] || '' })),
+      categoryEn: Object.fromEntries(products.map((p) => [p.category, en[p.category] || ''])),
       // الزبون يشوف الأسعار بس، من غير تكلفة ولا مكونات
-      products: products.filter((p) => p.price > 0).map(({ id, name, category, shown, hasMilk, hasSugar, prices }) => ({ id, name, category, price: shown, hasMilk, hasSugar, prices })),
+      products: products.filter((p) => p.price > 0).map(({ id, name, name_en, category, shown, hasMilk, hasSugar, prices }) => ({ id, name, nameEn: name_en, category, price: shown, hasMilk, hasSugar, prices })),
       mine: order ? all('SELECT name, options, qty, price FROM order_items WHERE order_id=? ORDER BY id', order.id) : [],
     };
   }

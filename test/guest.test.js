@@ -31,6 +31,7 @@ test('milk surcharge, guest QR order with ingredients, and attendance with photo
   assert.match((await ask('guestMenu', { table: 2, key: 'wrong' })).error, /الكود/);
   const menu = (await ask('guestMenu', { table: 2, key })).data;
   assert.equal('cost' in menu.products[0], false);
+  assert.ok('nameEn' in menu.products[0] && menu.milks.every((m) => 'nameEn' in m) && typeof menu.categoryEn === 'object');
   assert.ok((await ask('pay', {})).error);
   const sent = await ask('guestOrder', { table: 2, key, items: [{ productId: 1, milkId: 2, qty: 2, price: 1 }] });
   assert.equal(sent.data.ok, true);
