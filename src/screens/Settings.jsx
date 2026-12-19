@@ -38,7 +38,7 @@ function General() {
 }
 
 function Products() {
-  const { run } = useUi();
+  const { run, prompt } = useUi();
   const [list, setList] = useState([]);
   const [search, setSearch] = useState('');
   const [edit, setEdit] = useState(null);
@@ -67,6 +67,7 @@ function Products() {
           <Field label="السعر" type="number" min="0" value={edit.price} onChange={set('price')} />
           <label className="check"><input type="checkbox" checked={!!edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked ? 1 : 0 })} /> ظاهر في المنيو</label>
           <button className="primary" onClick={() => run(async () => { await call('saveProduct', edit); setEdit(null); load(); })}>حفظ</button>
+          {edit.id && <button className="danger" onClick={async () => { if (await prompt(`مسح ${edit.name} نهائي مع وصفته؟`, false)) run(async () => { await call('deleteProduct', { id: edit.id }); setEdit(null); load(); }); }}>مسح المنتج</button>}
         </Modal>
       )}
     </div>
@@ -74,9 +75,9 @@ function Products() {
 }
 
 function Stock() {
-  const { run, toast } = useUi();
+  const { run, toast, prompt } = useUi();
   const [list, setList] = useState([]);
-  const load = () => run(async () => setList(await call('stock')));
+  const load = () => run(async () => setList((await call('stock')).map((i) => ({ ...i, orig: i.name }))));
   useEffect(() => { load(); }, []);
   const change = (id, key, value) => setList(list.map((i) => (i.id === id ? { ...i, [key]: value, dirty: true } : i)));
   return (
@@ -87,11 +88,11 @@ function Stock() {
         <tbody>
           {list.map((i) => (
             <tr key={i.id} className={Number(i.reorder_level) > 0 && Number(i.stock) <= Number(i.reorder_level) ? 'low' : ''}>
-              <td>{i.name}</td><td>{i.unit}</td>
+              <td><input value={i.name} onChange={(e) => change(i.id, 'name', e.target.value)} /></td><td>{i.unit}</td>
               {['stock', 'reorder_level', 'unit_cost'].map((k) => (
                 <td key={k}><input type="number" step="any" value={i[k]} onChange={(e) => change(i.id, k, e.target.value)} /></td>
               ))}
-              <td>{i.dirty && <button onClick={() => run(async () => { await call('saveIngredient', i); toast('اتحفظ'); load(); })}>حفظ</button>}</td>
+              <td>{i.dirty && <button onClick={() => run(async () => { if (i.name !== i.orig) await call('renameIngredient', { id: i.id, name: i.name, unit: i.unit }); await call('saveIngredient', i); toast('اتحفظ'); load(); })}>حفظ</button>} <button className="danger" onClick={async () => { if (await prompt(`مسح الخامة ${i.name}؟`, false)) run(async () => { await call('deleteIngredient', { id: i.id }); toast('اتمسحت'); load(); }); }}>مسح</button></td>
             </tr>
           ))}
         </tbody>

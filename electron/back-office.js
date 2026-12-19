@@ -1,7 +1,7 @@
 // الوصفات والتحضيرات والمرتبات والإيجارات — كلها للمحاسب بس
 const crypto = require('node:crypto');
 
-module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, tx, METHODS, user, policy, can }) => {
+module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user, policy, can }) => {
   const required = (value, message) => String(value || '').trim() || fail(message);
   const monthOf = (value) => (/^\d{4}-\d{2}$/.test(value || '') ? value : fail('اختار الشهر'));
 
@@ -193,10 +193,45 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
       const parts = all('SELECT * FROM prep_items WHERE prep_id=?', id);
       if (!parts.length || !(prep.yield_qty > 0)) fail('اكتب المكونات وكمية الناتج الأول');
       const cost = money(batchCost(id) * times);
-      for (const part of parts) moveStock(part.ingredient_id, -part.qty * times);
-      moveStock(id, prep.yield_qty * times);
-      run('INSERT INTO batches (prep_id, count, produced, cost, at, by) VALUES (?,?,?,?,?,?)', id, times, prep.yield_qty * times, cost, stamp(), user().name);
+      const batchId = Number(run('INSERT INTO batches (prep_id, count, produced, cost, at, by) VALUES (?,?,?,?,?,?)', id, times, prep.yield_qty * times, cost, stamp(), user().name).lastInsertRowid);
+      for (const part of parts) moveStock(part.ingredient_id, -part.qty * times, { batchId });
+      moveStock(id, prep.yield_qty * times, { batchId });
       log('طبخة', `${prep.name} × ${times}`);
+    }),
+    // مسح طبخة: الخامات اللي اتخصمت ترجع، والناتج بيتشال من المخزن، وبتختفي من سجل الإنتاج والاستهلاك
+    deleteBatch: ({ id }) => tx(db, () => {
+      const b = get('SELECT b.*, i.name FROM batches b JOIN ingredients i ON i.id=b.prep_id WHERE b.id=?', id) || fail('الطبخة مش موجودة');
+      if (get('SELECT 1 FROM stock_moves WHERE batch_id=?', b.id)) reverseMoves('batch_id', b.id);
+      else {
+        // طبخات قديمة من قبل ما الحركات تتسجل: بنرجّع بمكونات التحضير الحالية
+        for (const part of all('SELECT * FROM prep_items WHERE prep_id=?', b.prep_id)) run('UPDATE ingredients SET stock = stock + ? WHERE id=?', part.qty * b.count, part.ingredient_id);
+        run('UPDATE ingredients SET stock = stock - ? WHERE id=?', b.produced, b.prep_id);
+      }
+      run('DELETE FROM batches WHERE id=?', b.id);
+      log('مسح طبخة', `${b.name} × ${b.count} (${b.at})`);
+    }),
+    // خامة: الاسم والوحدة بيتعدّلوا، والمسح بس لو مش مستخدمة في أي وصفة أو حركة
+    renameIngredient: ({ id, name, unit }) => {
+      const ing = get('SELECT * FROM ingredients WHERE id=?', id) || fail('الخامة مش موجودة');
+      const clean = required(name, 'اكتب اسم الخامة');
+      if (get('SELECT 1 FROM ingredients WHERE name=? AND id<>?', clean, id)) fail('فيه خامة بنفس الاسم ده');
+      run('UPDATE ingredients SET name=?, unit=? WHERE id=?', clean, UNITS.includes(unit) ? unit : ing.unit, id);
+      log('تعديل خامة', `${ing.name} ← ${clean}`);
+    },
+    deleteIngredient: ({ id }) => tx(db, () => {
+      const ing = get('SELECT * FROM ingredients WHERE id=?', id) || fail('الخامة مش موجودة');
+      if (get('SELECT 1 FROM recipes WHERE ingredient_id=?', id) || get('SELECT 1 FROM prep_items WHERE ingredient_id=?', id)) fail('الخامة دي داخلة في وصفة أو تحضير — شيلها منهم الأول');
+      if (get('SELECT 1 FROM preps WHERE ingredient_id=?', id)) fail('الخامة دي ليها تحضير — امسح التحضير الأول');
+      if (get('SELECT 1 FROM stock_moves WHERE ingredient_id=?', id) || get('SELECT 1 FROM purchase_lines WHERE ingredient_id=?', id)) fail('الخامة دي اتحركت (بيع أو شراء) — مينفعش تتمسح');
+      run('DELETE FROM ingredients WHERE id=?', id);
+      log('مسح خامة', ing.name);
+    }),
+    deleteProduct: ({ id }) => tx(db, () => {
+      const p = get('SELECT * FROM products WHERE id=?', id) || fail('المنتج مش موجود');
+      if (get('SELECT 1 FROM order_items WHERE product_id=?', id)) fail('المنتج ده اتباع قبل كده — اخفيه من المنيو بدل ما تمسحه (ظاهر في المنيو ← لأ)');
+      run('DELETE FROM recipes WHERE product_id=?', id);
+      run('DELETE FROM products WHERE id=?', id);
+      log('مسح منتج', p.name);
     }),
 
     payroll: ({ month } = {}) => {

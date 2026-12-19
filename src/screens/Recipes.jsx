@@ -1,5 +1,6 @@
 // الوصفات والتحضيرات والطبخات
 import { Loader } from '../Logo';
+import Pricing from './Pricing';
 import { useEffect, useState } from 'react';
 import { Field, Modal, call, fmt, useUi } from '../ui';
 
@@ -51,7 +52,7 @@ function Lines({ rows, setRows, ingredients }) {
   );
 }
 
-export const SUBS = ['الوصفات', 'التحضيرات', 'سجل الطبخات'];
+export const SUBS = ['الوصفات', 'التحضيرات', 'سجل الطبخات', 'الأسعار والمكسب'];
 
 export default function Recipes({ sub }) {
   const { run, toast, prompt } = useUi();
@@ -124,11 +125,14 @@ export default function Recipes({ sub }) {
         </div>
       )}
 
+      {tab === 'الأسعار والمكسب' && <Pricing />}
+
       {tab === 'سجل الطبخات' && (
         <div className="card">
           <table>
-            <thead><tr><th>الوقت</th><th>الصنف</th><th>عدد الطبخات</th><th>الناتج</th><th>التكلفة</th><th>بواسطة</th></tr></thead>
-            <tbody>{data.batches.map((b) => <tr key={b.id}><td>{b.at}</td><td>{b.name}</td><td>{fmt(b.count)}</td><td>{fmt(b.produced)} {b.unit}</td><td>{fmt(b.cost)}</td><td>{b.by}</td></tr>)}</tbody>
+            <thead><tr><th>الوقت</th><th>الصنف</th><th>عدد الطبخات</th><th>الناتج</th><th>التكلفة</th><th>بواسطة</th><th /></tr></thead>
+            <tbody>{data.batches.map((b) => <tr key={b.id}><td>{b.at}</td><td>{b.name}</td><td>{fmt(b.count)}</td><td>{fmt(b.produced)} {b.unit}</td><td>{fmt(b.cost)}</td><td>{b.by}</td>
+              <td><button className="danger" onClick={async () => { if (await prompt(`مسح طبخة ${b.name} (${b.at})؟ الخامات اللي اتخصمت هترجع للمخزن، والناتج هيتشال، وتختفي من الاستهلاك والإنتاج`, false)) run(async () => { await call('deleteBatch', { id: b.id }); toast('اتمسحت'); load(); }); }}>مسح</button></td></tr>)}</tbody>
           </table>
         </div>
       )}

@@ -8,7 +8,23 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
   // الزيادة = (تكلفة البديل − تكلفة الأساسي) × 1.5، واللبن والتحلية بيتجمعوا وبعدين نقرّب لأقرب 5
   const lineOf = (productId, name) => get('SELECT r.qty, i.* FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=? AND i.name=?', productId, name);
 
-  function priceFor(product, milkId, sweetenerId) {
+  // رفع الأسعار: شغال لو متفعل ووقتنا جوه المدة (لو متحددة). السعر الأصلي في المنتج عمره ما بيتغير
+  const nowLocal = () => `${localDate()}T${new Date().toTimeString().slice(0, 5)}`;
+  function riseNow() {
+    let r = null;
+    try { r = JSON.parse(get("SELECT value FROM settings WHERE key='priceRise'")?.value || 'null'); } catch { r = null; }
+    if (!r || !r.active || !(r.percent > 0)) return null;
+    const now = nowLocal();
+    if ((r.from && now < r.from) || (r.to && now >= r.to)) return null;
+    return r;
+  }
+  const risen = (value) => {
+    const r = riseNow();
+    return r ? Math.round(value * (1 + r.percent / 100)) : value;
+  };
+  const priceFor = (product, milkId, sweetenerId) => risen(basePriceFor(product, milkId, sweetenerId));
+
+  function basePriceFor(product, milkId, sweetenerId) {
     let extra = 0;
     const milkLine = milkId && lineOf(product.id, BASE_MILK);
     if (milkLine && Number(milkId) !== milkLine.id) {
@@ -43,9 +59,10 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
           for (const s of hasSugar ? [0, ...sweeteners.map((x) => x.id)] : [0]) prices[`${m}-${s}`] = priceFor(p, m, s);
         }
       }
-      return { ...p, name_en: en[p.name] || '', hasMilk, hasSugar, prices };
+      return { ...p, name_en: en[p.name] || '', hasMilk, hasSugar, prices, shown: p.price ? priceFor(p, 0, 0) : 0 };
     });
-    return { products, milks, sweeteners };
+    const rise = riseNow();
+    return { products, milks, sweeteners, rise: rise && { percent: rise.percent, reason: rise.reason, to: rise.to } };
   }
 
   // الخامات بكمياتها لكل صنف علشان تيكت المطبخ
@@ -80,7 +97,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
       milks,
       sweeteners,
       // الزبون يشوف الأسعار بس، من غير تكلفة ولا مكونات
-      products: products.filter((p) => p.price > 0).map(({ id, name, category, price, hasMilk, hasSugar, prices }) => ({ id, name, category, price, hasMilk, hasSugar, prices })),
+      products: products.filter((p) => p.price > 0).map(({ id, name, category, shown, hasMilk, hasSugar, prices }) => ({ id, name, category, price: shown, hasMilk, hasSugar, prices })),
       mine: order ? all('SELECT name, options, qty, price FROM order_items WHERE order_id=? ORDER BY id', order.id) : [],
     };
   }
@@ -174,6 +191,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
 
   return {
     priceFor,
+    riseNow,
     menuData,
     withIngredients,
     findEmployee,

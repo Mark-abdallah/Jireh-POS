@@ -99,9 +99,9 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
       });
   }
 
-  const moveStock = (ingredientId, qty, { orderId = null, purchaseId = null, invoiceId = null } = {}) => {
+  const moveStock = (ingredientId, qty, { orderId = null, purchaseId = null, invoiceId = null, batchId = null } = {}) => {
     run('UPDATE ingredients SET stock = stock + ? WHERE id=?', qty, ingredientId);
-    run('INSERT INTO stock_moves (order_id, purchase_id, ingredient_id, qty, at, invoice_id) VALUES (?,?,?,?,?,?)', orderId, purchaseId, ingredientId, qty, stamp(), invoiceId);
+    run('INSERT INTO stock_moves (order_id, purchase_id, ingredient_id, qty, at, invoice_id, batch_id) VALUES (?,?,?,?,?,?,?)', orderId, purchaseId, ingredientId, qty, stamp(), invoiceId, batchId);
   };
 
   const reverseMoves = (column, id) => {
@@ -331,7 +331,8 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
   function stockSheet() {
     return all(`SELECT i.*,
       COALESCE((SELECT SUM(qty) FROM stock_moves WHERE ingredient_id=i.id AND (purchase_id IS NOT NULL OR invoice_id IS NOT NULL)), 0) AS purchased,
-      COALESCE((SELECT -SUM(qty) FROM stock_moves WHERE ingredient_id=i.id AND order_id IS NOT NULL), 0) AS consumed
+      COALESCE((SELECT -SUM(qty) FROM stock_moves WHERE ingredient_id=i.id AND (order_id IS NOT NULL OR (batch_id IS NOT NULL AND qty < 0))), 0) AS consumed,
+      COALESCE((SELECT SUM(qty) FROM stock_moves WHERE ingredient_id=i.id AND batch_id IS NOT NULL AND qty > 0), 0) AS produced
       FROM ingredients i ORDER BY i.name`).map((i) => ({ ...i, value: money(Math.max(0, i.stock) * i.unit_cost), low: i.reorder_level > 0 && i.stock <= i.reorder_level }));
   }
 
@@ -745,7 +746,7 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
   };
 
   const policy = require('./policy')({ get, run, fail });
-  Object.assign(handlers, require('./back-office')({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, tx, METHODS, user: () => user, policy, can }));
+  Object.assign(handlers, require('./back-office')({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, policy, can }));
   const purchases = require('./purchases')({ db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, isBoss: () => can('expenses'), can, policy });
   Object.assign(handlers, purchases.handlers);
 
@@ -767,7 +768,7 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
         ? `${r.decided_by} وافق على صرف ${r.amount} ج لـ ${r.name} — اصرفها من الدرج`
         : `${r.decided_by} رفض صرف ${r.amount} ج لـ ${r.name}${r.decision_note ? `: ${r.decision_note}` : ''}`);
     }
-    if (!can('pos') && !can('drawer') && !can('purchases') && !can('reports')) return list;
+    if (!can('pos') && !can('drawer') && !can('purchases') && !can('reports')) return withTargets(list);
     const s = shiftSummary(currentShift().id);
     if (s.expectedCash < 0) add('drawer', `المصروف من الدرج أكتر من اللي فيه (${s.expectedCash} ج) — اتأكد من العهدة`);
     const old = all("SELECT id, table_no FROM orders WHERE status='open' AND created_at < datetime('now','localtime','-3 hours')");
@@ -804,10 +805,23 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
         else add(key, `فاضل ${g.days} يوم على سداد ${g.remaining} ج للمورد ${g.supplier} (${g.dueOn})`);
       }
     }
+    // مشروب بالسالب أو مكسبه أقل من النسبة اللي المحاسب كاتبها
+    if (can('recipes')) {
+      const bad = pricing.margins().rows.filter((r) => r.status === 'بالسالب' || r.status === 'أقل من النسبة');
+      const negative = bad.filter((r) => r.status === 'بالسالب');
+      if (negative.length) add(`margin-neg-${negative.length}`, `مشروبات بتتباع بخسارة (${negative.length}): ${negative.slice(0, 5).map((r) => `${r.name} (سعر ${r.price} وتكلفة ${r.cost})`).join('، ')}${negative.length > 5 ? '…' : ''}`);
+      const low = bad.length - negative.length;
+      if (low) add(`margin-low-${low}`, `مشروبات مكسبها أقل من ${pricing.margins().min}%: ${bad.filter((r) => r.status === 'أقل من النسبة').slice(0, 5).map((r) => `${r.name} (${r.margin}%)`).join('، ')}${low > 5 ? '…' : ''}`);
+    }
     const settings = settingsObject();
     if (!settings.cashierPrinter || !settings.kitchenPrinter) add('printers', 'طابعة الكاشير أو المطبخ مش متحددة — من الإعدادات');
-    return list;
+    return withTargets(list);
   }
+
+  // كل تنبيه بيفتح الشاشة اللي منها بتتصلح المشكلة (التبويب والقسم الفرعي)
+  const TARGETS = { leaves: ['hr', 'الإجازات'], payouts: ['payroll', 'قبض الشهر'], payout: ['drawer'], drawer: ['drawer'], old: ['pos'], billed: ['pos'], stock: ['settings', 'المخزن'],
+    price: ['expenses'], margin: ['recipes', 'الأسعار والمكسب'], pline: ['purchases'], close: ['reports', 'التقفيل اليومي'], due: ['suppliers'], printers: ['settings', 'الإيصال والطابعات'] };
+  const withTargets = (list) => list.map((a) => ({ ...a, go: TARGETS[a.key.split('-')[0]] || null }));
 
   const asUser = (who, fn) => {
     const previous = user;
@@ -820,6 +834,8 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
   };
   const extras = require('./extras')({ db, all, get, run, log, fail, stamp, localDate, currentShift, recipeOf, tx, asUser, hashPin, photos });
   Object.assign(handlers, extras.handlers);
+  const pricing = require('./pricing')({ all, get, run, log, fail, money, extras });
+  Object.assign(handlers, pricing.handlers);
   const hr = require('./hr')({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, hashPin, photos, user: () => user, policy });
   Object.assign(handlers, hr.handlers);
   // مفتاح الكيو آر ميطلعش لأي حد

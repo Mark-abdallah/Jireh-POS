@@ -208,13 +208,14 @@ export default function Pos() {
               <button onClick={() => { setOrder(null); setSearch(''); }}>→ الترابيزات</button>
               <input placeholder="بحث عن صنف" value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
+            {menu.rise && <p className="warn-line">الأسعار مرفوعة {menu.rise.percent}%{menu.rise.reason ? ` — ${menu.rise.reason}` : ''}</p>}
             <div className="chips">
               {categories.map((c) => <button key={c} className={c === current && !search ? 'on' : ''} onClick={() => { setCategory(c); setSearch(''); }}>{c}</button>)}
             </div>
             <div className="products">
               {shown.map((p) => (
                 <button key={p.id} disabled={!p.price} onClick={() => pick(p)}>
-                  <b>{p.name}</b><small>{p.price ? `${fmt(p.price)} ج` : 'من غير سعر'}</small>
+                  <b>{p.name}</b>{p.name_en && <small dir="ltr" data-keep="1">{p.name_en}</small>}<small>{p.price ? `${fmt(p.shown ?? p.price)} ج` : 'من غير سعر'}</small>
                 </button>
               ))}
             </div>

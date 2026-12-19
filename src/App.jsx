@@ -32,7 +32,7 @@ function beep() {
 }
 
 // جرس التنبيهات: بيرن لما يظهر تنبيه جديد
-function Alerts({ run }) {
+function Alerts({ run, onGo }) {
   const [list, setList] = useState([]);
   const [open, setOpen] = useState(false);
   const seen = useRef(new Set());
@@ -55,7 +55,7 @@ function Alerts({ run }) {
       {open && list.length > 0 && (
         <div className="alerts">
           {list.map((a) => (
-            <div key={a.key}>⚠️ {a.text}{a.dismiss && <button onClick={() => run(async () => { await call('clearAlert', { key: a.key }); await load(); })}>تم</button>}</div>
+            <div key={a.key}>⚠️ {a.go ? <a href="#" className="alert-link" onClick={(e) => { e.preventDefault(); setOpen(false); onGo(a.go); }}>{a.text}</a> : a.text}{a.dismiss && <button onClick={() => run(async () => { await call('clearAlert', { key: a.key }); await load(); })}>تم</button>}</div>
           ))}
           <button onClick={() => setOpen(false)}>إخفاء</button>
         </div>
@@ -236,7 +236,7 @@ export default function App() {
           <section className="content">
             <header className="topbar">
               <h1>{current.label}{nav.tab === current.id && nav.sub && <small> / {nav.sub}</small>}</h1>
-              {status.user.role !== 'waiter' && <Alerts key={status.user.name} run={run} />}
+              {status.user.role !== 'waiter' && <Alerts key={status.user.name} run={run} onGo={([id, sub]) => { const t = tabs.find((x) => x.id === id); if (t) { go(t, sub || null); setExpanded(t.subs ? t.id : null); } }} />}
             </header>
             <main><Screen key={current.id} sub={nav.tab === current.id ? nav.sub : null} /></main>
           </section>

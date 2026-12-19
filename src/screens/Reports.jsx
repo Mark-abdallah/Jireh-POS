@@ -256,8 +256,8 @@ function Products({ books }) {
 }
 
 const stockSpec = (books) => ({ title: 'جرد الخامات', note: `قيمة المخزون: ${fmt(books.stock.reduce((s, i) => s + i.value, 0))} ج — تعديل الرصيد من الإعدادات ← المخزن`, rows: books.stock, cols: [
-  ['الخامة', (i) => i.name], ['الوحدة', (i) => i.unit], ['أول المدة', (i) => i.stock - i.purchased + i.consumed, 'qty'], ['المشتريات', (i) => i.purchased, 'qty'],
-  ['المستهلك', (i) => i.consumed, 'qty'], ['الرصيد الحالي', (i) => i.stock, 'qty'], ['حد الطلب', (i) => i.reorder_level, 'qty'], ['الحالة', (i) => (i.low ? 'اطلب' : '')],
+  ['الخامة', (i) => i.name], ['الوحدة', (i) => i.unit], ['أول المدة', (i) => i.stock - i.purchased - i.produced + i.consumed, 'qty'], ['المشتريات', (i) => i.purchased, 'qty'],
+  ['المستهلك', (i) => i.consumed, 'qty'], ['الإنتاج', (i) => i.produced, 'qty'], ['الرصيد الحالي', (i) => i.stock, 'qty'], ['حد الطلب', (i) => i.reorder_level, 'qty'], ['الحالة', (i) => (i.low ? 'اطلب' : '')],
   ['سعر الوحدة', (i) => i.unit_cost, 'money'], ['قيمة المخزون', (i) => i.value, 'money', true]] });
 
 const salesSpec = (books) => ({ title: 'سجل المبيعات (آخر 2000 سطر)', rows: books.sales, cols: [

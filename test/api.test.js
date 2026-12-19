@@ -268,3 +268,50 @@ test('cashier pays salaries from the drawer: within what is owed at once, more n
   api.call('decidePayout', { id: second.id, approve: false, note: 'خد كتير الشهر ده' });
   assert.equal(api.call('payoutRequests').find((r) => r.id === second.id).status, 'rejected');
 });
+
+test('price rise: on/off with a reason and a time window, base price untouched; drink margins alert; batch delete undoes stock', () => {
+  const { api, db } = setup();
+  const milk = Number(db.prepare("INSERT INTO ingredients (name, unit, unit_cost, stock) VALUES ('بن','جرام',1,1000)").run().lastInsertRowid);
+  const prod = Number(db.prepare("INSERT INTO products (name, name_en, category, price) VALUES ('قهوة تجربة','Test Coffee','قهوة',100)").run().lastInsertRowid);
+  db.prepare('INSERT INTO recipes (product_id, ingredient_id, qty) VALUES (?,?,?)').run(prod, milk, 30);
+  const shown = () => api.call('menu').products.find((p) => p.id === prod);
+  assert.equal(shown().shown, 100);
+  api.call('login', { name: 'مدير', pin: '1234' });
+  assert.throws(() => api.call('saveRise', { percent: 0, active: true }), /نسبة/);
+  api.call('saveRise', { percent: 10, reason: 'زحمة العيد', active: true });
+  assert.equal(shown().shown, 110);
+  assert.equal(shown().price, 100);
+  assert.equal(api.call('menu').rise.reason, 'زحمة العيد');
+  // خارج وقت المدة: الأسعار الأصلية
+  api.call('saveRise', { percent: 10, active: true, from: '2000-01-01T10:00', to: '2000-01-02T10:00' });
+  assert.equal(shown().shown, 100);
+  api.call('saveRise', { percent: 10, active: true, from: '2000-01-01T10:00', to: '2999-01-01T10:00' });
+  assert.equal(shown().shown, 110);
+  // إيقاف = رجوع للسعر الأصلي
+  api.call('saveRise', { percent: 10, active: false });
+  assert.equal(shown().shown, 100);
+  assert.ok(api.call('pricingData').history.length >= 3);
+  // المكسب: التكلفة 30 والسعر 100 = 70%
+  let row = api.call('pricingData').rows.find((r) => r.id === prod);
+  assert.deepEqual([row.cost, row.profit, row.margin, row.status], [30, 70, 70, 'تمام']);
+  api.call('saveMinMargin', { value: 80 });
+  assert.ok(api.call('alerts').some((a) => a.text.includes('أقل من 80%') && a.go?.[0] === 'recipes'));
+  db.prepare('UPDATE ingredients SET unit_cost=5 WHERE id=?').run(milk);
+  row = api.call('pricingData').rows.find((r) => r.id === prod);
+  assert.equal(row.status, 'بالسالب');
+  assert.ok(api.call('alerts').some((a) => a.text.includes('بخسارة')));
+  // طبخة: تتمسح فترجع الخامات
+  db.prepare('UPDATE ingredients SET unit_cost=1 WHERE id=?').run(milk);
+  const prep = Number(db.prepare("INSERT INTO ingredients (name, unit, unit_cost, stock) VALUES ('صوص','جرام',0,0)").run().lastInsertRowid);
+  api.call('savePrep', { id: prep, yieldQty: 100, unit: 'جرام', rows: [{ ingredientId: milk, qty: 50 }] });
+  api.call('makeBatch', { id: prep, count: 2 });
+  const stock = (id) => db.prepare('SELECT stock FROM ingredients WHERE id=?').get(id).stock;
+  assert.deepEqual([stock(milk), stock(prep)], [900, 200]);
+  const b = api.call('kitchenData').batches[0];
+  api.call('deleteBatch', { id: b.id });
+  assert.deepEqual([stock(milk), stock(prep)], [1000, 0]);
+  assert.equal(api.call('kitchenData').batches.length, 0);
+  // مسح خامة مستخدمة ممنوع، غير المستخدمة تتمسح وتتعدل
+  assert.throws(() => api.call('deleteIngredient', { id: milk }), /وصفة/);
+  api.call('renameIngredient', { id: prep, name: 'صوص جديد', unit: 'مل' });
+});

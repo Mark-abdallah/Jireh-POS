@@ -350,3 +350,4 @@ tr.off td { opacity: .45; text-decoration: line-through; }
 .status.pending { background: #fdf0e6; color: #b4531c; }
 .status.approved { background: #e3efe9; color: #1f7a5a; }
 .status.rejected { background: #fbe4e4; color: #b42318; }
+.alert-link { color: inherit; text-decoration: underline dotted; cursor: pointer; }
