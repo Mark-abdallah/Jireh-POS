@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Field, Modal, call, useUi } from '../ui';
+import { Field, Modal, call, useUi, shrinkImage } from '../ui';
 
 function General() {
   const { run, toast } = useUi();
@@ -7,7 +7,7 @@ function General() {
   const [printers, setPrinters] = useState([]);
   useEffect(() => {
     run(async () => {
-      setForm({ cafeName: 'Jireh', footer: 'شكراً لزيارتكم', width: '80', cashierPrinter: '', kitchenPrinter: '', a4Printer: '', tableCount: 20, ...(await call('settings')) });
+      setForm({ cafeName: '', phone: '', address: '', logo: '', footer: 'شكراً لزيارتكم', width: '80', cashierPrinter: '', kitchenPrinter: '', a4Printer: '', tableCount: 20, ...(await call('settings')) });
       setPrinters(await call('printers'));
     });
   }, []);
@@ -22,8 +22,21 @@ function General() {
     </label>
   );
   return (
-    <form className="card narrow" onSubmit={(e) => { e.preventDefault(); run(async () => { await call('saveSettings', form); toast('اتحفظ'); }); }}>
-      <Field label="اسم الكافيه على الإيصال" value={form.cafeName} onChange={set('cafeName')} />
+    <form className="card narrow" onSubmit={(e) => { e.preventDefault(); run(async () => { await call('saveSettings', form); window.dispatchEvent(new Event('brand-changed')); toast('اتحفظ'); }); }}>
+      <h3>بيانات المحل</h3>
+      <Field label="اسم المحل" value={form.cafeName} onChange={set('cafeName')} />
+      <div className="field"><span>الشعار (بيظهر في البرنامج والإيصالات وصفحات الموبايل)</span>
+        <div className="row">
+          {form.logo ? <img className="logo-preview" src={form.logo} alt="" /> : <small>مفيش شعار — هيتكتب اسم المحل مكانه</small>}
+          <label className="button">{form.logo ? 'تغيير الشعار' : 'رفع شعار'}
+            <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files[0]; e.target.value = ''; if (f) run(async () => setForm({ ...form, logo: await shrinkImage(f, 400, 'image/png') })); }} />
+          </label>
+          {form.logo && <button type="button" onClick={() => setForm({ ...form, logo: '' })}>شيل الشعار</button>}
+        </div>
+      </div>
+      <Field label="التليفون (على إيصال الزبون)" value={form.phone} onChange={set('phone')} />
+      <Field label="العنوان (على إيصال الزبون)" value={form.address} onChange={set('address')} />
+      <h3>الإيصال والطابعات</h3>
       <Field label="سطر آخر الإيصال" value={form.footer} onChange={set('footer')} />
       <label className="field"><span>عرض ورق الطابعة</span>
         <select value={form.width} onChange={set('width')}><option value="80">80mm</option><option value="58">58mm</option></select>
@@ -139,12 +152,19 @@ function Data() {
   return (
     <div className="card narrow">
       <h3>استيراد المنيو والوصفات والخامات</h3>
-      <p>المنيو والوصفات متحمّلين جوه البرنامج. للتحديث من Google Sheets: ملف ← تنزيل ← Microsoft Excel (.xlsx)، وبعدين اختاره هنا.</p>
-      <button className="primary" onClick={() => run(async () => { const r = await call('importSheet'); if (r) { setResult(r); toast('تم الاستيراد'); } })}>استيراد من ملف xlsx</button>
+      <p>نزّل القالب واملاه بالمنتجات والخامات والوصفات (أو من Google Sheets: ملف ← تنزيل ← Microsoft Excel)، وبعدين استورده. الاستيراد بيعدّل الموجود ويضيف الجديد، وبنحفظ نسخة احتياطية قبله.</p>
+      <div className="row">
+        <button className="primary" onClick={() => run(async () => { const r = await call('importSheet'); if (r) { setResult(r); toast('تم الاستيراد'); } })}>استيراد من ملف xlsx</button>
+        <button onClick={() => run(async () => { if (await call('saveTemplate')) toast('اتحفظ القالب'); })}>تنزيل قالب فاضي</button>
+      </div>
       {result && <p>{result.products} منتج، {result.ingredients} خامة، {result.recipeLines} سطر وصفة.{result.missing.length > 0 && ` مش متطابقين: ${result.missing.join('، ')}`}</p>}
       <h3>النسخ الاحتياطي</h3>
       <p>فيه نسخة تلقائية كل يوم. احفظ نسخة على فلاشة من وقت للتاني.</p>
-      <button onClick={() => run(async () => { if (await call('backup')) toast('اتحفظت النسخة'); })}>حفظ نسخة الآن</button>
+      <div className="row">
+        <button onClick={() => run(async () => { if (await call('backup')) toast('اتحفظت النسخة'); })}>حفظ نسخة الآن</button>
+        <button className="danger" onClick={() => run(() => call('restore'))}>استرجاع نسخة…</button>
+      </div>
+      <p><small>الاسترجاع بيرجّع البرنامج لوقت النسخة اللي هتختارها، وبيحفظ الوضع الحالي الأول. النسخ التلقائية في فولدر backups.</small></p>
     </div>
   );
 }

@@ -10,7 +10,7 @@ import Drawer from './screens/Drawer';
 import Reports, { SUBS as reportSubs } from './screens/Reports';
 import Settings, { SUBS as settingsSubs } from './screens/Settings';
 import Sales, { SUBS as salesSubs } from './screens/Sales';
-import { Logo, Loader } from './Logo';
+import { Logo, Loader, Brand } from './Logo';
 import { lang, toggleLang } from './i18n';
 import Payroll, { SUBS as payrollSubs } from './screens/Payroll';
 import Recipes, { SUBS as recipeSubs } from './screens/Recipes';
@@ -115,7 +115,8 @@ function AskModal({ ask, done }) {
 }
 
 function Login({ status, onDone, run }) {
-  const [name, setName] = useState(status.needsSetup ? 'المحاسب' : status.users[0]?.name);
+  const [name, setName] = useState(status.needsSetup ? 'صاحب المحل' : status.users[0]?.name);
+  const [shopName, setShopName] = useState('');
   const [pin, setPin] = useState('');
   const [confirm, setConfirm] = useState('');
   const submit = (e) => {
@@ -123,7 +124,7 @@ function Login({ status, onDone, run }) {
     run(async () => {
       if (status.needsSetup) {
         if (pin !== confirm) throw new Error('الرقمين مش زي بعض');
-        await call('setup', { name, pin });
+        await call('setup', { name, pin, shopName });
       }
       await call('login', { name, pin });
       onDone();
@@ -132,18 +133,19 @@ function Login({ status, onDone, run }) {
   };
   return (
     <form className="login" onSubmit={submit}>
-      <Logo animate />
+      {status.brand?.name || status.brand?.logo ? <Brand brand={status.brand} className="login-brand" /> : <Logo animate />}
       {status.needsSetup ? (
         <>
-          <p>أول تشغيل: اعمل رقم سري للمحاسب (4 لـ 8 أرقام)</p>
-          <input value={name} onChange={(e) => setName(e.target.value)} />
+          <p>أول تشغيل: اكتب اسم المحل واعمل حساب صاحب البيزنس — مفتوح له كل حاجة وبيحدد صلاحيات الباقيين</p>
+          <label className="field"><span>اسم المحل</span><input value={shopName} onChange={(e) => setShopName(e.target.value)} autoFocus /></label>
+          <label className="field"><span>اسم صاحب البيزنس</span><input value={name} onChange={(e) => setName(e.target.value)} /></label>
         </>
       ) : (
         <select value={name} onChange={(e) => setName(e.target.value)}>
           {status.users.map((u) => <option key={u.name}>{u.name}</option>)}
         </select>
       )}
-      <input type="password" inputMode="numeric" placeholder="الرقم السري" value={pin} onChange={(e) => setPin(e.target.value)} autoFocus />
+      <input type="password" inputMode="numeric" placeholder="الرقم السري (4 لـ 8 أرقام)" value={pin} onChange={(e) => setPin(e.target.value)} autoFocus={!status.needsSetup} />
       {status.needsSetup && <input type="password" inputMode="numeric" placeholder="تأكيد الرقم السري" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}
       <button className="primary big">دخول</button>
       {isTablet && <a className="ghost" href="?page=attendance">الحضور والإجازات (للموظفين) ←</a>}
@@ -179,6 +181,8 @@ export default function App() {
 
   const refresh = () => run(async () => setStatus(await call('status')));
   useEffect(() => { refresh(); }, []);
+  // الإعدادات بتبعت ده لما الاسم أو الشعار يتغير
+  useEffect(() => { const f = () => refresh(); window.addEventListener('brand-changed', f); return () => window.removeEventListener('brand-changed', f); }, []);
 
   const tabs = TABS.filter((t) => visible(t, status?.user)).map((t) => (t.subs ? { ...t, subs: subsOf(t, status.user) } : t));
   const current = tabs.find((t) => t.id === nav.tab) ?? tabs[0] ?? TABS[0];
@@ -201,7 +205,7 @@ export default function App() {
           <aside className="side">
             <div className="side-head">
               <button className="ghost menu-toggle" onClick={toggleMenu} title="القائمة">☰</button>
-              {!collapsed && <Logo tagline={false} />}
+              {!collapsed && <Brand brand={status.brand} />}
             </div>
             <div className="side-list">
               {tabs.map((t) => {

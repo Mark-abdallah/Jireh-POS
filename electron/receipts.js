@@ -2,7 +2,12 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const LOGO = `data:image/png;base64,${fs.readFileSync(path.join(__dirname, 'logo.png')).toString('base64')}`;
-const logo = (settings) => `<div class="c"><img src="${LOGO}" alt="${esc(settings.cafeName || 'Jireh')}" style="width:75%"></div>`;
+// شعار المحل لو اترفع، ولو مفيش بنكتب اسمه
+const shopLogo = (settings) => settings.logo || '';
+const logo = (settings) => (shopLogo(settings)
+  ? `<div class="c"><img src="${shopLogo(settings)}" alt="${esc(settings.cafeName)}" style="max-width:75%;max-height:30mm"></div>`
+  : `<div class="c" style="font-size:22px;font-weight:bold">${esc(settings.cafeName)}</div>`);
+const contact = (settings) => [settings.address, settings.phone].filter(Boolean).map((l) => `<div class="c" style="font-size:11px">${esc(l)}</div>`).join('');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n = (v) => (Number(v) || 0).toFixed(2);
 
@@ -30,7 +35,7 @@ ${order.guest ? `<div class="c">طلب الزبون</div>` : ''}<hr><table>${row
 function customer(order, settings) {
   const rows = order.items.map((i) => `<tr><td>${esc(i.qty)} × ${esc(i.name)}${i.options ? `<br><small>${esc(i.options)}</small>` : ''}</td><td class="v">${n(i.price * i.qty)}</td></tr>`).join('');
   const line = (label, value, cls = '') => `<tr class="${cls}"><td>${label}</td><td class="v">${value}</td></tr>`;
-  return page(`${logo(settings)}<div class="c">${esc(place(order))}</div>
+  return page(`${logo(settings)}${contact(settings)}<div class="c">${esc(place(order))}</div>
 ${order.waiter ? `<div class="c">الويتر: ${esc(order.waiter)}</div>` : ''}<div class="c">فاتورة أوردر #${esc(order.id)} — ${esc(order.paid_at || order.created_at)}</div><hr><table>${rows}</table><hr><table>
 ${line('الإجمالي', n(order.subtotal))}
 ${order.discount ? line('الخصم', n(order.discount)) : ''}
@@ -75,7 +80,7 @@ tr{break-inside:avoid}.cols{display:grid;grid-template-columns:1fr 1fr;gap:0 14p
 .sign{display:flex;justify-content:space-between;margin-top:36px}
 </style><body>
 <header><div><h1>تقرير آخر اليوم</h1><div>التاريخ: ${esc(s.business_date)}</div><div>فتح: ${esc(s.opened_by)} — ${esc(s.opened_at)}</div>
-<div>${closed ? `قفل: ${esc(s.closed_by)} — ${esc(s.closed_at)}` : 'اليوم لسه مفتوح'}</div></div><img src="${LOGO}" alt=""></header>
+<div>${closed ? `قفل: ${esc(s.closed_by)} — ${esc(s.closed_at)}` : 'اليوم لسه مفتوح'}</div></div>${shopLogo(settings) ? `<img src="${shopLogo(settings)}" alt="">` : `<h1>${esc(settings.cafeName)}</h1>`}</header>
 <div class="cols">
 <div>${table('المبيعات', ['البند', 'القيمة'], [['عدد الأوردرات', t.orders], ['إجمالي المبيعات', n(t.gross)], ['الخصومات', n(t.discount)], ['الضيافة', n(t.hospitality)], ['صافي المبيعات', n(t.net)], ...s.payments.map((p) => [`محصّل ${p.method}`, n(p.amount)])])}</div>
 <div>${table('الدرج', ['البند', 'القيمة'], [['العهدة', n(s.opening_cash)], ['مبيعات كاش', n(s.cashSales)], ['مصروفات من الدرج', n(s.cashSpent)], ['المفروض كاش', n(s.expectedCash)], ['الفعلي كاش', closed ? n(s.actual_cash) : '—'], ['عجز / زيادة الكاش', diff(s.actual_cash, s.expected_cash)], ['المفروض إلكتروني', n(s.expectedElectronic)], ['الفعلي إلكتروني', closed ? n(s.actual_electronic) : '—'], ['عجز / زيادة الإلكتروني', diff(s.actual_electronic, s.expected_electronic)]])}</div>
@@ -93,7 +98,7 @@ ${s.note ? `<h2>ملاحظات</h2><div>${esc(s.note)}</div>` : ''}
 
 // بادجات الكيو آر على A4
 function qrSheet(cards, settings) {
-  const card = (c) => `<div class="card"><img class="logo" src="${LOGO}" alt=""><h2>${esc(c.title)}</h2><img class="qr" src="${c.img}" alt=""><p>${esc(c.hint)}</p>${c.wifi ? `<small>${esc(c.wifi)}</small>` : ''}</div>`;
+  const card = (c) => `<div class="card">${shopLogo(settings) ? `<img class="logo" src="${shopLogo(settings)}" alt="">` : `<h2>${esc(settings.cafeName)}</h2>`}<h2>${esc(c.title)}</h2><img class="qr" src="${c.img}" alt=""><p>${esc(c.hint)}</p>${c.wifi ? `<small>${esc(c.wifi)}</small>` : ''}</div>`;
   return `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>
 @page{size:A4;margin:8mm}body{margin:0;font-family:Tahoma,Arial,sans-serif;display:grid;grid-template-columns:1fr 1fr;gap:5mm}
 .card{border:1.5px dashed #000;border-radius:4mm;text-align:center;padding:3mm;height:88mm;box-sizing:border-box;break-inside:avoid}
@@ -166,7 +171,7 @@ tbody tr:nth-child(even) td{background:#faf6ef}tfoot td{font-weight:bold;backgro
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-items:start}
 footer{margin-top:12px;color:#777;font-size:9.5px;display:flex;justify-content:space-between;border-top:1px solid #ddd;padding-top:4px}
 </style><body>
-<header><div><h1>${esc(doc.title)}</h1><div class="meta">${esc(doc.range)}<br>${esc(settings.cafeName || 'Jireh')}</div></div><img src="${LOGO}" alt=""></header>
+<header><div><h1>${esc(doc.title)}</h1><div class="meta">${esc(doc.range)}<br>${esc(settings.cafeName)}</div></div>${shopLogo(settings) ? `<img src="${shopLogo(settings)}" alt="">` : ''}</header>
 ${doc.kpis?.length ? `<div class="kpis">${doc.kpis.map(([l, v]) => `<div class="kpi"><small>${esc(l)}</small><b class="${isNeg(v) ? 'neg' : ''}">${num(v)}</b></div>`).join('')}</div>` : ''}
 ${body}
 <footer><span>Jireh POS</span><span>${esc(printed)}</span></footer>
@@ -195,4 +200,4 @@ ${doc.kpis?.length ? `<hr><table>${doc.kpis.map(([l, v]) => line(esc(l), v)).joi
 ${doc.tables.map(table).join('')}<hr>`, settings, dir);
 }
 
-module.exports = { reportA4, reportSlip, daySlip, kitchen, customer, shift, salary, rent, daily, qrSheet };
+module.exports = { LOGO, reportA4, reportSlip, daySlip, kitchen, customer, shift, salary, rent, daily, qrSheet };

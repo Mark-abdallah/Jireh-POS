@@ -17,7 +17,7 @@
     "files": [
       "electron/**",
       "dist/**",
-      "seed/data.xlsx",
+      "seed/template.xlsx",
       "package.json"
     ],
     "directories": {

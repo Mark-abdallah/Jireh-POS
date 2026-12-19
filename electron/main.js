@@ -196,6 +196,8 @@ const native = {
     if (picked.canceled) return null;
     db.prepare('VACUUM INTO ?').run(path.join(app.getPath('userData'), 'backups', `before-import-${Date.now()}.db`));
     const result = await importWorkbook(db, picked.filePaths[0]);
+    // التحضيرات بتتقري مرة واحدة بس (القراية التانية كانت هتكرر مكوناتها)
+    if (!db.prepare('SELECT 1 FROM preps LIMIT 1').get()) result.preps = await importPreps(db, picked.filePaths[0]);
     api.log('استيراد من الشيت', `${result.products} منتج`);
     return result;
   },
@@ -206,6 +208,50 @@ const native = {
     const { salaries, rents } = api.call('payroll');
     await exportReport({ ...report, salaries, rents }, picked.filePath);
     return picked.filePath;
+  },
+  // ملف فاضي بنفس شكل شيت المنيو، المحل يملاه ويستورده
+  async saveTemplate() {
+    requireUser('settings');
+    const picked = await dialog.showSaveDialog(win, { defaultPath: 'قالب-المنيو.xlsx', filters: [{ name: 'Excel', extensions: ['xlsx'] }] });
+    if (picked.canceled) return null;
+    fs.copyFileSync(path.join(__dirname, '..', 'seed', 'template.xlsx'), picked.filePath);
+    return picked.filePath;
+  },
+  // استرجاع نسخة: بنحفظ الوضع الحالي الأول، ونبدّل الملف، والبرنامج يفتح تاني
+  async restore() {
+    requireUser('settings');
+    const dir = path.join(app.getPath('userData'), 'backups');
+    const picked = await dialog.showOpenDialog(win, { defaultPath: dir, filters: [{ name: 'Backup', extensions: ['db'] }], properties: ['openFile'] });
+    if (picked.canceled) return null;
+    const file = picked.filePaths[0];
+    const target = path.join(app.getPath('userData'), 'jireh.db');
+    if (path.resolve(file).toLowerCase() === target.toLowerCase()) throw Object.assign(new Error(), { userMessage: 'اختار ملف نسخة احتياطية، مش ملف البرنامج نفسه' });
+    let check;
+    try {
+      const { DatabaseSync } = require('node:sqlite');
+      check = new DatabaseSync(file, { readOnly: true });
+      const tables = check.prepare("SELECT count(*) AS c FROM sqlite_master WHERE type='table' AND name IN ('users','orders','settings','products')").get().c;
+      if (tables !== 4 || !check.prepare('SELECT 1 FROM users LIMIT 1').get()) throw new Error('not ours');
+    } catch {
+      throw Object.assign(new Error(), { userMessage: 'الملف ده مش نسخة احتياطية من البرنامج' });
+    } finally {
+      check?.close();
+    }
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'warning', buttons: ['استرجاع', 'إلغاء'], defaultId: 1, cancelId: 1, title: 'استرجاع نسخة احتياطية',
+      message: `استرجاع "${path.basename(file)}"؟`,
+      detail: 'أي حاجة اتسجلت بعد وقت النسخة دي هتتشال. هنحفظ نسخة من الوضع الحالي الأول علشان لو احتجتها، والبرنامج هيقفل ويفتح تاني لوحده.',
+    });
+    if (response !== 0) return null;
+    fs.mkdirSync(dir, { recursive: true });
+    db.prepare('VACUUM INTO ?').run(path.join(dir, `before-restore-${Date.now()}.db`));
+    server?.close();
+    db.close();
+    for (const ext of ['-wal', '-shm']) fs.rmSync(target + ext, { force: true });
+    fs.copyFileSync(file, target);
+    app.relaunch();
+    app.exit(0);
+    return true;
   },
   async backup() {
     requireUser('settings');
@@ -247,13 +293,12 @@ app.whenReady().then(async () => {
       }
     },
   });
-  // أول تشغيل: المنيو والوصفات والخامات جاهزين جوه البرنامج
-  if (!db.prepare('SELECT 1 FROM products LIMIT 1').get()) {
-    await importWorkbook(db, path.join(__dirname, '..', 'seed', 'data.xlsx'))
-      .catch((e) => dialog.showErrorBox('Jireh POS', `تعذر تحميل المنيو: ${e.message}`));
-  }
-  if (!db.prepare('SELECT 1 FROM preps LIMIT 1').get()) {
-    await importPreps(db, path.join(__dirname, '..', 'seed', 'data.xlsx')).catch((e) => console.error(e));
+  // المحل اللي كان شغال قبل ما الشعار يبقى متغير بياخد شعاره القديم مرة واحدة.
+  // المحل الجديد بيبدأ فاضي ويحط اسمه وشعاره ومنيوه بنفسه
+  if (!db.prepare("SELECT 1 FROM settings WHERE key='logo'").get()) {
+    const existing = db.prepare('SELECT 1 FROM users LIMIT 1').get();
+    db.prepare('INSERT INTO settings VALUES (?,?)').run('logo', existing ? receipts.LOGO : '');
+    if (existing) db.prepare("INSERT INTO settings VALUES ('cafeName','Jireh') ON CONFLICT(key) DO NOTHING").run();
   }
   dailyBackup();
   syncServer();

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 // لوجو Jireh مرسوم SVG علشان يتحرك في شاشة التحميل
 const RAYS = [-150, -120, -90, -60, -30];
 const LEAVES = [[0, 150], [1, 138], [0, 126], [1, 114], [0, 102], [1, 90]];
@@ -34,4 +35,18 @@ export function Loader({ full = false, text }) {
       {text && <p>{text}</p>}
     </div>
   );
+}
+
+// شعار المحل لو اترفع، وإلا اسمه، وإلا شعار البرنامج
+export function Brand({ brand, className = '' }) {
+  if (brand?.logo) return <img className={`brand-logo ${className}`} src={brand.logo} alt={brand.name} data-keep="1" />;
+  if (brand?.name) return <span className={`brand-name ${className}`} data-keep="1">{brand.name}</span>;
+  return <Logo tagline={false} className={className} />;
+}
+
+// صفحات الموبايل بتجيب شعار المحل من السيرفر
+export function useBrand(ask) {
+  const [brand, setBrand] = useState(null);
+  useEffect(() => { ask('brand').then(setBrand, () => {}); }, []);
+  return brand;
 }
