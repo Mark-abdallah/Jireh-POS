@@ -197,7 +197,7 @@ export default function App() {
   const [intro, setIntro] = useState(true);
   useEffect(() => {
     // الشعار المرسوم محتاج وقت أطول علشان يكمل
-    const timer = setTimeout(() => setIntro(false), hasLogo() ? 3200 : 1800);
+    const timer = setTimeout(() => setIntro(false), hasLogo() ? 2200 : 1800);
     return () => clearTimeout(timer);
   }, []);
 

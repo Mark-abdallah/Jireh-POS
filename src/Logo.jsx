@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { productName } from '../package.json';
 import { applyTheme } from './theme';
-import { traceLogo } from './trace';
+import { splitLogo } from './trace';
 
 // آخر شعار وألوان اتعرفوا، محفوظين على الجهاز علشان الشاشة الافتتاحية تظهر بيهم على طول
 let current = (() => { try { return JSON.parse(localStorage.getItem('brand')) || null; } catch { return null; } })();
@@ -34,25 +34,23 @@ export function Brand({ brand = current, className = '' }) {
 
 export const hasLogo = () => !!current?.logo;
 
-// الشعار بيترسم خطوط قدامك، وبعدين الصورة نفسها بتظهر فوقهم. لو الصورة مش مناسبة للرسم: بتظهر وتكبر بس
+// شعار المحل متقسم لأجزائه، وكل جزء بيتحرك زي لوجو Jireh القديم (ترسم/تتهز/تطلع). لو الصورة مش مناسبة: بتطلع مرة واحدة
 export function AnimatedLogo({ brand = current, className = '' }) {
   const [shape, setShape] = useState(undefined);
   useEffect(() => {
     let live = true;
     setShape(undefined);
-    traceLogo(brand?.logo).then((s) => { if (live) setShape(s); });
+    splitLogo(brand?.logo).then((s) => { if (live) setShape(s); });
     return () => { live = false; };
   }, [brand?.logo]);
   if (!brand?.logo) return <Brand brand={brand} className={className} />;
   if (shape === undefined) return <div className={`logo-anim ${className}`} />;
-  if (!shape) return <Brand brand={brand} className={className} />;
-  const step = Math.min(0.9 / shape.paths.length, 0.08);
+  if (!shape) return <div className={`logo-anim ${className}`} data-keep="1"><img className="part rise whole" src={brand.logo} alt={brand.name} /></div>;
   return (
-    <div className={`logo-anim ${className}`} data-keep="1" style={{ aspectRatio: `${shape.w} / ${shape.h}` }}>
-      <svg viewBox={`0 0 ${shape.w} ${shape.h}`} aria-hidden="true">
-        {shape.paths.map((p, i) => <path key={i} d={p.d} stroke={p.color} pathLength="1" style={{ animationDelay: `${(i * step).toFixed(2)}s` }} />)}
-      </svg>
-      <img src={brand.logo} alt={brand.name} />
+    <div className={`logo-anim ${className}`} data-keep="1" style={{ aspectRatio: `${shape.w} / ${shape.h}` }} role="img" aria-label={brand.name}>
+      {shape.parts.map((p, k) => (
+        <img key={k} className={`part ${p.kind}`} src={p.src} alt="" style={{ left: `${p.left}%`, top: `${p.top}%`, width: `${p.width}%`, height: `${p.height}%`, '--i': p.i ?? 0, '--d': `${p.delay ?? 0}s`, '--ox': `${p.ox}%`, '--oy': `${p.oy}%` }} />
+      ))}
     </div>
   );
 }
