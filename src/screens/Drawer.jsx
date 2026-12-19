@@ -5,7 +5,9 @@ import { SupplierSelect, Field, call, fmt, useUi } from '../ui';
 
 const NOTES = [200, 100, 50, 20, 10, 5, 1, 0.5];
 
-const EMPTY = { isPurchase: false, category: '', ingredientId: '', qty: '', amount: '', supplier: '', note: '' };
+const EMPTY = { isPurchase: false, category: '', ingredientId: '', qty: '', amount: '', supplier: '', note: '', employeeId: '' };
+const SALARY = 'مرتبات';
+const STATUS = { pending: 'مستني موافقة', approved: 'اتوافق عليه', rejected: 'اترفض', paid: 'اتصرف' };
 
 export default function Drawer() {
   const { run, toast, prompt } = useUi();
@@ -16,7 +18,8 @@ export default function Drawer() {
   const [electronic, setElectronic] = useState('');
   const [note, setNote] = useState('');
   const [closedId, setClosedId] = useState(null);
-  const load = () => run(async () => setDrawer(await call('drawer')));
+  const [salaries, setSalaries] = useState(null);
+  const load = () => run(async () => { setDrawer(await call('drawer')); setSalaries(await call('drawerSalaries')); });
   useEffect(() => { load(); }, []);
   if (!drawer) return <Loader />;
 
@@ -28,9 +31,18 @@ export default function Drawer() {
 
   const slip = (id) => run(() => call('print', { kind: 'daySlip', id }));
 
+  const worker = salaries?.employees.find((w) => w.id === Number(expense.employeeId));
   const addExpense = (e) => {
     e.preventDefault();
-    run(async () => {
+    if (expense.category === SALARY) {
+      return run(async () => {
+        const r = await call('drawerSalary', { employeeId: expense.employeeId, amount: expense.amount, note: expense.note });
+        setExpense(EMPTY);
+        toast(r.paid ? 'اتصرفت من الدرج' : `المبلغ أكتر من المتاح (${fmt(r.available)} ج) — الطلب راح للمحاسب وصاحب البيزنس للموافقة`, !r.paid);
+        load();
+      });
+    }
+    return run(async () => {
       await call('addDrawerExpense', { ...expense, ingredientId: Number(expense.ingredientId) || null });
       setExpense({ ...EMPTY, isPurchase: expense.isPurchase });
       toast('اتسجل');
@@ -95,18 +107,50 @@ export default function Drawer() {
               <label className="field"><span>البند</span>
                 <select value={expense.category} onChange={set('category')}>
                   <option value="">— اختار —</option>
+                  <option>{SALARY}</option>
                   {drawer.types.map((t) => <option key={t}>{t}</option>)}
                 </select>
               </label>
+            )}
+            {!expense.isPurchase && expense.category === SALARY && (
+              <>
+                <label className="field"><span>الموظف</span>
+                  <select value={expense.employeeId} onChange={set('employeeId')}>
+                    <option value="">— اختار —</option>
+                    {salaries?.employees.map((w) => <option key={w.id} value={w.id}>{w.name} — المتاح {fmt(w.available)} ج</option>)}
+                  </select>
+                </label>
+                {worker && (
+                  <p className={Number(expense.amount) > worker.available ? 'warn-line' : 'muted-line'}>
+                    {Number(expense.amount) > worker.available
+                      ? `أكتر من المتاح (${fmt(worker.available)} ج) — هيروح طلب موافقة للمحاسب أو صاحب البيزنس`
+                      : `المتاح لـ ${worker.name} دلوقتي ${fmt(worker.available)} ج، والمبلغ بيتخصم من مرتبه آخر الشهر`}
+                  </p>
+                )}
+              </>
             )}
             <Field label="المبلغ" type="number" min="0" step="any" value={expense.amount} onChange={set('amount')} />
             <Field label="ملاحظة" value={expense.note} onChange={set('note')} />
             <button className="primary">تسجيل</button>
           </form>
+          {!!salaries?.requests.length && (
+            <>
+              <h3>طلبات صرف المرتبات</h3>
+              <table>
+                <tbody>
+                  {salaries.requests.map((r) => (
+                    <tr key={r.id}><td>{r.name}</td><td>{fmt(r.amount)} ج</td>
+                      <td><span className={`status ${r.status}`}>{STATUS[r.status]}</span>{r.decided_by && <small> {r.decided_by}{r.decision_note ? `: ${r.decision_note}` : ''}</small>}</td>
+                      <td>{r.status === 'approved' && <button className="primary" onClick={async () => { if (await prompt(`صرف ${fmt(r.amount)} ج لـ ${r.name} من الدرج؟`, false)) run(async () => { await call('payPayout', { id: r.id }); toast('اتصرفت'); load(); }); }}>اصرف</button>}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
           <table>
             <tbody>
               {drawer.expenses.map((e) => (
-                <tr key={e.id}><td>{e.at.slice(11, 16)}</td><td>{e.category} <small>{e.note}</small></td><td>{fmt(e.amount)}</td>
+                <tr key={e.id}><td>{e.at.slice(11, 16)}</td><td>{e.category}{e.category === 'سلف' && e.supplier ? ` ${e.supplier}` : ''} <small>{e.note}</small></td><td>{fmt(e.amount)}</td>
                   <td><button className="danger" onClick={async () => { if (await prompt(`إلغاء ${e.category} ${fmt(e.amount)} ج؟`, false)) run(async () => { await call('voidDrawerExpense', { id: e.id }); load(); }); }}>إلغاء</button></td></tr>
               ))}
             </tbody>

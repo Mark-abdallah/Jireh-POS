@@ -222,3 +222,49 @@ test('new recipe: Arabic and English names, ingredients with amounts, and a new 
   api.call('login', { name: 'كاشير', pin: '5555' });
   assert.throws(() => api.call('createRecipe', { name: 'موكا', nameEn: 'Mocha', price: 1, rows }));
 });
+
+test('cashier pays salaries from the drawer: within what is owed at once, more needs accountant or owner approval', () => {
+  const { api, db } = setup();
+  api.call('saveUser', { name: 'المالك', pin: '9999', role: 'owner' });
+  api.call('saveEmployee', { name: 'سارة', baseSalary: 3000 });
+  const emp = db.prepare("SELECT id FROM employees WHERE name='سارة'").get().id;
+  // اشتغلت 5 أيام: 3000/30 × (5 − يوم متعلق) = 400 ج متاح
+  const month = new Date().toLocaleDateString('en-CA').slice(0, 7);
+  for (let d = 1; d <= 5; d++) {
+    db.prepare("INSERT INTO attendance (employee_id, day, shift, from_time, to_time, in_at, in_ms) VALUES (?,?,'صباحي','09:00','17:00',?,0)").run(emp, `${month}-0${d}`, `${month}-0${d} 09:00`);
+  }
+  api.call('login', { name: 'كاشير', pin: '5555' });
+  const before = api.call('drawer').expectedCash;
+  assert.equal(api.call('drawerSalaries').employees.find((e) => e.id === emp).available, 400);
+  // في حدود المتاح: بتتصرف على طول وبتخرج من الدرج
+  assert.deepEqual(api.call('drawerSalary', { employeeId: emp, amount: 150 }), { paid: true, available: 250 });
+  assert.equal(api.call('drawer').expectedCash, before - 150);
+  // أكتر من المتاح: طلب موافقة، والدرج ميتأثرش
+  assert.deepEqual(api.call('drawerSalary', { employeeId: emp, amount: 600, note: 'ظرف طارئ' }), { pending: true, available: 250 });
+  assert.equal(api.call('drawer').expectedCash, before - 150);
+  assert.throws(() => api.call('drawerSalary', { employeeId: emp, amount: 700 }), /لسه مخلصش/);
+  const req = api.call('drawerSalaries').requests[0];
+  assert.equal(req.status, 'pending');
+  assert.throws(() => api.call('payPayout', { id: req.id }), /مش متوافق/);
+  assert.throws(() => api.call('decidePayout', { id: req.id, approve: true }), /مش مسموح/);
+  // صاحب البيزنس بيوافق، والكاشير بيصرف
+  api.call('login', { name: 'المالك', pin: '9999' });
+  assert.ok(api.call('alerts').some((a) => a.text.includes('طلب صرف مرتب')));
+  api.call('decidePayout', { id: req.id, approve: true });
+  api.call('login', { name: 'كاشير', pin: '5555' });
+  assert.ok(api.call('alerts').some((a) => a.text.includes('وافق على صرف 600')));
+  api.call('payPayout', { id: req.id });
+  assert.equal(api.call('drawer').expectedCash, before - 750);
+  assert.equal(api.call('drawerSalaries').requests[0].status, 'paid');
+  // كل اللي اتصرف بيتخصم من مرتبها آخر الشهر
+  api.call('login', { name: 'مدير', pin: '1234' });
+  assert.equal(api.call('payroll', { month }).summary.find((r) => r.id === emp).advance, 750);
+  // المحاسب بيرفض بسبب
+  api.call('login', { name: 'كاشير', pin: '5555' });
+  api.call('drawerSalary', { employeeId: emp, amount: 100 });
+  const second = api.call('drawerSalaries').requests.find((r) => r.status === 'pending');
+  api.call('login', { name: 'مدير', pin: '1234' });
+  assert.throws(() => api.call('decidePayout', { id: second.id, approve: false }), /سبب/);
+  api.call('decidePayout', { id: second.id, approve: false, note: 'خد كتير الشهر ده' });
+  assert.equal(api.call('payoutRequests').find((r) => r.id === second.id).status, 'rejected');
+});

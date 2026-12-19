@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS attendance (id INTEGER PRIMARY KEY, employee_id INTEG
 CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY, at TEXT NOT NULL, user TEXT, action TEXT NOT NULL, details TEXT);
 CREATE TABLE IF NOT EXISTS purchases (id INTEGER PRIMARY KEY, supplier_id INTEGER, supplier_name TEXT NOT NULL, total REAL NOT NULL, paid REAL NOT NULL, payments TEXT, due_on TEXT, note TEXT, shift_id INTEGER NOT NULL, at TEXT NOT NULL, by TEXT, voided INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS purchase_lines (id INTEGER PRIMARY KEY, purchase_id INTEGER NOT NULL, ingredient_id INTEGER, item TEXT NOT NULL, unit TEXT, qty REAL, total REAL NOT NULL, unusual INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS payout_requests (id INTEGER PRIMARY KEY, employee_id INTEGER NOT NULL, month TEXT NOT NULL, amount REAL NOT NULL, available REAL NOT NULL, note TEXT, status TEXT NOT NULL DEFAULT 'pending', requested_by TEXT NOT NULL, requested_at TEXT NOT NULL, decided_by TEXT, decided_at TEXT, decision_note TEXT, adjustment_id INTEGER);
 CREATE TABLE IF NOT EXISTS leaves (id INTEGER PRIMARY KEY, employee_id INTEGER NOT NULL, type TEXT NOT NULL, from_day TEXT NOT NULL, to_day TEXT NOT NULL, days INTEGER NOT NULL, reason TEXT, attachment TEXT, status TEXT NOT NULL DEFAULT 'pending', requested_at TEXT NOT NULL, requested_by TEXT, decided_by TEXT, decided_at TEXT, decision_note TEXT);
 `;
 

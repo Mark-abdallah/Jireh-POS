@@ -638,7 +638,7 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
     }],
     drawer: ['cashier', () => {
       const s = shiftSummary(currentShift().id);
-      const rows = all('SELECT id, category, amount, note, at, by FROM expenses WHERE shift_id=? AND voided=0 AND from_drawer=1 AND method=\'كاش\' AND by=? ORDER BY id DESC', s.id, user.name);
+      const rows = all('SELECT id, category, supplier, amount, note, at, by FROM expenses WHERE shift_id=? AND voided=0 AND from_drawer=1 AND method=\'كاش\' AND by=? ORDER BY id DESC', s.id, user.name);
       return { receipts: receiptsOf(s.id), id: s.id, business_date: s.business_date, opening_cash: s.opening_cash, payments: s.payments, cashSales: s.cashSales, cashSpent: s.cashSpent,
         expectedCash: s.expectedCash, expectedElectronic: s.expectedElectronic, openOrders: s.openOrders, expenses: rows,
         otherSpent: money(s.cashSpent - rows.reduce((sum, r) => sum + r.amount, 0)),
@@ -757,6 +757,16 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
     const add = (key, text) => list.push({ key, text });
     const pendingLeaves = hr.pendingFor(user);
     if (pendingLeaves) add(`leaves-${pendingLeaves}`, `في ${pendingLeaves} طلب إجازة مستني موافقتك — من شؤون العاملين`);
+    // طلبات صرف مرتبات أكتر من المتاح: للي يقدر يوافق، والرد للكاشير اللي طلبها
+    if (can('payroll_pay')) {
+      const waiting = get("SELECT COUNT(*) AS n FROM payout_requests WHERE status='pending'").n;
+      if (waiting) add(`payouts-${waiting}`, `في ${waiting} طلب صرف مرتب أكتر من المتاح مستني موافقتك — من المرتبات والإيجارات`);
+    }
+    for (const r of all("SELECT p.id, p.status, p.amount, p.decided_by, p.decision_note, e.name FROM payout_requests p JOIN employees e ON e.id=p.employee_id WHERE p.requested_by=? AND p.status IN ('approved','rejected') AND p.decided_at >= date('now','localtime')", user.name)) {
+      add(`payout-${r.id}-${r.status}`, r.status === 'approved'
+        ? `${r.decided_by} وافق على صرف ${r.amount} ج لـ ${r.name} — اصرفها من الدرج`
+        : `${r.decided_by} رفض صرف ${r.amount} ج لـ ${r.name}${r.decision_note ? `: ${r.decision_note}` : ''}`);
+    }
     if (!can('pos') && !can('drawer') && !can('purchases') && !can('reports')) return list;
     const s = shiftSummary(currentShift().id);
     if (s.expectedCash < 0) add('drawer', `المصروف من الدرج أكتر من اللي فيه (${s.expectedCash} ج) — اتأكد من العهدة`);

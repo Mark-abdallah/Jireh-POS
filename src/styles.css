@@ -344,3 +344,9 @@ tr.off td { opacity: .45; text-decoration: line-through; }
 .new-recipe { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
 .new-ingredient { display: flex; gap: 6px; margin-top: 6px; }
 .new-ingredient input { min-width: 0; }
+.warn-line { color: #b4531c; font-size: .9em; margin: 4px 0 8px; }
+.muted-line { color: var(--muted, #7a6a5d); font-size: .9em; margin: 4px 0 8px; }
+.status { font-size: .85em; padding: 1px 8px; border-radius: 10px; background: #eee; }
+.status.pending { background: #fdf0e6; color: #b4531c; }
+.status.approved { background: #e3efe9; color: #1f7a5a; }
+.status.rejected { background: #fbe4e4; color: #b42318; }

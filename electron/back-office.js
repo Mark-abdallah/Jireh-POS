@@ -86,7 +86,64 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
     return Object.fromEntries(KINDS.map((k) => [k, rows.find((r) => r.kind === k)?.total || 0]));
   };
 
+  // المتاح للموظف في الشهر = اللي استحقه عن أيام شغله الفعلية، ناقص أيام متعلقة لآخر الشهر، ناقص اللي خده
+  const advanceLimit = (employee, period) => {
+    const worked = get('SELECT COUNT(DISTINCT day) AS n FROM attendance WHERE employee_id=? AND day LIKE ?', employee.id, `${period}-%`).n;
+    const hold = policy.read().advanceHoldDays;
+    const taken = adjustmentSums(employee.id, period)['سلفة'];
+    return { worked, hold, taken, limit: money(Math.max(0, (employee.base_salary / 30) * (worked - hold) - taken)) };
+  };
+  // صرف جزء من المرتب (بيتسجل سلفة وبيتخصم من المرتب آخر الشهر)
+  const recordAdvance = ({ employee, period, value, note, method, fromDrawer }) => {
+    const expenseId = payExpense({ category: 'سلف', amount: value, method, supplier: employee.name, note: `${period} ${note || ''}`.trim(), fromDrawer });
+    const id = Number(run('INSERT INTO adjustments (employee_id, month, kind, amount, note, at, by, expense_id) VALUES (?,?,?,?,?,?,?,?)',
+      employee.id, period, 'سلفة', value, note || '', stamp(), user().name, expenseId).lastInsertRowid);
+    log('سلفة', `${employee.name} ${period}: ${value}`);
+    return id;
+  };
+  const thisMonth = () => localDate().slice(0, 7);
+  const activeEmployee = (id) => get('SELECT * FROM employees WHERE id=? AND active=1', Number(id)) || fail('اختار الموظف');
+  const payoutRow = (r) => ({ ...r, name: get('SELECT name FROM employees WHERE id=?', r.employee_id)?.name });
+
   const handlers = {
+    // الكاشير: صرف مرتبات من الدرج
+    drawerSalaries: () => ({
+      employees: all('SELECT * FROM employees WHERE active=1 ORDER BY name').map((e) => ({ id: e.id, name: e.name, job: e.job, available: salaryOf(e.id, thisMonth()) ? 0 : advanceLimit(e, thisMonth()).limit })),
+      requests: all("SELECT * FROM payout_requests WHERE requested_by=? AND (status IN ('pending','approved') OR requested_at >= ?) ORDER BY id DESC", user().name, `${localDate()} 00:00`).map(payoutRow),
+    }),
+    drawerSalary: ({ employeeId, amount, note }) => tx(db, () => {
+      const employee = activeEmployee(employeeId);
+      const period = thisMonth();
+      const value = amountOf(amount, 'المبلغ');
+      if (!value) fail('اكتب المبلغ');
+      if (salaryOf(employee.id, period)) fail(`مرتب ${employee.name} للشهر ده اتصرف خلاص`);
+      const { limit } = advanceLimit(employee, period);
+      if (value <= limit) {
+        recordAdvance({ employee, period, value, note, method: 'كاش', fromDrawer: true });
+        return { paid: true, available: money(limit - value) };
+      }
+      if (get("SELECT 1 FROM payout_requests WHERE employee_id=? AND status IN ('pending','approved')", employee.id)) fail(`فيه طلب صرف لـ ${employee.name} لسه مخلصش — استنى الرد عليه أو اصرفه الأول`);
+      run('INSERT INTO payout_requests (employee_id, month, amount, available, note, requested_by, requested_at) VALUES (?,?,?,?,?,?,?)',
+        employee.id, period, value, limit, note || '', user().name, stamp());
+      log('طلب صرف مرتب', `${employee.name}: ${value} (المتاح ${limit})`);
+      return { pending: true, available: limit };
+    }),
+    // بعد الموافقة: الكاشير بيدفع الفلوس من الدرج
+    payPayout: ({ id }) => tx(db, () => {
+      const r = get("SELECT * FROM payout_requests WHERE id=? AND status='approved' AND requested_by=?", id, user().name) || fail('الطلب ده مش متوافق عليه أو مش بتاعك');
+      const employee = activeEmployee(r.employee_id);
+      if (salaryOf(employee.id, r.month)) fail(`مرتب ${employee.name} للشهر ده اتصرف خلاص`);
+      const adjustmentId = recordAdvance({ employee, period: r.month, value: r.amount, note: `بموافقة ${r.decided_by} ${r.note || ''}`.trim(), method: 'كاش', fromDrawer: true });
+      run("UPDATE payout_requests SET status='paid', adjustment_id=? WHERE id=?", adjustmentId, r.id);
+    }),
+    // المحاسب أو صاحب البيزنس: طلبات الصرف اللي أكتر من المتاح
+    payoutRequests: () => all("SELECT * FROM payout_requests WHERE status='pending' OR requested_at >= date('now','localtime','-30 days') ORDER BY status='pending' DESC, id DESC").map(payoutRow),
+    decidePayout: ({ id, approve, note }) => {
+      const r = get("SELECT * FROM payout_requests WHERE id=? AND status='pending'", id) || fail('الطلب ده اتاخد فيه قرار خلاص');
+      if (!approve && !String(note || '').trim()) fail('اكتب سبب الرفض');
+      run('UPDATE payout_requests SET status=?, decided_by=?, decided_at=?, decision_note=? WHERE id=?', approve ? 'approved' : 'rejected', user().name, stamp(), note || '', r.id);
+      log(approve ? 'موافقة صرف مرتب' : 'رفض صرف مرتب', `${payoutRow(r).name}: ${r.amount}`);
+    },
     kitchenData: () => ({
       products: all("SELECT id, name, COALESCE(name_en, '') AS nameEn, category, price FROM products ORDER BY category, name"),
       ingredients: all('SELECT id, name, unit, unit_cost, stock FROM ingredients ORDER BY name'),
@@ -182,10 +239,7 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
       // السلفة فلوس بتخرج دلوقتي، الباقي بيتحسب مع المرتب
       // السلفة متعديش اللي استحقه عن أيام شغله الفعلية، ويفضل أيام متعلقة لآخر الشهر
       if (kind === 'سلفة') {
-        const worked = get('SELECT COUNT(DISTINCT day) AS n FROM attendance WHERE employee_id=? AND day LIKE ?', employee.id, `${period}-%`).n;
-        const hold = policy.read().advanceHoldDays;
-        const taken = adjustmentSums(employee.id, period)['سلفة'];
-        const limit = money(Math.max(0, (employee.base_salary / 30) * (worked - hold) - taken));
+        const { worked, hold, taken, limit } = advanceLimit(employee, period);
         if (value > limit) {
           fail(`أقصى سلفة لـ ${employee.name} دلوقتي ${limit} ج (اشتغل ${worked} يوم، وبيفضل ${hold} يوم متعلق${taken ? `، وخد ${taken} ج قبل كده` : ''})`);
         }

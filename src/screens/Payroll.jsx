@@ -15,6 +15,38 @@ function Methods({ list, value, onChange, fromDrawer, onDrawer }) {
   );
 }
 
+// طلبات صرف من الكاشير أكتر من المتاح للموظف: المحاسب أو صاحب البيزنس يوافق أو يرفض
+const PAYOUT_STATUS = { pending: 'مستني موافقتك', approved: 'اتوافق عليه — الكاشير يصرفه', rejected: 'اترفض', paid: 'اتصرف' };
+function PayoutRequests({ onChange }) {
+  const { run, toast, prompt } = useUi();
+  const [rows, setRows] = useState(null);
+  const load = () => run(async () => setRows(await call('payoutRequests')));
+  useEffect(() => { load(); }, []);
+  if (!rows?.length) return null;
+  const decide = async (r, approve) => {
+    const note = approve
+      ? ((await prompt(`موافقة على صرف ${fmt(r.amount)} ج لـ ${r.name}؟ (المتاح كان ${fmt(r.available)} ج)`, false)) ? '' : null)
+      : await prompt(`سبب رفض صرف ${fmt(r.amount)} ج لـ ${r.name}`);
+    if (note === null || note === false || note === undefined) return;
+    run(async () => { await call('decidePayout', { id: r.id, approve, note }); toast(approve ? 'اتوافق — الكاشير هيصرفها' : 'اترفض'); load(); onChange(); });
+  };
+  return (
+    <div className="card">
+      <h2>طلبات صرف من الكاشير أكتر من المتاح</h2>
+      <table>
+        <thead><tr><th>الموظف</th><th>المطلوب</th><th>المتاح وقتها</th><th>طلبه</th><th>الحالة</th><th /></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id}><td>{r.name}</td><td><b>{fmt(r.amount)} ج</b></td><td>{fmt(r.available)} ج</td><td>{r.requested_by} <small>{r.requested_at}</small>{r.note && <small> — {r.note}</small>}</td>
+              <td>{PAYOUT_STATUS[r.status]}{r.decided_by && <small> ({r.decided_by}{r.decision_note ? `: ${r.decision_note}` : ''})</small>}</td>
+              <td>{r.status === 'pending' && <><button className="primary" onClick={() => decide(r, true)}>موافقة</button> <button className="danger" onClick={() => decide(r, false)}>رفض</button></>}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 // الموظفين نفسهم بقوا في شؤون العاملين
 export const SUBS = ['قبض الشهر', 'المرتبات', 'الإيجارات'];
 
@@ -54,6 +86,7 @@ export default function Payroll({ sub }) {
 
       {tab === 'قبض الشهر' && (
         <>
+          {canPay && <PayoutRequests onChange={load} />}
           <div className="card">
             <div className="row">
               <input type="month" value={data.month} onChange={(e) => setMonth(e.target.value)} />
