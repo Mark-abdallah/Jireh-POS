@@ -1,7 +1,7 @@
 {
   "name": "jireh-pos",
   "productName": "Jireh POS",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Jireh cafe point of sale",
   "author": "Jireh",
   "private": true,
@@ -31,7 +31,8 @@
       "artifactName": "JirehPOS-Setup.exe",
       "oneClick": true,
       "createDesktopShortcut": "always",
-      "shortcutName": "Jireh POS"
+      "shortcutName": "Jireh POS",
+      "deleteAppDataOnUninstall": false
     },
     "electronFuses": {
       "runAsNode": false,

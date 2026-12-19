@@ -23,6 +23,26 @@ app.setPath('userData', process.env.JIREH_DATA_DIR || path.join(app.getPath('app
 if (!app.requestSingleInstanceLock()) app.exit(0);
 app.on('second-instance', () => { if (win) { win.restore(); win.focus(); } });
 
+// التحديث: لو الإصدار اتغير، بناخد نسخة من البيانات قبل ما الإصدار الجديد يعدّل في شكلها
+function backupBeforeUpdate(file) {
+  if (!fs.existsSync(file)) return;
+  const { DatabaseSync } = require('node:sqlite');
+  const old = new DatabaseSync(file);
+  try {
+    const row = old.prepare("SELECT value FROM settings WHERE key='appVersion'").get();
+    const from = row?.value || 'قديم';
+    if (from === app.getVersion()) return;
+    const dir = path.join(app.getPath('userData'), 'backups');
+    fs.mkdirSync(dir, { recursive: true });
+    const target = path.join(dir, `before-update-${from}-to-${app.getVersion()}-${Date.now()}.db`);
+    old.prepare('VACUUM INTO ?').run(target);
+  } catch (e) {
+    console.error('backup before update', e);
+  } finally {
+    old.close();
+  }
+}
+
 function dailyBackup() {
   const dir = path.join(app.getPath('userData'), 'backups');
   fs.mkdirSync(dir, { recursive: true });
@@ -259,7 +279,7 @@ const native = {
   },
   licenseInfo() {
     requireUser('settings');
-    return licensed;
+    return { ...licensed, version: app.getVersion() };
   },
   async backup() {
     requireUser('settings');
@@ -315,7 +335,9 @@ app.whenReady().then(async () => {
     return;
   }
   licensed = lic;
+  backupBeforeUpdate(path.join(app.getPath('userData'), 'jireh.db'));
   db = openDb(path.join(app.getPath('userData'), 'jireh.db'));
+  db.prepare("INSERT INTO settings VALUES ('appVersion', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(app.getVersion());
   const photoDir = path.join(app.getPath('userData'), 'attendance');
   fs.mkdirSync(photoDir, { recursive: true });
   api = createApi(db, {

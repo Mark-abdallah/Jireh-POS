@@ -156,7 +156,8 @@ function Data() {
       {lic && (
         <>
           <h3>الترخيص</h3>
-          <p>مرخّص لـ <b>{lic.shop}</b> — {lic.expires ? `لحد ${lic.expires}` : 'دايم'}<br />كود الجهاز: <b dir="ltr" data-keep="1">{lic.machineCode}</b></p>
+          <p>مرخّص لـ <b>{lic.shop}</b> — {lic.expires ? `لحد ${lic.expires}` : 'دايم'}<br />كود الجهاز: <b dir="ltr" data-keep="1">{lic.machineCode}</b><br />الإصدار: <b dir="ltr" data-keep="1">{lic.version}</b></p>
+          <p><small>التحديث: سطّب الـ Setup الجديد فوق القديم. البيانات والتفعيل بيفضلوا زي ما هم، وبنحفظ نسخة احتياطية أوتوماتيك قبل أول تشغيل للإصدار الجديد.</small></p>
         </>
       )}
       <h3>استيراد المنيو والوصفات والخامات</h3>
