@@ -341,3 +341,6 @@ tr.off td { opacity: .45; text-decoration: line-through; }
 .public .grid.two .shoot { margin: 6px 0; font-size: 17px; padding: 16px 8px; }
 .public header { padding-inline-end: 96px; }
 .public a.ghost, .login a.ghost { display: block; text-align: center; color: var(--brand); font-weight: 600; margin-top: 8px; text-decoration: none; }
+.new-recipe { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.new-ingredient { display: flex; gap: 6px; margin-top: 6px; }
+.new-ingredient input { min-width: 0; }

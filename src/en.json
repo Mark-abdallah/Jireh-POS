@@ -220,7 +220,7 @@
  "طرق الدفع": "Payment methods",
  "المنتج": "Product",
  "القسم": "Category",
- "سعر البيع": "Price",
+ "سعر البيع": "Selling price",
  "تكلفة الوحدة": "Unit cost",
  "ربح الوحدة": "Unit profit",
  "الكمية": "Quantity",
@@ -805,5 +805,16 @@
  "طباعة (A4)": "Print (A4)",
  "(الكل)": "(all)",
  "الزبون يقدر يطلب من موبايله (لازم كمان \"الموبايل والتابلت\" يكون شغال)": "Customers can order from their phones (\"Phones & tablets\" must be on too)",
- "الموبايل لازم يكون على نفس الواي فاي (مش باقة الموبايل). لو العنوان": "The phone must be on the same Wi-Fi (not mobile data). If the address"
+ "الموبايل لازم يكون على نفس الواي فاي (مش باقة الموبايل). لو العنوان": "The phone must be on the same Wi-Fi (not mobile data). If the address",
+ "+ وصفة جديدة": "+ New recipe",
+ "وصفة جديدة": "New recipe",
+ "+ خامة جديدة…": "+ New ingredient…",
+ "اسم الخامة الجديدة": "New ingredient name",
+ "الاسم بالعربي": "Arabic name",
+ "اختار أو اكتب قسم جديد": "Pick or type a new category",
+ "اكتب اسم الوصفة بالعربي": "Write the recipe name in Arabic",
+ "اكتب اسم الوصفة بالإنجليزي": "Write the recipe name in English",
+ "فيه منتج بنفس الاسم ده": "A product with this name already exists",
+ "ضيف مكوّن واحد على الأقل": "Add at least one ingredient",
+ "اكتب اسم الخامة الجديدة": "Write the new ingredient name"
 }

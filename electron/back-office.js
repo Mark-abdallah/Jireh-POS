@@ -5,8 +5,18 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
   const required = (value, message) => String(value || '').trim() || fail(message);
   const monthOf = (value) => (/^\d{4}-\d{2}$/.test(value || '') ? value : fail('اختار الشهر'));
 
+  // خامة جديدة مكتوبة باسمها جوه الوصفة: بتتضاف للمخزن (أو بتتاخد لو موجودة بنفس الاسم)
+  const UNITS = ['جرام', 'مل', 'قطعة', 'فتلة', 'معلقة', 'علبة'];
+  const newIngredient = ({ newName, unit, unitCost }) => {
+    const clean = required(newName, 'اكتب اسم الخامة الجديدة');
+    const found = get('SELECT id FROM ingredients WHERE name=?', clean);
+    if (found) return found;
+    const id = Number(run('INSERT INTO ingredients (name, unit, unit_cost) VALUES (?,?,?)', clean, UNITS.includes(unit) ? unit : 'جرام', Number(unitCost) > 0 ? Number(unitCost) : 0).lastInsertRowid);
+    log('إضافة خامة', clean);
+    return { id };
+  };
   const lines = (rows, selfId) => (rows || []).map((r) => {
-    const ingredient = get('SELECT id FROM ingredients WHERE id=?', Number(r.ingredientId)) || fail('اختار الخامة في كل سطر');
+    const ingredient = (r.ingredientId === 'new' ? newIngredient(r) : get('SELECT id FROM ingredients WHERE id=?', Number(r.ingredientId))) || fail('اختار الخامة في كل سطر');
     if (ingredient.id === selfId) fail('الصنف مينفعش يكون مكوّن لنفسه');
     const qty = amountOf4(r.qty);
     return [ingredient.id, qty];
@@ -78,7 +88,7 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
 
   const handlers = {
     kitchenData: () => ({
-      products: all('SELECT id, name, category, price FROM products ORDER BY category, name'),
+      products: all("SELECT id, name, COALESCE(name_en, '') AS nameEn, category, price FROM products ORDER BY category, name"),
       ingredients: all('SELECT id, name, unit, unit_cost, stock FROM ingredients ORDER BY name'),
       recipes: all('SELECT product_id AS id, ingredient_id AS ingredientId, qty FROM recipes'),
       preps: all('SELECT p.ingredient_id AS id, i.name, i.unit, p.yield_qty AS yieldQty, i.unit_cost AS unitCost, i.stock FROM preps p JOIN ingredients i ON i.id=p.ingredient_id ORDER BY i.name')
@@ -91,6 +101,18 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
       run('DELETE FROM recipes WHERE product_id=?', productId);
       for (const [ingredientId, qty] of parsed) run('INSERT INTO recipes VALUES (?,?,?)', productId, ingredientId, qty);
       log('تعديل وصفة', `${product.name}: ${parsed.length} مكوّن`);
+    }),
+    // وصفة جديدة: منتج جديد باسمه العربي والإنجليزي، وقسمه وسعره، ومكوناته بمقاديرها
+    createRecipe: ({ name, nameEn, category, price, rows }) => tx(db, () => {
+      const clean = required(name, 'اكتب اسم الوصفة بالعربي');
+      const english = required(nameEn, 'اكتب اسم الوصفة بالإنجليزي');
+      if (get('SELECT 1 FROM products WHERE name=?', clean)) fail('فيه منتج بنفس الاسم ده');
+      if (!(rows || []).length) fail('ضيف مكوّن واحد على الأقل');
+      const id = Number(run('INSERT INTO products (name, name_en, category, price) VALUES (?,?,?,?)', clean, english, String(category || '').trim() || 'أخرى', amountOf(price, 'السعر')).lastInsertRowid);
+      const parsed = lines(rows);
+      for (const [ingredientId, qty] of parsed) run('INSERT INTO recipes VALUES (?,?,?)', id, ingredientId, qty);
+      log('وصفة جديدة', `${clean}: ${parsed.length} مكوّن`);
+      return id;
     }),
     addIngredient: ({ name, unit, unitCost }) => {
       const clean = required(name, 'اكتب اسم الخامة');

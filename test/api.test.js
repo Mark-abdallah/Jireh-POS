@@ -201,3 +201,24 @@ test('owner picks what each role and user can open; HR sees staff only', () => {
   assert.ok(api.call('report', { from: '2020-01-01', to: '2030-01-01' }));
   assert.throws(() => api.call('newOrder', { type: 'تيك أواي' }), /البيع/);
 });
+
+test('new recipe: Arabic and English names, ingredients with amounts, and a new ingredient by name', () => {
+  const { api, db } = setup();
+  const rows = [{ ingredientId: 1, qty: 150 }, { ingredientId: 'new', newName: 'صوص كراميل', unit: 'مل', unitCost: 0.5, qty: 20 }];
+  assert.throws(() => api.call('createRecipe', { name: 'كراميل لاتيه', price: 120, rows }), /بالإنجليزي/);
+  const id = api.call('createRecipe', { name: 'كراميل لاتيه', nameEn: 'Caramel Latte', category: 'قهوة', price: 120, rows });
+  const product = db.prepare('SELECT * FROM products WHERE id=?').get(id);
+  assert.equal(product.name_en, 'Caramel Latte');
+  assert.equal(product.category, 'قهوة');
+  const caramel = db.prepare("SELECT * FROM ingredients WHERE name='صوص كراميل'").get();
+  assert.equal(caramel.unit, 'مل');
+  assert.equal(caramel.unit_cost, 0.5);
+  assert.deepEqual(db.prepare('SELECT ingredient_id, qty FROM recipes WHERE product_id=? ORDER BY ingredient_id').all(id).map((r) => [r.ingredient_id, r.qty]), [[1, 150], [caramel.id, 20]]);
+  // نفس الاسم تاني مرفوض، والخامة الجديدة مبتتكررش
+  assert.throws(() => api.call('createRecipe', { name: 'كراميل لاتيه', nameEn: 'X', price: 1, rows }), /بنفس الاسم/);
+  assert.throws(() => api.call('createRecipe', { name: 'موكا', nameEn: 'Mocha', price: 1, rows: [{ ingredientId: 'new', newName: '', qty: 1 }] }), /الخامة الجديدة/);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM products WHERE name='موكا'").get().n, 0);
+  // الكاشير ميقدرش يعمل وصفات
+  api.call('login', { name: 'كاشير', pin: '5555' });
+  assert.throws(() => api.call('createRecipe', { name: 'موكا', nameEn: 'Mocha', price: 1, rows }));
+});

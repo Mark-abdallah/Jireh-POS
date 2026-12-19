@@ -14,7 +14,7 @@ const FEATURES = [
   { id: 'employees', label: 'شؤون العاملين: الموظفين والهيكل والإجازات وتقريرهم', handlers: ['employeesList', 'saveEmployee', 'disableEmployee', 'leaves', 'decideLeaveDesk', 'addLeaveDesk', 'leaveFileDesk', 'hrReport', 'saveHrPolicy'] },
   { id: 'attendance', label: 'سجل الحضور والانصراف', handlers: ['attendance', 'attendancePhoto'] },
   { id: 'reports', label: 'التقارير والأرباح والتكلفة', handlers: ['report', 'books', 'assets', 'saveAsset', 'deleteAsset', 'audit'] },
-  { id: 'recipes', label: 'الوصفات والمخزن والمنتجات والأسعار', handlers: ['kitchenData', 'saveRecipe', 'addIngredient', 'savePrep', 'makeBatch', 'recipe', 'stock', 'saveIngredient', 'saveProduct'] },
+  { id: 'recipes', label: 'الوصفات والمخزن والمنتجات والأسعار', handlers: ['kitchenData', 'saveRecipe', 'createRecipe', 'addIngredient', 'savePrep', 'makeBatch', 'recipe', 'stock', 'saveIngredient', 'saveProduct'] },
   { id: 'settings', label: 'الإعدادات والمستخدمين والطابعات والنسخ الاحتياطي', handlers: ['users', 'saveUser', 'disableUser', 'saveSettings', 'tableKeys'] },
 ];
 const ALL = FEATURES.map((f) => f.id);

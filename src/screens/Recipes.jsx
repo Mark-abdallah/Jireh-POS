@@ -3,11 +3,14 @@ import { Loader } from '../Logo';
 import { useEffect, useState } from 'react';
 import { Field, Modal, call, fmt, useUi } from '../ui';
 
-// محرر مكونات مشترك بين وصفة المنتج وتحضير الصنف
+const UNITS = ['جرام', 'مل', 'قطعة', 'فتلة', 'معلقة', 'علبة'];
+
+// محرر مكونات مشترك بين وصفة المنتج وتحضير الصنف. "خامة جديدة" بتتكتب باسمها في نفس السطر وبتتضاف للمخزن مع الحفظ
 function Lines({ rows, setRows, ingredients }) {
   const change = (i, key, value) => setRows(rows.map((r, j) => (j === i ? { ...r, [key]: value } : r)));
-  const of = (id) => ingredients.find((g) => g.id === Number(id));
-  const total = rows.reduce((s, r) => s + (of(r.ingredientId)?.unit_cost || 0) * (Number(r.qty) || 0), 0);
+  const of = (id) => (id === 'new' ? null : ingredients.find((g) => g.id === Number(id)));
+  const costOf = (r) => (r.ingredientId === 'new' ? Number(r.unitCost) || 0 : of(r.ingredientId)?.unit_cost || 0);
+  const total = rows.reduce((s, r) => s + costOf(r) * (Number(r.qty) || 0), 0);
   return (
     <>
       <table>
@@ -18,12 +21,23 @@ function Lines({ rows, setRows, ingredients }) {
               <td>
                 <select value={r.ingredientId} onChange={(e) => change(i, 'ingredientId', e.target.value)}>
                   <option value="">— اختار —</option>
+                  <option value="new">+ خامة جديدة…</option>
                   {ingredients.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
                 </select>
+                {r.ingredientId === 'new' && (
+                  <div className="new-ingredient">
+                    <input placeholder="اسم الخامة الجديدة" value={r.newName || ''} onChange={(e) => change(i, 'newName', e.target.value)} />
+                    <input type="number" min="0" step="any" placeholder="سعر الوحدة" value={r.unitCost || ''} onChange={(e) => change(i, 'unitCost', e.target.value)} />
+                  </div>
+                )}
               </td>
               <td><input type="number" min="0" step="any" value={r.qty} onChange={(e) => change(i, 'qty', e.target.value)} /></td>
-              <td>{of(r.ingredientId)?.unit}</td>
-              <td>{fmt((of(r.ingredientId)?.unit_cost || 0) * (Number(r.qty) || 0))}</td>
+              <td>
+                {r.ingredientId === 'new'
+                  ? <select value={r.unit || 'جرام'} onChange={(e) => change(i, 'unit', e.target.value)}>{UNITS.map((u) => <option key={u}>{u}</option>)}</select>
+                  : of(r.ingredientId)?.unit}
+              </td>
+              <td>{fmt(costOf(r) * (Number(r.qty) || 0))}</td>
               <td><button className="danger" onClick={() => setRows(rows.filter((_, j) => j !== i))}>✕</button></td>
             </tr>
           ))}
@@ -54,8 +68,10 @@ export default function Recipes({ sub }) {
 
   const openRecipe = (p) => setEdit({ kind: 'recipe', id: p.id, title: `وصفة ${p.name}`, rows: data.recipes.filter((r) => r.id === p.id) });
   const openPrep = (p) => setEdit({ kind: 'prep', id: p.id, title: `تحضير ${p.name}`, rows: p.items, yieldQty: p.yieldQty, unit: p.unit });
+  const openNew = () => setEdit({ kind: 'new', title: 'وصفة جديدة', name: '', nameEn: '', category: '', price: '', rows: [{ ingredientId: '', qty: '' }] });
   const save = () => run(async () => {
-    if (edit.kind === 'recipe') await call('saveRecipe', { productId: edit.id, rows: edit.rows });
+    if (edit.kind === 'new') await call('createRecipe', { name: edit.name, nameEn: edit.nameEn, category: edit.category, price: edit.price, rows: edit.rows });
+    else if (edit.kind === 'recipe') await call('saveRecipe', { productId: edit.id, rows: edit.rows });
     else await call('savePrep', { id: edit.id, yieldQty: edit.yieldQty, rows: edit.rows });
     setEdit(null);
     toast('اتحفظ');
@@ -70,13 +86,14 @@ export default function Recipes({ sub }) {
         <div className="card">
           <div className="row">
             <input placeholder="بحث عن منتج" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <button className="primary" onClick={openNew}>+ وصفة جديدة</button>
             <button onClick={() => setIngredient({ name: '', unit: 'جرام', unitCost: '' })}>+ خامة جديدة</button>
           </div>
           <table>
-            <thead><tr><th>المنتج</th><th>القسم</th><th>المكونات</th><th /></tr></thead>
+            <thead><tr><th>المنتج</th><th>English</th><th>القسم</th><th>المكونات</th><th /></tr></thead>
             <tbody>
-              {data.products.filter((p) => p.name.includes(search)).map((p) => (
-                <tr key={p.id}><td>{p.name}</td><td>{p.category}</td><td>{data.recipes.filter((r) => r.id === p.id).length}</td><td><button onClick={() => openRecipe(p)}>تعديل الوصفة</button></td></tr>
+              {data.products.filter((p) => p.name.includes(search) || p.nameEn.toLowerCase().includes(search.toLowerCase())).map((p) => (
+                <tr key={p.id}><td>{p.name}</td><td dir="ltr" data-keep="1">{p.nameEn}</td><td>{p.category}</td><td>{data.recipes.filter((r) => r.id === p.id).length}</td><td><button onClick={() => openRecipe(p)}>تعديل الوصفة</button></td></tr>
               ))}
             </tbody>
           </table>
@@ -118,6 +135,15 @@ export default function Recipes({ sub }) {
 
       {edit && (
         <Modal title={edit.title} wide onClose={() => setEdit(null)}>
+          {edit.kind === 'new' && (
+            <div className="new-recipe">
+              <Field label="الاسم بالعربي" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
+              <Field label="الاسم بالإنجليزي" dir="ltr" value={edit.nameEn} onChange={(e) => setEdit({ ...edit, nameEn: e.target.value })} />
+              <Field label="القسم" list="recipe-categories" value={edit.category} placeholder="اختار أو اكتب قسم جديد" onChange={(e) => setEdit({ ...edit, category: e.target.value })} />
+              <datalist id="recipe-categories">{[...new Set(data.products.map((p) => p.category))].map((c) => <option key={c} value={c} />)}</datalist>
+              <Field label="سعر البيع" type="number" min="0" step="any" value={edit.price} onChange={(e) => setEdit({ ...edit, price: e.target.value })} />
+            </div>
+          )}
           {edit.kind === 'prep' && <Field label={`كمية الناتج من الطبخة (${edit.unit})`} type="number" min="0" step="any" value={edit.yieldQty || ''} onChange={(e) => setEdit({ ...edit, yieldQty: e.target.value })} />}
           <Lines rows={edit.rows} setRows={(rows) => setEdit({ ...edit, rows })} ingredients={data.ingredients} />
           <button className="primary" onClick={save}>حفظ</button>
