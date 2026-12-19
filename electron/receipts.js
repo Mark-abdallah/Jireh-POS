@@ -1,0 +1,198 @@
+// قوالب الإيصالات (HTML) — العربي بيطلع مظبوط لأن الطباعة من خلال ويندوز
+const fs = require('node:fs');
+const path = require('node:path');
+const LOGO = `data:image/png;base64,${fs.readFileSync(path.join(__dirname, 'logo.png')).toString('base64')}`;
+const logo = (settings) => `<div class="c"><img src="${LOGO}" alt="${esc(settings.cafeName || 'Jireh')}" style="width:75%"></div>`;
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const n = (v) => (Number(v) || 0).toFixed(2);
+
+function page(body, settings, dir = 'rtl') {
+  const width = settings.width === '58' ? 48 : 72; // عرض الطباعة الفعلي بالملي
+  return `<!doctype html><html lang="${dir === 'rtl' ? 'ar' : 'en'}" dir="${dir}"><meta charset="utf-8"><style>
+@page{margin:0}
+body{width:${width}mm;margin:0 auto;padding:2mm 0 6mm;font-family:Tahoma,Arial,sans-serif;font-size:${width < 60 ? 11 : 13}px;color:#000}
+h1{font-size:1.6em;text-align:center;margin:0 0 4px}
+.ing{font-size:${width < 60 ? 10 : 12}px;font-weight:normal;padding-inline-start:4mm}.c{text-align:center}.big{font-size:1.5em;font-weight:bold}
+table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}td.v{text-align:left;white-space:nowrap}
+hr{border:0;border-top:1px dashed #000;margin:5px 0}
+</style><body>${body}</body></html>`;
+}
+
+const place = (o) => (o.type === 'صالة' ? `صالة — ترابيزة ${o.table_no}` : 'تيك أواي');
+
+function kitchen(order, items, settings, title = 'المطبخ') {
+  const rows = items.map((i) => `<tr><td class="big">${esc(i.qty)} × ${esc(i.name)}${i.options ? `<br><small>${esc(i.options)}</small>` : ''}${i.note ? `<br><small>** ${esc(i.note)}</small>` : ''}${(i.ingredients || []).map((g) => `<div class="ing">• ${esc(g.name)}: ${esc(g.qty)} ${esc(g.unit)}</div>`).join('')}</td></tr>`).join('');
+  return page(`<h1>${esc(title)}</h1><div class="c big">${esc(place(order))}</div>
+${order.waiter ? `<div class="c">الويتر: ${esc(order.waiter)}</div>` : ''}<div class="c">أوردر #${esc(order.id)} — ${esc(new Date().toLocaleTimeString('ar-EG'))}</div>
+${order.guest ? `<div class="c">طلب الزبون</div>` : ''}<hr><table>${rows}</table>`, settings);
+}
+
+function customer(order, settings) {
+  const rows = order.items.map((i) => `<tr><td>${esc(i.qty)} × ${esc(i.name)}${i.options ? `<br><small>${esc(i.options)}</small>` : ''}</td><td class="v">${n(i.price * i.qty)}</td></tr>`).join('');
+  const line = (label, value, cls = '') => `<tr class="${cls}"><td>${label}</td><td class="v">${value}</td></tr>`;
+  return page(`${logo(settings)}<div class="c">${esc(place(order))}</div>
+${order.waiter ? `<div class="c">الويتر: ${esc(order.waiter)}</div>` : ''}<div class="c">فاتورة أوردر #${esc(order.id)} — ${esc(order.paid_at || order.created_at)}</div><hr><table>${rows}</table><hr><table>
+${line('الإجمالي', n(order.subtotal))}
+${order.discount ? line('الخصم', n(order.discount)) : ''}
+${order.hospitality ? line('ضيافة', n(order.hospitality)) : ''}
+${line('<b>المطلوب</b>', `<b>${n(order.status === 'paid' ? order.total : order.subtotal)} ج</b>`, 'big')}
+</table><hr><div class="c">${esc(settings.footer || 'شكراً لزيارتكم')}</div>`, settings);
+}
+
+function shift(s, settings) {
+  const line = (label, value) => `<tr><td>${label}</td><td class="v">${value}</td></tr>`;
+  return page(`${logo(settings)}<h1>تقفيل اليوم</h1><div class="c">${esc(s.business_date)}<br>قفل بواسطة: ${esc(s.closed_by)}<br>${esc(s.closed_at)}</div><hr><table>
+${line('العهدة', n(s.opening_cash))}
+${s.payments.map((p) => line(`مبيعات ${esc(p.method)}`, n(p.amount))).join('')}
+${line('مصروفات كاش', n(s.cashSpent))}
+${line('المفروض كاش', n(s.expected_cash))}${line('الفعلي كاش', n(s.actual_cash))}${line('الفرق', n(s.actual_cash - s.expected_cash))}
+${line('المفروض إلكتروني', n(s.expected_electronic))}${line('الفعلي إلكتروني', n(s.actual_electronic))}${line('الفرق', n(s.actual_electronic - s.expected_electronic))}
+</table>${s.note ? `<hr><div>${esc(s.note)}</div>` : ''}`, settings);
+}
+
+function voucher(title, rows, settings, note) {
+  const body = rows.map(([label, value]) => `<tr><td>${label}</td><td class="v">${esc(value)}</td></tr>`).join('');
+  return page(`${logo(settings)}<h1>${title}</h1><hr><table>${body}</table>${note ? `<hr><div>${esc(note)}</div>` : ''}<hr><br><div>توقيع المستلم: ....................</div><br><div>توقيع المحاسب: ....................</div>`, settings);
+}
+const salary = (s, settings) => voucher('إيصال مرتب', [['الموظف', s.name], ['الوظيفة', s.job || '—'], ['عن شهر', s.month], ['الأساسي', n(s.base)], ['الإضافي', n(s.bonus)],
+  ['الخصومات', n(s.deductions)], ['السلف', n(s.advance)], ['الصافي', n(s.net)], ['طريقة الدفع', s.method], ['تاريخ الصرف', s.at]], settings, s.note);
+const rent = (r, settings) => voucher('إيصال إيجار', [['البيان', r.title], ['المؤجر', r.landlord || '—'], ['عن شهر', r.month], ['المبلغ', n(r.amount)], ['طريقة الدفع', r.method], ['تاريخ الدفع', r.at]], settings, r.note);
+
+// تقرير آخر اليوم على ورق A4
+function daily(s, settings) {
+  const table = (title, headers, rows) => `<h2>${title}</h2><table><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr>${
+    rows.length ? rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${headers.length}">لا يوجد</td></tr>`}</table>`;
+  const t = s.totals;
+  const closed = !!s.closed_at;
+  const diff = (a, e) => (closed ? n(a - e) : '—');
+  return `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>
+@page{size:A4;margin:14mm}
+body{font-family:Tahoma,Arial,sans-serif;font-size:12px;color:#000;margin:0}
+header{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #000;padding-bottom:8px}
+header img{width:46mm}h1{font-size:20px;margin:0 0 6px}h2{font-size:14px;margin:16px 0 6px}
+table{width:100%;border-collapse:collapse}th,td{border:1px solid #888;padding:4px 6px;text-align:start}th{background:#eee}
+tr{break-inside:avoid}.cols{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.sign{display:flex;justify-content:space-between;margin-top:36px}
+</style><body>
+<header><div><h1>تقرير آخر اليوم</h1><div>التاريخ: ${esc(s.business_date)}</div><div>فتح: ${esc(s.opened_by)} — ${esc(s.opened_at)}</div>
+<div>${closed ? `قفل: ${esc(s.closed_by)} — ${esc(s.closed_at)}` : 'اليوم لسه مفتوح'}</div></div><img src="${LOGO}" alt=""></header>
+<div class="cols">
+<div>${table('المبيعات', ['البند', 'القيمة'], [['عدد الأوردرات', t.orders], ['إجمالي المبيعات', n(t.gross)], ['الخصومات', n(t.discount)], ['الضيافة', n(t.hospitality)], ['صافي المبيعات', n(t.net)], ...s.payments.map((p) => [`محصّل ${p.method}`, n(p.amount)])])}</div>
+<div>${table('الدرج', ['البند', 'القيمة'], [['العهدة', n(s.opening_cash)], ['مبيعات كاش', n(s.cashSales)], ['مصروفات من الدرج', n(s.cashSpent)], ['المفروض كاش', n(s.expectedCash)], ['الفعلي كاش', closed ? n(s.actual_cash) : '—'], ['عجز / زيادة الكاش', diff(s.actual_cash, s.expected_cash)], ['المفروض إلكتروني', n(s.expectedElectronic)], ['الفعلي إلكتروني', closed ? n(s.actual_electronic) : '—'], ['عجز / زيادة الإلكتروني', diff(s.actual_electronic, s.expected_electronic)]])}</div>
+<div>${table('جرد الدرج بالفئات', ['الفئة', 'العدد', 'الإجمالي'], s.count.map(([d, c]) => [d, c, n(d * c)]))}</div>
+<div>${table('مصروفات الدرج', ['البند', 'المبلغ', 'بواسطة', 'ملاحظة'], s.expenses.map((e) => [e.category, n(e.amount), e.by, e.note]))}</div>
+<div>${table('أداء الويترز', ['الويتر', 'الأوردرات', 'المبيعات'], s.waiters.map((w) => [w.name, w.orders, n(w.sales)]))}</div>
+<div>${table('أداء الكاشير', ['الكاشير', 'الأوردرات', 'المبيعات'], s.cashiers.map((w) => [w.name, w.orders, n(w.sales)]))}</div>
+</div>
+${table('اللي دخل', ['الوقت', 'الأوردر', 'المكان', 'طريقة الدفع', 'المبلغ', 'سجّله'], s.receipts.map((r) => [r.at.slice(11, 16), r.id, r.table_no ? `ترابيزة ${r.table_no}` : 'تيك أواي', r.method, n(r.amount), r.by]))}
+${table('الأصناف المباعة', ['الصنف', 'الكمية', 'المبيعات'], s.products.map((p) => [p.name, p.qty, n(p.sales)]))}
+${s.note ? `<h2>ملاحظات</h2><div>${esc(s.note)}</div>` : ''}
+<div class="sign"><div>توقيع الكاشير: ....................</div><div>توقيع المدير: ....................</div><div>توقيع المحاسب: ....................</div></div>
+</body></html>`;
+}
+
+// بادجات الكيو آر على A4
+function qrSheet(cards, settings) {
+  const card = (c) => `<div class="card"><img class="logo" src="${LOGO}" alt=""><h2>${esc(c.title)}</h2><img class="qr" src="${c.img}" alt=""><p>${esc(c.hint)}</p>${c.wifi ? `<small>${esc(c.wifi)}</small>` : ''}</div>`;
+  return `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>
+@page{size:A4;margin:8mm}body{margin:0;font-family:Tahoma,Arial,sans-serif;display:grid;grid-template-columns:1fr 1fr;gap:5mm}
+.card{border:1.5px dashed #000;border-radius:4mm;text-align:center;padding:3mm;height:88mm;box-sizing:border-box;break-inside:avoid}
+.logo{height:18mm}.qr{width:46mm;height:46mm}h2{margin:1mm 0;font-size:18px}p{margin:1mm 0;font-size:12px}
+</style><body>${cards.map(card).join('')}</body></html>`;
+}
+
+// ملخص اليوم بالتفاصيل على ورق الكاشير الحراري
+function daySlip(s, settings) {
+  const line = (label, value) => `<tr><td>${esc(label)}</td><td class="v">${value}</td></tr>`;
+  const part = (title, rows) => (rows.length ? `<hr><b>${title}</b><table>${rows.join('')}</table>` : '');
+  const t = s.totals;
+  const closed = !!s.closed_at;
+  return page(`${logo(settings)}<h1>ملخص اليوم</h1><div class="c">${esc(s.business_date)}<br>${closed ? `قفل: ${esc(s.closed_by)} — ${esc(s.closed_at)}` : 'اليوم لسه مفتوح'}</div>
+${part('المبيعات', [line('عدد الأوردرات', t.orders), line('إجمالي المبيعات', n(t.gross)), line('الخصومات', n(t.discount)), line('الضيافة', n(t.hospitality)), line('صافي المبيعات', n(t.net))])}
+${part('المحصّل', s.payments.map((p) => line(p.method, n(p.amount))))}
+${part('الدرج', [line('العهدة', n(s.opening_cash)), line('مبيعات كاش', n(s.cashSales)), line('مصروفات من الدرج', n(s.cashSpent)), line('المفروض كاش', n(s.expectedCash)),
+    ...(closed ? [line('الفعلي كاش', n(s.actual_cash)), line('عجز / زيادة', n(s.actual_cash - s.expected_cash)), line('المفروض إلكتروني', n(s.expectedElectronic)), line('الفعلي إلكتروني', n(s.actual_electronic))] : [line('المفروض إلكتروني', n(s.expectedElectronic))])])}
+${part('اللي دخل', s.receipts.map((r) => line(`#${r.id} ${r.table_no ? `ترابيزة ${r.table_no}` : 'تيك أواي'} — ${r.method}`, n(r.amount))))}
+${part('الأصناف المباعة', s.products.map((p) => line(`${p.qty} × ${p.name}`, n(p.sales))))}
+${part('مصروفات الدرج', s.expenses.map((e) => line(e.note ? `${e.category} (${e.note})` : e.category, n(e.amount))))}
+${part('الويترز', s.waiters.map((w) => line(`${w.name} (${w.orders})`, n(w.sales))))}
+${part('الكاشير', s.cashiers.map((w) => line(`${w.name} (${w.orders})`, n(w.sales))))}
+${s.note ? `<hr><div>${esc(s.note)}</div>` : ''}`, settings);
+}
+
+// تقارير الفترة: نفس اللي على الشاشة بس متظبط للورق
+// doc = { title, range, dir, kpis: [[label, value]], tables: [{ title, headers, rows, nums, totals, half, bars }] }
+const isNeg = (v) => /^-\d/.test(String(v));
+// الأرقام (خصوصاً السالب والنسبة) بتتكتب من الشمال لليمين حتى في العربي
+const num = (v) => (/^-?[\d.,]+%?$/.test(String(v)) ? `<span dir="ltr">${esc(v)}</span>` : esc(v));
+
+function reportA4(doc, settings, landscape = false) {
+  const dir = doc.dir === 'ltr' ? 'ltr' : 'rtl';
+  const cell = (v, isNum, tag = 'td') => `<${tag} class="${isNum ? 'num' : ''}${isNeg(v) ? ' neg' : ''}">${num(v)}</${tag}>`;
+  const table = (t) => {
+    const max = t.bars ? Math.max(1, ...t.bars.map((b) => Math.abs(b))) : 0;
+    const bar = (i) => (t.bars ? `<td class="barcell"><div class="bar"><i style="width:${(Math.abs(t.bars[i]) / max) * 100}%"></i></div></td>` : '');
+    const numeric = (j) => (t.nums || []).includes(j);
+    return `<section><h2>${esc(t.title)}</h2><table>
+<thead><tr>${t.headers.map((h, j) => `<th class="${numeric(j) ? 'num' : ''}">${esc(h)}</th>`).join('')}${t.bars ? '<th></th>' : ''}</tr></thead>
+<tbody>${t.rows.length ? t.rows.map((r, i) => `<tr>${r.map((c, j) => cell(c, numeric(j))).join('')}${bar(i)}</tr>`).join('') : `<tr><td colspan="${t.headers.length + (t.bars ? 1 : 0)}" class="empty">${dir === 'rtl' ? 'لا يوجد' : 'None'}</td></tr>`}</tbody>
+${t.totals ? `<tfoot><tr>${t.totals.map((c, j) => cell(c, numeric(j))).join('')}${t.bars ? '<td></td>' : ''}</tr></tfoot>` : ''}
+</table></section>`;
+  };
+  // الجداول الصغيرة جنب بعض اتنين اتنين
+  let body = '';
+  for (let i = 0; i < doc.tables.length; i++) {
+    const t = doc.tables[i];
+    if (t.half && doc.tables[i + 1]?.half) { body += `<div class="pair">${table(t)}${table(doc.tables[i + 1])}</div>`; i++; } else body += table(t);
+  }
+  const printed = new Date().toLocaleString(dir === 'rtl' ? 'ar-EG-u-nu-latn' : 'en-GB');
+  return `<!doctype html><html lang="${dir === 'rtl' ? 'ar' : 'en'}" dir="${dir}"><meta charset="utf-8"><style>
+@page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:11mm 10mm}
+*{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box}
+body{font-family:Tahoma,Arial,sans-serif;font-size:${landscape ? 10.5 : 11.5}px;color:#1d1612;margin:0}
+header{display:flex;justify-content:space-between;align-items:center;border-bottom:2.5px solid #97432a;padding-bottom:7px;margin-bottom:8px}
+header img{height:19mm}h1{font-size:19px;margin:0 0 3px;color:#97432a}.meta{color:#555;font-size:11px;line-height:1.5}
+.kpis{display:grid;grid-template-columns:repeat(${landscape ? 6 : 4},1fr);gap:5px;margin:6px 0}
+.kpi{border:1px solid #d9cbb8;border-radius:5px;padding:5px 8px;background:#fbf7f0;break-inside:avoid}
+.kpi small{display:block;color:#6b5443;font-size:9.5px}.kpi b{font-size:14px;white-space:nowrap}
+section{break-inside:auto;margin-top:10px}
+h2{font-size:12.5px;margin:0 0 4px;color:#3a2a1f;border-inline-start:3px solid #97432a;padding-inline-start:6px;break-after:avoid}
+table{width:100%;border-collapse:collapse}thead{display:table-header-group}tfoot{display:table-row-group}
+th{background:#efe4d4;font-weight:bold}th,td{border:1px solid #cdbfae;padding:3px 5px;text-align:start;vertical-align:top}
+.num{text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}
+tbody tr:nth-child(even) td{background:#faf6ef}tfoot td{font-weight:bold;background:#efe4d4}tr{break-inside:avoid}
+.neg{color:#b3261e}.empty{text-align:center;color:#777}
+.barcell{width:24%}.bar{background:#efe4d4;height:8px;border-radius:4px}.bar i{display:block;height:100%;background:#97432a;border-radius:4px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-items:start}
+footer{margin-top:12px;color:#777;font-size:9.5px;display:flex;justify-content:space-between;border-top:1px solid #ddd;padding-top:4px}
+</style><body>
+<header><div><h1>${esc(doc.title)}</h1><div class="meta">${esc(doc.range)}<br>${esc(settings.cafeName || 'Jireh')}</div></div><img src="${LOGO}" alt=""></header>
+${doc.kpis?.length ? `<div class="kpis">${doc.kpis.map(([l, v]) => `<div class="kpi"><small>${esc(l)}</small><b class="${isNeg(v) ? 'neg' : ''}">${num(v)}</b></div>`).join('')}</div>` : ''}
+${body}
+<footer><span>Jireh POS</span><span>${esc(printed)}</span></footer>
+</body></html>`;
+}
+
+// نفس التقرير على ورق الريسيت: كل سطر في الجدول بيبقى بلوك صغير
+function reportSlip(doc, settings) {
+  const dir = doc.dir === 'ltr' ? 'ltr' : 'rtl';
+  const LIMIT = 150;
+  const line = (label, value, cls = '') => `<tr class="${cls}"><td>${label}</td><td class="v">${num(value)}</td></tr>`;
+  const block = (headers, r, title) => `<div class="blk"><b>${esc(title ?? r[0])}</b>${headers.slice(1).map((h, j) => (r[j + 1] && r[j + 1] !== '—'
+    ? `<div class="kv"><span>${esc(h)}</span><span>${num(r[j + 1])}</span></div>` : '')).join('')}</div>`;
+  const table = (t) => {
+    const rows = t.rows.slice(0, LIMIT);
+    const more = t.rows.length - rows.length;
+    const total = dir === 'rtl' ? 'الإجمالي' : 'Total';
+    const inner = t.headers.length <= 3
+      ? `<table>${rows.map((r) => line(`${esc(r[0])}${r.length === 3 && r[1] !== '—' ? ` <small>${num(r[1])}</small>` : ''}`, r[r.length - 1])).join('')}${t.totals ? line(`<b>${esc(total)}</b>`, t.totals[t.totals.length - 1], 'big') : ''}</table>`
+      : `${rows.map((r) => block(t.headers, r)).join('')}${t.totals ? block(t.headers, t.totals, total) : ''}`;
+    return `<hr><div class="tt">${esc(t.title)}</div>${t.rows.length ? inner : `<div class="c">${dir === 'rtl' ? 'لا يوجد' : 'None'}</div>`}${more > 0 ? `<div class="c">… +${more} (A4)</div>` : ''}`;
+  };
+  return page(`<style>.tt{font-weight:bold;font-size:1.1em;margin:2px 0 4px}.blk{border-bottom:1px dotted #000;padding:3px 0}.kv{display:flex;justify-content:space-between;gap:6px;font-size:.92em}small{font-size:.85em}</style>
+${logo(settings)}<h1>${esc(doc.title)}</h1><div class="c">${esc(doc.range)}<br>${esc(new Date().toLocaleString(dir === 'rtl' ? 'ar-EG-u-nu-latn' : 'en-GB'))}</div>
+${doc.kpis?.length ? `<hr><table>${doc.kpis.map(([l, v]) => line(esc(l), v)).join('')}</table>` : ''}
+${doc.tables.map(table).join('')}<hr>`, settings, dir);
+}
+
+module.exports = { reportA4, reportSlip, daySlip, kitchen, customer, shift, salary, rent, daily, qrSheet };

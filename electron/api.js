@@ -1,0 +1,867 @@
+// كل منطق الشغل هنا، من غير أي اعتماد على Electron علشان يتختبر لوحده
+const crypto = require('node:crypto');
+const { tx } = require('./db');
+
+const BASE_MILK = 'لبن كامل الدسم';
+const BASE_SUGAR = 'سكر بني';
+// الأدوار مترتبة: كل دور فيه صلاحيات اللي تحته، وصاحب البيزنس فوق الكل
+const ROLES = ['waiter', 'cashier', 'manager', 'accountant', 'owner'];
+// شؤون العاملين دور جانبي: الموظفين والحضور والإجازات والمرتبات بس
+const SIDE_ROLES = ['hr'];
+const METHODS = ['كاش', 'فيزا', 'إنستاباي', 'فودافون كاش'];
+
+const pad = (n) => String(n).padStart(2, '0');
+const localDate = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const stamp = (d = new Date()) => `${localDate(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+const money = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const hashPin = (pin, salt) => crypto.scryptSync(String(pin), salt, 32).toString('hex');
+
+function fail(message) {
+  const e = new Error(message);
+  e.userMessage = message;
+  throw e;
+}
+
+function amountOf(value, label) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) fail(`${label} لازم يكون رقم صحيح`);
+  return money(n);
+}
+
+function createApi(db, photos = { save: () => '', read: () => null }) {
+  let user = null;
+  const all = (sql, ...p) => db.prepare(sql).all(...p);
+  const get = (sql, ...p) => db.prepare(sql).get(...p);
+  const run = (sql, ...p) => db.prepare(sql).run(...p);
+  const log = (action, details) =>
+    run('INSERT INTO audit_log (at, user, action, details) VALUES (?,?,?,?)', stamp(), user?.name ?? '', action, details ?? '');
+
+  const addUser = ({ name, pin, role }) => {
+    if (!String(name || '').trim()) fail('اكتب اسم المستخدم');
+    if (!/^\d{4,8}$/.test(String(pin))) fail('الرقم السري من 4 لـ 8 أرقام');
+    if (!ROLES.includes(role) && !SIDE_ROLES.includes(role)) fail('اختار الصلاحية');
+    const only = all("SELECT name FROM users WHERE role IN ('accountant','owner') AND active=1");
+    if (!['accountant', 'owner'].includes(role) && only.length === 1 && only[0].name === name.trim()) fail('لازم يفضل محاسب أو صاحب البيزنس واحد على الأقل');
+    const salt = crypto.randomBytes(16).toString('hex');
+    run('INSERT INTO users (name, role, salt, hash) VALUES (?,?,?,?) ON CONFLICT(name) DO UPDATE SET role=excluded.role, salt=excluded.salt, hash=excluded.hash, active=1',
+      name.trim(), role, salt, hashPin(pin, salt));
+  };
+
+  // صلاحيات كل مستخدم من شاشة الصلاحيات (صاحب البيزنس بيحددها)
+  const perms = require('./permissions')({ get, run, fail });
+  const can = (feature) => perms.featuresOf(user).includes(feature);
+  const withFeatures = (u) => (u ? { ...u, features: perms.featuresOf(u) } : null);
+  // التكلفة والأرباح لأصحاب صلاحية التقارير
+  const isBoss = () => can('reports');
+
+  function currentShift() {
+    const open = get('SELECT * FROM shifts WHERE closed_at IS NULL ORDER BY id DESC LIMIT 1');
+    if (open) {
+      // وردية فاضية اتفتحت بعد تقفيل امبارح تاخد تاريخ النهارده
+      const used = open.opening_cash || get('SELECT 1 FROM orders WHERE shift_id=?', open.id) || get('SELECT 1 FROM expenses WHERE shift_id=?', open.id);
+      if (used || open.business_date === localDate()) return open;
+      run('UPDATE shifts SET business_date=?, opened_at=?, opened_by=? WHERE id=?', localDate(), stamp(), user.name, open.id);
+      return get('SELECT * FROM shifts WHERE id=?', open.id);
+    }
+    const r = run('INSERT INTO shifts (business_date, opened_at, opened_by) VALUES (?,?,?)', localDate(), stamp(), user.name);
+    return get('SELECT * FROM shifts WHERE id=?', r.lastInsertRowid);
+  }
+
+  const openOrder = (id) => get("SELECT * FROM orders WHERE id=? AND status='open'", id) || fail('الأوردر مش مفتوح');
+
+  function orderFull(id) {
+    const order = get('SELECT * FROM orders WHERE id=?', id);
+    if (!order) fail('الأوردر مش موجود');
+    order.items = all('SELECT * FROM order_items WHERE order_id=? ORDER BY id', id);
+    order.payments = all('SELECT method, amount FROM payments WHERE order_id=?', id);
+    order.subtotal = money(order.items.reduce((s, i) => s + i.price * i.qty, 0));
+    if (!isBoss()) {
+      delete order.cost;
+      order.items.forEach((i) => delete i.cost);
+    }
+    return order;
+  }
+
+  // مكونات صنف واحد بعد تبديل اللبن والتحلية
+  function recipeOf(item) {
+    return all('SELECT r.qty, i.* FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=?', item.product_id)
+      .map((row) => {
+        if (row.name === BASE_MILK && item.milk_id) {
+          return { ...get('SELECT * FROM ingredients WHERE id=?', item.milk_id), qty: row.qty };
+        }
+        if (row.name === BASE_SUGAR && item.sweetener_id) {
+          const s = get('SELECT * FROM ingredients WHERE id=?', item.sweetener_id);
+          // جرعة التحلية البديلة بدل جرعة السكر، بنفس النسبة لو الوصفة فيها أكتر من جرعة
+          const baseDose = row.sweetener_dose || row.qty;
+          return { ...s, qty: (row.qty / baseDose) * s.sweetener_dose };
+        }
+        return row;
+      });
+  }
+
+  const moveStock = (ingredientId, qty, { orderId = null, purchaseId = null, invoiceId = null } = {}) => {
+    run('UPDATE ingredients SET stock = stock + ? WHERE id=?', qty, ingredientId);
+    run('INSERT INTO stock_moves (order_id, purchase_id, ingredient_id, qty, at, invoice_id) VALUES (?,?,?,?,?,?)', orderId, purchaseId, ingredientId, qty, stamp(), invoiceId);
+  };
+
+  const reverseMoves = (column, id) => {
+    for (const m of all(`SELECT * FROM stock_moves WHERE ${column}=?`, id)) {
+      run('UPDATE ingredients SET stock = stock - ? WHERE id=?', m.qty, m.ingredient_id);
+    }
+    run(`DELETE FROM stock_moves WHERE ${column}=?`, id);
+  };
+
+  // كل مبلغ دخل: أوردر إيه، بكام، إزاي، ومين سجّله
+  // الفلوس اللي بتتدفع لمورد بتتسجل في المشتريات علشان تظهر في الدرج والتقارير
+  const supplierExpense = (item, amount, method, supplier, note, fromDrawer) => {
+    if (!METHODS.includes(method)) fail('اختار طريقة الدفع');
+    return Number(run('INSERT INTO expenses (category, kind, amount, method, supplier, note, is_purchase, shift_id, at, by, from_drawer) VALUES (?,?,?,?,?,?,1,?,?,?,?)',
+      item, 'مشتريات', amount, method, supplier, note || '', currentShift().id, stamp(), user.name, fromDrawer ? 1 : 0).lastInsertRowid);
+  };
+
+  // مشتريات كاش باسم مورد من القائمة: تظهر كمان في كشف حسابه
+  const linkSupplier = (expenseId, supplierName, item, qty, amount, method) => {
+    const supplier = supplierName && get('SELECT id FROM suppliers WHERE name=?', supplierName);
+    if (supplier) run('INSERT INTO supplier_txns (supplier_id, item, qty, total, paid, method, expense_id, note, at, by) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      supplier.id, item, qty ?? null, amount, amount, method, expenseId, '', stamp(), user.name);
+  };
+  const unlinkSupplier = (expenseId) => {
+    for (const t of all('SELECT id FROM supplier_txns WHERE expense_id=? AND voided=0 AND total=paid AND total>0', expenseId)) {
+      reverseMoves('purchase_id', -t.id);
+      run('UPDATE supplier_txns SET voided=1 WHERE id=?', t.id);
+    }
+  };
+  const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+  // اللي لسه علينا من كل فاتورة: الدفعات بتتخصم من الأقرب في ميعاد السداد الأول
+  function openDues() {
+    const txns = all(`SELECT t.*, s.name AS supplier, CASE WHEN e.voided=1 THEN 0 ELSE t.paid END AS paid_now FROM supplier_txns t
+      JOIN suppliers s ON s.id=t.supplier_id LEFT JOIN expenses e ON e.id=t.expense_id WHERE t.voided=0 ORDER BY t.id`);
+    const today = localDate();
+    const dues = [];
+    for (const supplierId of new Set(txns.map((t) => t.supplier_id))) {
+      const mine = txns.filter((t) => t.supplier_id === supplierId);
+      let pool = mine.filter((t) => t.total === 0).reduce((s, t) => s + t.paid_now, 0);
+      const open = mine.filter((t) => t.total > t.paid_now).sort((a, b) => (a.due_on || a.at).localeCompare(b.due_on || b.at));
+      for (const t of open) {
+        const used = Math.min(pool, t.total - t.paid_now);
+        pool -= used;
+        const remaining = money(t.total - t.paid_now - used);
+        if (remaining > 0) dues.push({ id: t.id, supplierId, supplier: t.supplier, item: t.item, at: t.at, total: t.total, dueOn: t.due_on || '', remaining, days: t.due_on ? daysBetween(today, t.due_on) : null });
+      }
+    }
+    return dues.sort((a, b) => (a.dueOn || '9999').localeCompare(b.dueOn || '9999'));
+  }
+
+  function supplierInvoice({ supplierId, ingredientId, item, qty, total, terms, paid, method, fromDrawer, note, dueOn }) {
+    const supplier = get('SELECT * FROM suppliers WHERE id=?', supplierId) || fail('اختار المورد');
+    const value = amountOf(total, 'قيمة الفاتورة');
+    if (!value) fail('اكتب قيمة الفاتورة');
+    const now = terms === 'كاش' ? value : amountOf(paid || 0, 'المدفوع');
+    if (now > value) fail('المدفوع أكبر من الفاتورة');
+    const due = now < value ? String(dueOn || '') : '';
+    if (now < value && !/^\d{4}-\d{2}-\d{2}$/.test(due)) fail('اختار ميعاد السداد');
+    const ing = ingredientId ? get('SELECT * FROM ingredients WHERE id=?', ingredientId) : null;
+    const quantity = ing ? amountOf(qty, 'الكمية') : null;
+    if (ing && !quantity) fail('اكتب الكمية');
+    const label = ing?.name ?? String(item || '').trim();
+    if (!label) fail('اكتب اسم المشتريات');
+    const expenseId = now ? supplierExpense(label, now, method, supplier.name, note, fromDrawer) : null;
+    const r = run('INSERT INTO supplier_txns (supplier_id, item, qty, total, paid, method, expense_id, note, at, by, due_on) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      supplier.id, label, quantity, value, now, now ? method : '', expenseId, note || '', stamp(), user.name, due);
+    if (ing) {
+      // بالسالب علشان ميتلخبطش مع أرقام المصروفات
+      moveStock(ing.id, quantity, { purchaseId: -Number(r.lastInsertRowid) });
+      run('UPDATE ingredients SET unit_cost=? WHERE id=?', value / quantity, ing.id);
+    }
+    log('فاتورة مورد', `${supplier.name}: ${label} ${value} (مدفوع ${now}${due ? ` — السداد ${due}` : ''})`);
+  }
+
+  const supplierNames = () => all('SELECT name FROM suppliers ORDER BY name').map((s) => s.name);
+
+  const receiptsOf = (shiftId) => all("SELECT o.id, o.table_no, p.method, p.amount, o.paid_at AS at, o.paid_by AS by FROM payments p JOIN orders o ON o.id=p.order_id WHERE o.shift_id=? AND o.status='paid' ORDER BY o.paid_at DESC, p.id DESC", shiftId);
+
+  function shiftSummary(shiftId) {
+    const shift = get('SELECT * FROM shifts WHERE id=?', shiftId);
+    const paid = all("SELECT p.method, SUM(p.amount) AS amount FROM payments p JOIN orders o ON o.id=p.order_id WHERE o.shift_id=? AND o.status='paid' GROUP BY p.method", shiftId);
+    const spent = all('SELECT method, SUM(amount) AS amount FROM expenses WHERE shift_id=? AND voided=0 AND from_drawer=1 GROUP BY method', shiftId);
+    const sum = (rows, test) => money(rows.filter((r) => test(r.method)).reduce((s, r) => s + r.amount, 0));
+    const cashSales = sum(paid, (m) => m === 'كاش');
+    const cashSpent = sum(spent, (m) => m === 'كاش');
+    return {
+      ...shift,
+      payments: paid,
+      cashSales,
+      cashSpent,
+      expectedCash: money(shift.opening_cash + cashSales - cashSpent),
+      expectedElectronic: sum(paid, (m) => m !== 'كاش'),
+      openOrders: get("SELECT COUNT(*) AS n FROM orders WHERE status='open'").n,
+    };
+  }
+
+  function report({ from, to }) {
+    const range = [from, to];
+    const paidWhere = "o.status='paid' AND s.business_date BETWEEN ? AND ?";
+    const join = 'orders o JOIN shifts s ON s.id=o.shift_id';
+    const totals = get(`SELECT COUNT(*) AS orders, COALESCE(SUM(o.subtotal),0) AS gross, COALESCE(SUM(o.discount),0) AS discount,
+      COALESCE(SUM(o.hospitality),0) AS hospitality, COALESCE(SUM(o.total),0) AS net, COALESCE(SUM(o.cost),0) AS cost FROM ${join} WHERE ${paidWhere}`, ...range);
+    const spend = get(`SELECT COALESCE(SUM(CASE WHEN e.is_purchase=0 THEN e.amount END),0) AS expenses, COALESCE(SUM(CASE WHEN e.is_purchase=1 THEN e.amount END),0) AS purchases
+      FROM expenses e JOIN shifts s ON s.id=e.shift_id WHERE e.voided=0 AND s.business_date BETWEEN ? AND ?`, ...range);
+    const shortage = get('SELECT COALESCE(SUM(actual_cash - expected_cash),0) AS cash, COALESCE(SUM(actual_electronic - expected_electronic),0) AS electronic FROM shifts WHERE closed_at IS NOT NULL AND business_date BETWEEN ? AND ?', ...range);
+    return {
+      from, to, ...totals, ...spend,
+      grossProfit: money(totals.net - totals.cost),
+      profit: money(totals.net - totals.cost - spend.expenses),
+      cashDiff: money(shortage.cash),
+      electronicDiff: money(shortage.electronic),
+      owed: money(openDues().reduce((s, d) => s + d.remaining, 0)),
+      byMethod: all(`SELECT p.method, SUM(p.amount) AS amount FROM payments p JOIN orders o ON o.id=p.order_id JOIN shifts s ON s.id=o.shift_id WHERE ${paidWhere} GROUP BY p.method`, ...range),
+      byType: all(`SELECT o.type, COUNT(*) AS orders, SUM(o.total) AS amount FROM ${join} WHERE ${paidWhere} GROUP BY o.type`, ...range),
+      products: all(`SELECT i.name, SUM(i.qty) AS qty, SUM(i.price*i.qty) AS sales, SUM(i.price*i.qty - i.cost) AS profit
+        FROM order_items i JOIN orders o ON o.id=i.order_id JOIN shifts s ON s.id=o.shift_id WHERE ${paidWhere} GROUP BY i.name ORDER BY qty DESC`, ...range),
+      expenseRows: all(`SELECT e.at, e.category, e.amount, e.method, e.supplier, e.note, e.is_purchase, e.by FROM expenses e JOIN shifts s ON s.id=e.shift_id
+        WHERE e.voided=0 AND s.business_date BETWEEN ? AND ? ORDER BY e.at`, ...range),
+      days: all(`SELECT s.business_date AS day, COUNT(*) AS orders, SUM(o.total) AS net, SUM(o.cost) AS cost FROM ${join} WHERE ${paidWhere} GROUP BY day ORDER BY day`, ...range),
+    };
+  }
+
+  const monthsBetween = (from, to) => {
+    const [y1, m1] = from.split('-').map(Number);
+    const [y2, m2] = to.split('-').map(Number);
+    return (y2 - y1) * 12 + (m2 - m1);
+  };
+  const monthlyDepreciation = (a) => (a.life_years > 0 ? a.cost / (a.life_years * 12) : 0);
+  // الإهلاك في شهر معين: من شهر الشراء لحد نهاية العمر
+  const depreciationIn = (assets, month) => money(assets.reduce((s, a) => {
+    const n = monthsBetween(a.bought_on, month);
+    return s + (n >= 0 && n < a.life_years * 12 ? monthlyDepreciation(a) : 0);
+  }, 0));
+
+  function assetList() {
+    return all('SELECT * FROM assets ORDER BY bought_on, id').map((a) => {
+      const months = Math.max(0, Math.min(monthsBetween(a.bought_on, localDate()), a.life_years * 12));
+      const accumulated = money(monthlyDepreciation(a) * months);
+      return { ...a, monthly: money(monthlyDepreciation(a)), months, accumulated, bookValue: money(a.cost - accumulated) };
+    });
+  }
+
+  // دفاتر زي صفحات الشيت: اليومي والشهري وتحليل الصرف وتفاصيل المبيعات
+  function books({ from, to }) {
+    const range = [from, to];
+    const days = new Map();
+    const day = (d) => {
+      if (!days.has(d)) {
+        days.set(d, { day: d, units: 0, gross: 0, discount: 0, hospitality: 0, net: 0, cash: 0, electronic: 0, cost: 0, expenses: 0, purchases: 0,
+          closed: false, actualCash: null, actualElectronic: null, cashDiff: 0, electronicDiff: 0, closedBy: '', note: '' });
+      }
+      return days.get(d);
+    };
+    const paid = "o.status='paid' AND s.business_date BETWEEN ? AND ?";
+    const orderJoin = 'orders o JOIN shifts s ON s.id=o.shift_id';
+    for (const r of all(`SELECT s.business_date AS d, SUM(o.subtotal) AS gross, SUM(o.discount) AS discount, SUM(o.hospitality) AS hospitality, SUM(o.total) AS net, SUM(o.cost) AS cost
+      FROM ${orderJoin} WHERE ${paid} GROUP BY d`, ...range)) {
+      Object.assign(day(r.d), { gross: r.gross, discount: r.discount, hospitality: r.hospitality, net: r.net, cost: r.cost });
+    }
+    for (const r of all(`SELECT s.business_date AS d, SUM(i.qty) AS units FROM order_items i JOIN orders o ON o.id=i.order_id JOIN shifts s ON s.id=o.shift_id WHERE ${paid} GROUP BY d`, ...range)) day(r.d).units = r.units;
+    for (const r of all(`SELECT s.business_date AS d, p.method, SUM(p.amount) AS amount FROM payments p JOIN orders o ON o.id=p.order_id JOIN shifts s ON s.id=o.shift_id WHERE ${paid} GROUP BY d, p.method`, ...range)) {
+      day(r.d)[r.method === 'كاش' ? 'cash' : 'electronic'] += r.amount;
+    }
+    const spent = all(`SELECT s.business_date AS d, e.category, e.kind, e.is_purchase, e.amount FROM expenses e JOIN shifts s ON s.id=e.shift_id WHERE e.voided=0 AND s.business_date BETWEEN ? AND ?`, ...range);
+    for (const e of spent) day(e.d)[e.is_purchase ? 'purchases' : 'expenses'] += e.amount;
+    for (const s of all('SELECT * FROM shifts WHERE closed_at IS NOT NULL AND business_date BETWEEN ? AND ? ORDER BY id', ...range)) {
+      const r = day(s.business_date);
+      r.closed = true;
+      r.actualCash = money((r.actualCash ?? 0) + s.actual_cash);
+      r.actualElectronic = money((r.actualElectronic ?? 0) + s.actual_electronic);
+      r.cashDiff = money(r.cashDiff + s.actual_cash - s.expected_cash);
+      r.electronicDiff = money(r.electronicDiff + s.actual_electronic - s.expected_electronic);
+      r.closedBy = s.closed_by;
+      r.note = [r.note, s.note].filter(Boolean).join(' / ');
+    }
+    const daily = [...days.values()].sort((a, b) => a.day.localeCompare(b.day))
+      .map((r) => ({ ...r, profit: money(r.net - r.cost - r.expenses) }));
+
+    const assets = all('SELECT * FROM assets');
+    const months = new Map();
+    const monthKeys = ['units', 'net', 'cost', 'expenses', 'purchases', 'cashDiff', 'electronicDiff', 'profit'];
+    for (const r of daily) {
+      const key = r.day.slice(0, 7);
+      if (!months.has(key)) months.set(key, { month: key, closedDays: 0, ...Object.fromEntries(monthKeys.map((k) => [k, 0])) });
+      const m = months.get(key);
+      for (const k of monthKeys) m[k] = money(m[k] + r[k]);
+      if (r.closed) m.closedDays++;
+    }
+    const monthly = [...months.values()].map((m) => {
+      const depreciation = depreciationIn(assets, m.month);
+      return { ...m, grossProfit: money(m.net - m.cost), margin: m.net ? money((m.profit / m.net) * 100) : 0, depreciation,
+        afterDepreciation: money(m.profit - depreciation),
+        assetPurchases: money(assets.filter((a) => a.bought_on.startsWith(m.month)).reduce((s, a) => s + a.cost, 0)) };
+    });
+
+    const spend = new Map();
+    for (const e of spent) {
+      const name = e.is_purchase ? 'مشتريات خامات' : e.category;
+      if (!spend.has(name)) spend.set(name, { name, kind: e.is_purchase ? 'متغير' : e.kind, months: {}, total: 0 });
+      const row = spend.get(name);
+      const key = e.d.slice(0, 7);
+      row.months[key] = money((row.months[key] || 0) + e.amount);
+      row.total = money(row.total + e.amount);
+    }
+
+    return {
+      daily,
+      monthly,
+      spend: [...spend.values()].sort((a, b) => b.total - a.total),
+      sales: all(`SELECT o.paid_at AS at, o.id AS orderId, o.type, o.table_no AS tableNo, i.name, i.qty, i.price, i.qty*i.price AS total, i.options, i.cost,
+        (SELECT GROUP_CONCAT(method, ' + ') FROM payments WHERE order_id=o.id) AS methods
+        FROM order_items i JOIN orders o ON o.id=i.order_id JOIN shifts s ON s.id=o.shift_id WHERE ${paid} ORDER BY o.paid_at DESC, i.id LIMIT 2000`, ...range),
+      products: productSheet(from, to),
+      stock: stockSheet(),
+    };
+  }
+
+  function productSheet(from, to) {
+    return all(`SELECT p.id, p.name, p.category, p.price,
+      COALESCE((SELECT SUM(r.qty*i.unit_cost) FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=p.id), 0) AS unitCost,
+      COALESCE((SELECT SUM(i.qty) FROM order_items i JOIN orders o ON o.id=i.order_id JOIN shifts s ON s.id=o.shift_id WHERE i.product_id=p.id AND o.status='paid' AND s.business_date BETWEEN ? AND ?), 0) AS sold,
+      COALESCE((SELECT SUM(i.qty*i.price) FROM order_items i JOIN orders o ON o.id=i.order_id JOIN shifts s ON s.id=o.shift_id WHERE i.product_id=p.id AND o.status='paid' AND s.business_date BETWEEN ? AND ?), 0) AS sales
+      FROM products p WHERE p.active=1 ORDER BY p.category, p.name`, from, to, from, to)
+      .map((p) => ({ ...p, unitCost: money(p.unitCost), profit: p.price ? money(p.price - p.unitCost) : null, margin: p.price ? money(((p.price - p.unitCost) / p.price) * 100) : null }));
+  }
+
+  function stockSheet() {
+    return all(`SELECT i.*,
+      COALESCE((SELECT SUM(qty) FROM stock_moves WHERE ingredient_id=i.id AND (purchase_id IS NOT NULL OR invoice_id IS NOT NULL)), 0) AS purchased,
+      COALESCE((SELECT -SUM(qty) FROM stock_moves WHERE ingredient_id=i.id AND order_id IS NOT NULL), 0) AS consumed
+      FROM ingredients i ORDER BY i.name`).map((i) => ({ ...i, value: money(Math.max(0, i.stock) * i.unit_cost), low: i.reorder_level > 0 && i.stock <= i.reorder_level }));
+  }
+
+  const tableCount = () => Number(get("SELECT value FROM settings WHERE key='tableCount'")?.value) || 20;
+  const checkWaiter = (name) => { if (name && !get('SELECT 1 FROM waiters WHERE name=? AND active=1', name)) fail('الويتر مش موجود'); };
+
+  // مين باع إيه ومين قفل إيه
+  function team({ from, to }) {
+    const where = "o.status='paid' AND s.business_date BETWEEN ? AND ?";
+    const by = (column) => ({
+      staff: all(`SELECT o.${column} AS name, COUNT(*) AS orders, SUM(o.total) AS sales,
+        SUM((SELECT SUM(qty) FROM order_items WHERE order_id=o.id)) AS items
+        FROM orders o JOIN shifts s ON s.id=o.shift_id WHERE ${where} AND o.${column} IS NOT NULL GROUP BY 1 ORDER BY sales DESC`, from, to),
+      products: all(`SELECT o.${column} AS name, i.name AS product, SUM(i.qty) AS qty FROM order_items i JOIN orders o ON o.id=i.order_id JOIN shifts s ON s.id=o.shift_id
+        WHERE ${where} AND o.${column} IS NOT NULL GROUP BY 1, 2 ORDER BY 1, qty DESC`, from, to),
+    });
+    return {
+      waiters: by('waiter'),
+      cashiers: by('paid_by'),
+      closings: all(`SELECT id, business_date, closed_by, closed_at, expected_cash, actual_cash, expected_electronic, actual_electronic, note FROM shifts
+        WHERE closed_at IS NOT NULL AND business_date BETWEEN ? AND ? ORDER BY id DESC`, from, to),
+      cancellations: all("SELECT at, user, action, details FROM audit_log WHERE action LIKE 'إلغاء أوردر%' OR action LIKE 'إلغاء صنف%' ORDER BY id DESC LIMIT 100"),
+    };
+  }
+
+  const settingsObject = () => Object.fromEntries(all('SELECT * FROM settings').map((r) => [r.key, r.value]));
+  const alertDays = () => { const v = settingsObject().dueAlertDays; return v === undefined || v === '' ? 3 : Number(v); };
+
+  // [الصلاحية, الدالة] — public من غير دخول
+  const handlers = {
+    status: ['public', () => ({ needsSetup: !get('SELECT 1 FROM users'), users: all('SELECT name, role FROM users WHERE active=1'), user: withFeatures(user) })],
+    setup: ['public', ({ name, pin }) => {
+      if (get('SELECT 1 FROM users')) fail('البرنامج متظبط قبل كده');
+      addUser({ name, pin, role: 'accountant' });
+    }],
+    login: ['public', ({ name, pin }) => {
+      const u = get('SELECT * FROM users WHERE name=? AND active=1', name);
+      if (!u || hashPin(pin, u.salt) !== u.hash) fail('الرقم السري غلط');
+      user = { name: u.name, role: u.role };
+      log('دخول');
+      return withFeatures(user);
+    }],
+    logout: [['waiter', 'hr'], () => { log('خروج'); user = null; }],
+
+    menu: ['waiter', () => ({ ...extras.menuData(), methods: METHODS })],
+    openOrders: ['waiter', () => all("SELECT id FROM orders WHERE status='open' ORDER BY id").map((o) => orderFull(o.id))],
+    order: ['waiter', ({ id }) => orderFull(id)],
+    newOrder: ['waiter', ({ type, tableNo, waiter }) => tx(db, () => {
+      const dineIn = type === 'صالة';
+      if (dineIn) {
+        if (!(tableNo >= 1 && tableNo <= tableCount())) fail('اختار الترابيزة');
+        const existing = get("SELECT id FROM orders WHERE status='open' AND table_no=?", tableNo);
+        if (existing) return orderFull(existing.id);
+        if (!waiter && user.role !== 'waiter' && get('SELECT 1 FROM waiters WHERE active=1')) fail('اختار الويتر');
+      }
+      if (user.role === 'waiter') {
+        waiter = user.name;
+        run('INSERT INTO waiters (name) VALUES (?) ON CONFLICT(name) DO UPDATE SET active=1', waiter);
+      }
+      checkWaiter(waiter);
+      const r = run('INSERT INTO orders (type, table_no, created_at, created_by, shift_id, waiter) VALUES (?,?,?,?,?,?)',
+        dineIn ? 'صالة' : 'تيك أواي', dineIn ? tableNo : null, stamp(), user.name, currentShift().id, waiter || null);
+      return orderFull(Number(r.lastInsertRowid));
+    })],
+    addItem: ['waiter', ({ orderId, productId, milkId, sweetenerId, note }) => tx(db, () => {
+      openOrder(orderId);
+      const p = get('SELECT * FROM products WHERE id=? AND active=1', productId) || fail('المنتج مش موجود');
+      if (!(p.price > 0)) fail(`"${p.name}" ملوش سعر — المدير يحط السعر من الإعدادات`);
+      const nameOf = (id) => (id ? get('SELECT name FROM ingredients WHERE id=?', id)?.name : null);
+      const options = [nameOf(milkId), nameOf(sweetenerId)].filter(Boolean).join('، ');
+      const same = get('SELECT id FROM order_items WHERE order_id=? AND product_id=? AND sent=0 AND milk_id IS ? AND sweetener_id IS ? AND note IS ?',
+        orderId, productId, milkId || null, sweetenerId || null, note || null);
+      if (same) run('UPDATE order_items SET qty=qty+1 WHERE id=?', same.id);
+      else {
+        run('INSERT INTO order_items (order_id, product_id, name, price, qty, milk_id, sweetener_id, options, note) VALUES (?,?,?,?,1,?,?,?,?)',
+          orderId, productId, p.name, extras.priceFor(p, milkId, sweetenerId), milkId || null, sweetenerId || null, options, note || null);
+      }
+      return orderFull(orderId);
+    })],
+    setQty: ['waiter', ({ itemId, qty, reason }) => tx(db, () => {
+      const item = get('SELECT * FROM order_items WHERE id=?', itemId) || fail('الصنف مش موجود');
+      openOrder(item.order_id);
+      if (!Number.isInteger(qty) || qty < 0 || qty > 999) fail('كمية غلط');
+      let voided = null;
+      // اللي اتبعت للمطبخ ميتقللش غير من المدير وبسبب
+      if (item.sent && qty < item.qty) {
+        if (!can('manage')) fail('الصنف راح المطبخ — محتاج المدير');
+        if (!reason) fail('اكتب سبب الإلغاء');
+        voided = { ...item, qty: item.qty - qty };
+        log('إلغاء صنف بعد المطبخ', `أوردر ${item.order_id}: ${item.name} × ${voided.qty} — ${reason}`);
+      } else if (item.sent && qty > item.qty) fail('ضيف الصنف من المنيو علشان يتبعت للمطبخ');
+      else if (qty === 0) log('حذف صنف', `أوردر ${item.order_id}: ${item.name}`);
+      if (qty === 0) run('DELETE FROM order_items WHERE id=?', itemId);
+      else run('UPDATE order_items SET qty=? WHERE id=?', qty, itemId);
+      return { order: orderFull(item.order_id), voided };
+    })],
+    sendKitchen: ['waiter', ({ orderId }) => tx(db, () => {
+      openOrder(orderId);
+      const items = all('SELECT * FROM order_items WHERE order_id=? AND sent=0', orderId);
+      if (!items.length) fail('مفيش أصناف جديدة للمطبخ');
+      run('UPDATE order_items SET sent=1 WHERE order_id=?', orderId);
+      log('إرسال للمطبخ', `أوردر ${orderId}`);
+      return { order: orderFull(orderId), items: extras.withIngredients(items) };
+    })],
+    pay: ['cashier', ({ orderId, discount = 0, hospitality = false, payments = [], staffId = null }) => tx(db, () => {
+      openOrder(orderId);
+      const order = orderFull(orderId);
+      if (!order.items.length) fail('الأوردر فاضي');
+      // ضيافة العاملين: بتتخصم من رصيد الموظف اللي اتفتح على قد أيام شغله
+      let staff = null;
+      if (staffId) {
+        staff = hr.allowance(Number(staffId));
+        if (order.subtotal > staff.remaining) fail(`رصيد ضيافة ${staff.name} ${staff.remaining} ج بس والأوردر ${order.subtotal} ج`);
+        hospitality = true;
+      }
+      const disc = hospitality ? 0 : amountOf(discount, 'الخصم');
+      if ((disc || (hospitality && !staff)) && !can('discount')) fail('الخصم والضيافة من المدير');
+      if (disc > order.subtotal) fail('الخصم أكبر من الأوردر');
+      const total = hospitality ? 0 : money(order.subtotal - disc);
+      const lines = hospitality ? [] : payments
+        .map((p) => ({ method: p.method, amount: amountOf(p.amount, 'المبلغ') }))
+        .filter((p) => p.amount > 0);
+      if (lines.some((p) => !METHODS.includes(p.method))) fail('طريقة دفع غير معروفة');
+      if (money(lines.reduce((s, p) => s + p.amount, 0)) !== total) fail(`المدفوع لازم يساوي ${total}`);
+      let cost = 0;
+      for (const item of order.items) {
+        let itemCost = 0;
+        for (const ing of recipeOf(item)) {
+          itemCost += ing.qty * ing.unit_cost * item.qty;
+          moveStock(ing.id, -ing.qty * item.qty, { orderId });
+        }
+        run('UPDATE order_items SET cost=? WHERE id=?', money(itemCost), item.id);
+        cost += itemCost;
+      }
+      for (const p of lines) run('INSERT INTO payments (order_id, method, amount) VALUES (?,?,?)', orderId, p.method, p.amount);
+      run("UPDATE orders SET status='paid', paid_at=?, subtotal=?, discount=?, hospitality=?, total=?, cost=?, shift_id=?, paid_by=? WHERE id=?",
+        stamp(), order.subtotal, disc, hospitality ? order.subtotal : 0, total, money(cost), currentShift().id, user.name, orderId);
+      if (staff) {
+        run('UPDATE orders SET staff_id=? WHERE id=?', staff.id, orderId);
+        log('ضيافة عاملين', `أوردر ${orderId}: ${staff.name} ${order.subtotal} (الباقي ${money(staff.remaining - order.subtotal)})`);
+      } else if (hospitality) log('ضيافة', `أوردر ${orderId}: ${order.subtotal}`);
+      else if (disc) log('خصم', `أوردر ${orderId}: ${disc}`);
+      log('دفع', `أوردر ${orderId}: ${total} (${lines.map((p) => `${p.method} ${p.amount}`).join('، ')})`);
+      return orderFull(orderId);
+    })],
+    cancelOrder: ['manager', ({ orderId, reason }) => tx(db, () => {
+      const order = orderFull(orderId);
+      if (order.status === 'cancelled') fail('الأوردر ملغي بالفعل');
+      if (!reason) fail('اكتب سبب الإلغاء');
+      if (order.status === 'paid' && get('SELECT closed_at FROM shifts WHERE id=?', order.shift_id).closed_at) fail('اليوم ده اتقفل، مينفعش يتلغي');
+      reverseMoves('order_id', orderId);
+      run("UPDATE orders SET status='cancelled', note=? WHERE id=?", reason, orderId);
+      log('إلغاء أوردر', `أوردر ${orderId} (${order.total || order.subtotal}) — ${reason}`);
+    })],
+    recentOrders: ['cashier', () => {
+      // الكاشير يشوف أوردرات الوردية الحالية بس
+      const rows = !can('sales')
+        ? all("SELECT * FROM orders WHERE status<>'open' AND shift_id=? ORDER BY id DESC", currentShift().id)
+        : all("SELECT * FROM orders WHERE status<>'open' ORDER BY paid_at DESC, id DESC LIMIT 200");
+      if (!isBoss()) rows.forEach((r) => delete r.cost);
+      return rows;
+    }],
+    salesReport: ['manager', (range) => {
+      const r = report(range);
+      return { orders: r.orders, gross: r.gross, discount: r.discount, hospitality: r.hospitality, net: r.net, byMethod: r.byMethod, byType: r.byType,
+        products: r.products.map(({ name, qty, sales }) => ({ name, qty, sales })), ...team(range) };
+    }],
+
+    suppliers: ['accountant', ({ id } = {}) => {
+      // لو المصروف اتلغى من صفحة المصروفات يبقى المبلغ لسه علينا
+      const txns = all('SELECT t.*, CASE WHEN e.voided=1 THEN 0 ELSE t.paid END AS paid_now FROM supplier_txns t LEFT JOIN expenses e ON e.id=t.expense_id WHERE t.voided=0 ORDER BY t.id');
+      const sum = (rows, key) => money(rows.reduce((s, r) => s + r[key], 0));
+      const dues = openDues();
+      let balance = 0;
+      const rows = txns.filter((t) => t.supplier_id === id).map((t) => {
+        balance = money(balance + t.total - t.paid_now);
+        const due = dues.find((d) => d.id === t.id);
+        return { id: t.id, at: t.at, item: t.item, qty: t.qty, total: t.total, paid: t.paid_now, method: t.paid_now ? t.method : '', note: t.note, by: t.by, balance,
+          dueOn: t.total > t.paid_now ? t.due_on || '' : '', remaining: due?.remaining ?? 0, days: due?.days ?? null };
+      }).reverse();
+      return {
+        suppliers: all('SELECT * FROM suppliers ORDER BY name').map((s) => {
+          const mine = txns.filter((t) => t.supplier_id === s.id);
+          const next = dues.find((d) => d.supplierId === s.id && d.dueOn);
+          return { ...s, total: sum(mine, 'total'), paid: sum(mine, 'paid_now'), balance: money(sum(mine, 'total') - sum(mine, 'paid_now')), nextDue: next?.dueOn || '', nextDays: next?.days ?? null };
+        }),
+        rows, dues, alertDays: alertDays(), methods: METHODS, ingredients: all('SELECT id, name, unit FROM ingredients ORDER BY name'),
+      };
+    }],
+    saveSupplier: ['accountant', ({ id, name, phone, note }) => {
+      const clean = String(name || '').trim();
+      if (!clean) fail('اكتب اسم المورد');
+      if (get('SELECT 1 FROM suppliers WHERE name=? AND id<>?', clean, id || 0)) fail('المورد ده موجود');
+      if (id) run('UPDATE suppliers SET name=?, phone=?, note=? WHERE id=?', clean, phone || '', note || '', id);
+      else run('INSERT INTO suppliers (name, phone, note) VALUES (?,?,?)', clean, phone || '', note || '');
+      log('حفظ مورد', clean);
+    }],
+    addSupplierInvoice: ['accountant', (args) => tx(db, () => supplierInvoice(args))],
+    paySupplier: ['accountant', ({ supplierId, amount, method, fromDrawer, note }) => tx(db, () => {
+      const supplier = get('SELECT * FROM suppliers WHERE id=?', supplierId) || fail('اختار المورد');
+      const value = amountOf(amount, 'المبلغ');
+      if (!value) fail('اكتب المبلغ');
+      const owed = money(get('SELECT COALESCE(SUM(t.total - CASE WHEN e.voided=1 THEN 0 ELSE t.paid END), 0) AS v FROM supplier_txns t LEFT JOIN expenses e ON e.id=t.expense_id WHERE t.voided=0 AND t.supplier_id=?', supplier.id).v);
+      if (value > owed) fail(`الباقي للمورد ${owed} ج بس`);
+      const expenseId = supplierExpense('دفعة لمورد', value, method, supplier.name, note, fromDrawer);
+      run('INSERT INTO supplier_txns (supplier_id, item, total, paid, method, expense_id, note, at, by) VALUES (?,?,0,?,?,?,?,?,?)',
+        supplier.id, 'دفعة', value, method, expenseId, note || '', stamp(), user.name);
+      log('دفع لمورد', `${supplier.name}: ${value} (${method})`);
+    })],
+    voidSupplierTxn: ['accountant', ({ id }) => tx(db, () => {
+      const t = get('SELECT * FROM supplier_txns WHERE id=? AND voided=0', id) || fail('الحركة مش موجودة');
+      if (t.purchase_id) fail('دي فاتورة مشتريات — إلغاؤها من شاشة المشتريات');
+      const e = t.expense_id && get('SELECT * FROM expenses WHERE id=? AND voided=0', t.expense_id);
+      if (e) {
+        if (get('SELECT closed_at FROM shifts WHERE id=?', e.shift_id).closed_at) fail('اليوم ده اتقفل');
+        reverseMoves('purchase_id', e.id);
+        run('UPDATE expenses SET voided=1 WHERE id=?', e.id);
+      }
+      reverseMoves('purchase_id', -t.id);
+      run('UPDATE supplier_txns SET voided=1 WHERE id=?', t.id);
+      log('إلغاء حركة مورد', `${t.item}: ${t.total || t.paid}`);
+    })],
+    expenseLists: ['accountant', () => ({
+      types: all('SELECT * FROM expense_types'),
+      suppliers: supplierNames(),
+      ingredients: all('SELECT id, name, unit FROM ingredients ORDER BY name'),
+      methods: METHODS,
+      rows: all('SELECT * FROM expenses WHERE shift_id=? AND voided=0 ORDER BY id DESC', currentShift().id),
+      
+    })],
+    addExpense: ['accountant', ({ category, amount, method, supplier, note, isPurchase, ingredientId, qty, dueOn }) => tx(db, () => {
+      if (method === 'آجل') {
+        if (!isPurchase) fail('الآجل للمشتريات بس');
+        const from = get('SELECT id FROM suppliers WHERE name=?', supplier || '') || fail('اختار المورد من القائمة علشان الآجل');
+        return supplierInvoice({ supplierId: from.id, ingredientId, item: category, qty, total: amount, terms: 'آجل', paid: 0, note, dueOn });
+      }
+      const value = amountOf(amount, 'المبلغ');
+      if (!value) fail('اكتب المبلغ');
+      if (!METHODS.includes(method)) fail('اختار طريقة الدفع');
+      const ing = isPurchase && ingredientId ? get('SELECT * FROM ingredients WHERE id=?', ingredientId) : null;
+      const quantity = ing ? amountOf(qty, 'الكمية') : null;
+      if (ing && !quantity) fail('اكتب الكمية');
+      const name = isPurchase ? ing?.name ?? category : category;
+      if (!name) fail('اختار البند');
+      const kind = isPurchase ? 'مشتريات' : get('SELECT kind FROM expense_types WHERE name=?', name)?.kind ?? 'متغير';
+      const r = run('INSERT INTO expenses (category, kind, amount, method, supplier, note, is_purchase, ingredient_id, qty, shift_id, at, by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+        name, kind, value, method, supplier || '', note || '', isPurchase ? 1 : 0, ing?.id ?? null, quantity, currentShift().id, stamp(), user.name);
+      linkSupplier(Number(r.lastInsertRowid), supplier, name, quantity, value, method);
+      if (ing) {
+        moveStock(ing.id, quantity, { purchaseId: Number(r.lastInsertRowid) });
+        run('UPDATE ingredients SET unit_cost=? WHERE id=?', value / quantity, ing.id);
+      }
+      log(isPurchase ? 'مشتريات' : 'مصروف', `${name}: ${value} (${method})`);
+    })],
+    voidExpense: ['accountant', ({ id }) => tx(db, () => {
+      const e = get('SELECT * FROM expenses WHERE id=? AND voided=0', id) || fail('البند مش موجود');
+      if (e.purchase_ref) fail('ده جزء من فاتورة مشتريات — إلغاؤها من شاشة المشتريات');
+      if (get('SELECT closed_at FROM shifts WHERE id=?', e.shift_id).closed_at) fail('اليوم ده اتقفل');
+      reverseMoves('purchase_id', id);
+      unlinkSupplier(id);
+      run('UPDATE expenses SET voided=1 WHERE id=?', id);
+      log('إلغاء مصروف', `${e.category}: ${e.amount}`);
+    })],
+
+    shift: ['accountant', () => shiftSummary(currentShift().id)],
+    openingCash: ['cashier', ({ amount }) => {
+      const value = amountOf(amount, 'العهدة');
+      const shift = currentShift();
+      if (!can('expenses') && shift.opening_cash) fail('العهدة اتسجلت، تعديلها من المحاسب');
+      run('UPDATE shifts SET opening_cash=? WHERE id=?', value, shift.id);
+      log('عهدة أول الوردية', String(value));
+    }],
+    closeShift: ['cashier', ({ actualCash, actualElectronic, note, count }) => tx(db, () => {
+      const s = shiftSummary(currentShift().id);
+      if (s.openOrders) fail(`في ${s.openOrders} أوردر لسه مفتوح`);
+      // جرد الدرج بالفئات: لو اتكتب هو اللي بيتحسب
+      const counted = Object.entries(count || {}).map(([d, n]) => [Number(d), Number(n)]).filter(([d, n]) => d > 0 && n > 0);
+      const cash = counted.length ? money(counted.reduce((sum, [d, n]) => sum + d * n, 0)) : amountOf(actualCash, 'الكاش الفعلي');
+      run('UPDATE shifts SET cash_count=? WHERE id=?', JSON.stringify(counted), s.id);
+      const electronic = amountOf(actualElectronic, 'الإلكتروني الفعلي');
+      run('UPDATE shifts SET closed_at=?, closed_by=?, expected_cash=?, actual_cash=?, expected_electronic=?, actual_electronic=?, note=? WHERE id=?',
+        stamp(), user.name, s.expectedCash, cash, s.expectedElectronic, electronic, note || '', s.id);
+      log('تقفيل اليوم', `كاش ${cash}/${s.expectedCash} — إلكتروني ${electronic}/${s.expectedElectronic}`);
+      return shiftSummary(s.id);
+    })],
+
+    report: ['accountant', report],
+    books: ['accountant', books],
+    recipe: ['accountant', ({ id }) => all('SELECT i.name, i.unit, r.qty, r.qty*i.unit_cost AS cost FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=?', id)],
+    assets: ['accountant', assetList],
+    saveAsset: ['accountant', ({ name, category, boughtOn, cost, lifeYears, note }) => {
+      if (!String(name || '').trim()) fail('اكتب اسم الأصل');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(boughtOn || '')) fail('اختار تاريخ الشراء');
+      const value = amountOf(cost, 'التكلفة');
+      const life = amountOf(lifeYears, 'العمر بالسنين');
+      if (!value || !life) fail('اكتب التكلفة والعمر');
+      run('INSERT INTO assets (name, category, bought_on, cost, life_years, note) VALUES (?,?,?,?,?,?)', name.trim(), category || '', boughtOn, value, life, note || '');
+      log('إضافة أصل', `${name}: ${value}`);
+    }],
+    deleteAsset: ['accountant', ({ id }) => {
+      const a = get('SELECT * FROM assets WHERE id=?', id) || fail('مش موجود');
+      run('DELETE FROM assets WHERE id=?', id);
+      log('حذف أصل', `${a.name}: ${a.cost}`);
+    }],
+    drawer: ['cashier', () => {
+      const s = shiftSummary(currentShift().id);
+      const rows = all('SELECT id, category, amount, note, at, by FROM expenses WHERE shift_id=? AND voided=0 AND from_drawer=1 AND method=\'كاش\' AND by=? ORDER BY id DESC', s.id, user.name);
+      return { receipts: receiptsOf(s.id), id: s.id, business_date: s.business_date, opening_cash: s.opening_cash, payments: s.payments, cashSales: s.cashSales, cashSpent: s.cashSpent,
+        expectedCash: s.expectedCash, expectedElectronic: s.expectedElectronic, openOrders: s.openOrders, expenses: rows,
+        otherSpent: money(s.cashSpent - rows.reduce((sum, r) => sum + r.amount, 0)),
+        types: all("SELECT name FROM expense_types WHERE name NOT IN ('مرتبات','إيجار')").map((t) => t.name),
+        suppliers: supplierNames(),
+        ingredients: all('SELECT id, name, unit FROM ingredients ORDER BY name') };
+    }],
+    addDrawerExpense: ['cashier', ({ category, amount, note, isPurchase, ingredientId, qty, supplier }) => tx(db, () => {
+      const value = amountOf(amount, 'المبلغ');
+      if (!value) fail('اكتب المبلغ');
+      const ing = isPurchase && ingredientId ? get('SELECT * FROM ingredients WHERE id=?', ingredientId) || fail('الخامة مش موجودة') : null;
+      const quantity = ing ? amountOf(qty, 'الكمية') : null;
+      if (ing && !quantity) fail('اكتب الكمية');
+      const name = isPurchase ? ing?.name ?? String(category || '').trim() : category;
+      if (!name) fail(isPurchase ? 'اكتب اسم المشتريات' : 'اختار البند');
+      if (!isPurchase && !get("SELECT 1 FROM expense_types WHERE name=? AND name NOT IN ('مرتبات','إيجار')", name)) fail('اختار البند');
+      const r = run('INSERT INTO expenses (category, kind, amount, method, supplier, note, is_purchase, ingredient_id, qty, shift_id, at, by, from_drawer) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1)',
+        name, isPurchase ? 'مشتريات' : 'متغير', value, 'كاش', supplier || '', note || '', isPurchase ? 1 : 0, ing?.id ?? null, quantity, currentShift().id, stamp(), user.name);
+      // المخزون بيزيد، وسعر الوحدة يفضل في إيد المحاسب علشان غلطة ما تغيرش الأسعار
+      if (ing) moveStock(ing.id, quantity, { purchaseId: Number(r.lastInsertRowid) });
+      linkSupplier(Number(r.lastInsertRowid), supplier, name, quantity, value, 'كاش');
+      log(isPurchase ? 'مشتريات من الدرج' : 'مصروف من الدرج', `${name}: ${value}`);
+    })],
+    voidDrawerExpense: ['cashier', ({ id }) => tx(db, () => {
+      const e = get('SELECT * FROM expenses WHERE id=? AND voided=0 AND from_drawer=1 AND by=? AND shift_id=?', id, user.name, currentShift().id) || fail('مينفعش تلغي البند ده');
+      if (e.purchase_ref) fail('ده جزء من فاتورة مشتريات — إلغاؤها من شاشة المشتريات');
+      reverseMoves('purchase_id', id);
+      unlinkSupplier(id);
+      run('UPDATE expenses SET voided=1 WHERE id=?', id);
+      log('إلغاء من الدرج', `${e.category}: ${e.amount}`);
+    })],
+    alerts: [['cashier', 'hr'], () => alertList()],
+    clearAlert: [['cashier', 'hr'], ({ key }) => { const i = flags.findIndex((f) => f.key === key); if (i >= 0) flags.splice(i, 1); }],
+    markBilled: ['cashier', ({ orderId }) => { openOrder(orderId); run('UPDATE orders SET billed=? WHERE id=?', stamp(), orderId); }],
+    dayReport: ['cashier', ({ shiftId }) => {
+      const s = shiftSummary(shiftId);
+      if (!s.id) fail('اليوم مش موجود');
+      if (!can('reports') && s.closed_at && s.closed_by !== user.name) fail('تقدر تطبع تقفيلك بس');
+      const where = "o.shift_id=? AND o.status='paid'";
+      return {
+        ...s,
+        count: JSON.parse(s.cash_count || '[]'),
+        receipts: receiptsOf(shiftId),
+        totals: get(`SELECT COUNT(*) AS orders, COALESCE(SUM(subtotal),0) AS gross, COALESCE(SUM(discount),0) AS discount, COALESCE(SUM(hospitality),0) AS hospitality, COALESCE(SUM(total),0) AS net FROM orders o WHERE ${where}`, shiftId),
+        products: all(`SELECT i.name, SUM(i.qty) AS qty, SUM(i.price*i.qty) AS sales FROM order_items i JOIN orders o ON o.id=i.order_id WHERE ${where} GROUP BY i.name ORDER BY qty DESC`, shiftId),
+        waiters: all(`SELECT COALESCE(o.waiter,'—') AS name, COUNT(*) AS orders, SUM(o.total) AS sales FROM orders o WHERE ${where} GROUP BY 1 ORDER BY sales DESC`, shiftId),
+        cashiers: all(`SELECT COALESCE(o.paid_by,'—') AS name, COUNT(*) AS orders, SUM(o.total) AS sales FROM orders o WHERE ${where} GROUP BY 1 ORDER BY sales DESC`, shiftId),
+        expenses: all('SELECT category, amount, note, by FROM expenses WHERE shift_id=? AND voided=0 AND from_drawer=1 AND method=\'كاش\'' + (!can('reports') ? ' AND by=?' : ''), ...(!can('reports') ? [shiftId, user.name] : [shiftId])),
+      };
+    }],
+    waiters: ['waiter', () => all('SELECT name FROM waiters WHERE active=1 ORDER BY name').map((w) => w.name)],
+    saveWaiter: ['manager', ({ name }) => {
+      const clean = String(name || '').trim() || fail('اكتب اسم الويتر');
+      run('INSERT INTO waiters (name) VALUES (?) ON CONFLICT(name) DO UPDATE SET active=1', clean);
+      log('إضافة ويتر', clean);
+    }],
+    removeWaiter: ['manager', ({ name }) => { run('UPDATE waiters SET active=0 WHERE name=?', name); log('إيقاف ويتر', name); }],
+    setWaiter: ['cashier', ({ orderId, waiter }) => {
+      const order = openOrder(orderId);
+      checkWaiter(waiter);
+      // تغيير الويتر بعد ما اتسجل بيأثر على الحوافز، فمحتاج المدير
+      if (order.waiter && order.waiter !== waiter && !can('manage')) fail('تغيير الويتر من المدير');
+      run('UPDATE orders SET waiter=? WHERE id=?', waiter, orderId);
+      log('ويتر', `أوردر ${orderId}: ${waiter}`);
+      return orderFull(orderId);
+    }],
+    audit: ['accountant', () => all('SELECT * FROM audit_log ORDER BY id DESC LIMIT 500')],
+    stock: ['accountant', () => all('SELECT * FROM ingredients ORDER BY name')],
+    saveIngredient: ['accountant', ({ id, stock, reorder_level, unit_cost }) => {
+      const value = Number(stock);
+      if (!Number.isFinite(value)) fail('الرصيد لازم يكون رقم');
+      run('UPDATE ingredients SET stock=?, reorder_level=?, unit_cost=? WHERE id=?', value, amountOf(reorder_level, 'حد الطلب'), Math.max(0, Number(unit_cost) || 0), id);
+      log('تعديل خامة', `${get('SELECT name FROM ingredients WHERE id=?', id)?.name}: رصيد ${value}`);
+    }],
+    saveProduct: ['accountant', ({ id, name, name_en, category, price, active }) => {
+      if (!String(name || '').trim()) fail('اكتب اسم المنتج');
+      const row = [name.trim(), category || 'أخرى', amountOf(price, 'السعر'), active ? 1 : 0];
+      if (id) run('UPDATE products SET name=?, category=?, price=?, active=? WHERE id=?', ...row, id);
+      else run('INSERT INTO products (name, category, price, active) VALUES (?,?,?,?)', ...row);
+      run('UPDATE products SET name_en=? WHERE name=?', String(name_en || '').trim(), row[0]);
+      log('تعديل منتج', `${row[0]}: ${row[2]}`);
+    }],
+    users: ['accountant', () => all('SELECT id, name, role, active FROM users')],
+    saveUser: ['accountant', (u) => { addUser(u); log('حفظ مستخدم', u.name); }],
+    disableUser: ['accountant', ({ id }) => {
+      const target = get('SELECT * FROM users WHERE id=?', id) || fail('مش موجود');
+      if (target.name === user.name) fail('مينفعش توقف نفسك');
+      run('UPDATE users SET active=0 WHERE id=?', id);
+      log('إيقاف مستخدم', target.name);
+    }],
+    settings: ['waiter', settingsObject],
+    saveSettings: ['accountant', (values) => {
+      if ('tableCount' in values) {
+        const n = Number(values.tableCount);
+        if (!Number.isInteger(n) || n < 1 || n > 200) fail('عدد الترابيزات من 1 لـ 200');
+        if (get("SELECT 1 FROM orders WHERE status='open' AND table_no>?", n)) fail('في ترابيزة مفتوحة برقم أكبر من العدد الجديد');
+      }
+      if ('dueAlertDays' in values && !(Number.isInteger(Number(values.dueAlertDays)) && Number(values.dueAlertDays) >= 0 && Number(values.dueAlertDays) <= 60)) fail('أيام التنبيه من 0 لـ 60');
+      for (const key of ['dueAlertDays', 'guestOrders', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount']) {
+        if (key in values) run('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(values[key] ?? ''));
+      }
+      log('تعديل الإعدادات');
+    }],
+  };
+
+  const policy = require('./policy')({ get, run, fail });
+  Object.assign(handlers, require('./back-office')({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, tx, METHODS, user: () => user, policy, can }));
+  const purchases = require('./purchases')({ db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, isBoss: () => can('expenses'), can, policy });
+  Object.assign(handlers, purchases.handlers);
+
+  // تنبيهات الحاجات الغلط
+  const flags = [];
+  const flag = (text) => flags.push({ key: `flag-${Date.now()}-${flags.length}`, text, dismiss: true });
+  function alertList() {
+    const list = [...flags];
+    const add = (key, text) => list.push({ key, text });
+    const pendingLeaves = hr.pendingFor(user);
+    if (pendingLeaves) add(`leaves-${pendingLeaves}`, `في ${pendingLeaves} طلب إجازة مستني موافقتك — من شؤون العاملين`);
+    if (!can('pos') && !can('drawer') && !can('purchases') && !can('reports')) return list;
+    const s = shiftSummary(currentShift().id);
+    if (s.expectedCash < 0) add('drawer', `المصروف من الدرج أكتر من اللي فيه (${s.expectedCash} ج) — اتأكد من العهدة`);
+    const old = all("SELECT id, table_no FROM orders WHERE status='open' AND created_at < datetime('now','localtime','-3 hours')");
+    if (old.length) add(`old-${old.length}`, `أوردرات مفتوحة من أكتر من 3 ساعات: ${old.map((o) => (o.table_no ? `ترابيزة ${o.table_no}` : `#${o.id}`)).join('، ')}`);
+    const low = all('SELECT name FROM ingredients WHERE stock < 0 OR (reorder_level > 0 AND stock <= reorder_level) ORDER BY name');
+    if (low.length) add(`stock-${low.length}`, `خامات خلصت أو قربت (${low.length}): ${low.slice(0, 6).map((i) => i.name).join('، ')}${low.length > 6 ? '…' : ''}`);
+    // سعر شرا بعيد عن المعتاد = غالباً الكمية أو المبلغ غلط
+    for (const p of all(`SELECT e.id, e.category, e.amount, e.qty, i.unit_cost, i.unit FROM expenses e JOIN ingredients i ON i.id=e.ingredient_id
+      WHERE e.voided=0 AND e.shift_id=? AND e.qty > 0 AND i.unit_cost > 0`, s.id)) {
+      if (Math.abs(p.amount / p.qty - p.unit_cost) > p.unit_cost * 0.3) add(`price-${p.id}`, `راجع مشتريات ${p.category}: ${p.amount} ج على ${p.qty} ${p.unit} — سعر غير معتاد`);
+    }
+    for (const l of purchases.unusualLines(s.id)) {
+      add(`pline-${l.id}`, `راجع فاتورة مشتريات #${l.purchaseId}: ${l.item} ${l.total} ج على ${l.qty} ${l.unit} — سعر غير معتاد`);
+    }
+    if (can('reports')) {
+      const last = get('SELECT * FROM shifts WHERE closed_at IS NOT NULL ORDER BY id DESC LIMIT 1');
+      const diff = last ? money(last.actual_cash - last.expected_cash + last.actual_electronic - last.expected_electronic) : 0;
+      if (diff) add(`close-${last.id}`, `تقفيل ${last.business_date} فيه ${diff < 0 ? 'عجز' : 'زيادة'} ${Math.abs(diff)} ج (${last.closed_by})`);
+    }
+    const unpaid = all("SELECT id, table_no FROM orders WHERE status='open' AND billed < datetime('now','localtime','-30 minutes')");
+    if (unpaid.length) add(`billed-${unpaid.length}`, `حساب اتطبع من أكتر من نص ساعة ولسه متسجلش دفعه: ${unpaid.map((o) => (o.table_no ? `ترابيزة ${o.table_no}` : `#${o.id}`)).join('، ')}`);
+    // مواعيد سداد الموردين: للمحاسب بس
+    if (can('suppliers')) {
+      const soon = new Map();
+      for (const d of openDues().filter((x) => x.days !== null && x.days <= alertDays())) {
+        const g = soon.get(d.supplierId) || { ...d, remaining: 0 };
+        g.remaining = money(g.remaining + d.remaining);
+        soon.set(d.supplierId, g);
+      }
+      for (const g of soon.values()) {
+        const key = `due-${g.supplierId}-${g.dueOn}-${g.remaining}`;
+        if (g.days < 0) add(key, `سداد متأخر للمورد ${g.supplier}: ${g.remaining} ج — كان ميعاده ${g.dueOn}`);
+        else if (g.days === 0) add(key, `النهارده ميعاد سداد ${g.remaining} ج للمورد ${g.supplier}`);
+        else add(key, `فاضل ${g.days} يوم على سداد ${g.remaining} ج للمورد ${g.supplier} (${g.dueOn})`);
+      }
+    }
+    const settings = settingsObject();
+    if (!settings.cashierPrinter || !settings.kitchenPrinter) add('printers', 'طابعة الكاشير أو المطبخ مش متحددة — من الإعدادات');
+    return list;
+  }
+
+  const asUser = (who, fn) => {
+    const previous = user;
+    user = who;
+    try {
+      return fn();
+    } finally {
+      user = previous;
+    }
+  };
+  const extras = require('./extras')({ db, all, get, run, log, fail, stamp, localDate, currentShift, recipeOf, tx, asUser, hashPin, photos });
+  Object.assign(handlers, extras.handlers);
+  const hr = require('./hr')({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, hashPin, photos, user: () => user, policy });
+  Object.assign(handlers, hr.handlers);
+  // مفتاح الكيو آر ميطلعش لأي حد
+  handlers.settings = [['waiter', 'hr'], () => {
+    const { qrSecret, ...rest } = settingsObject();
+    return rest;
+  }];
+
+  // الصلاحية: دور واحد (وكل اللي فوقه) أو قايمة أدوار. صاحب البيزنس مسموح له كل حاجة
+  const allowed = (need, role) => role === 'owner' || [].concat(need).some((r) => r === role || (ROLES.includes(r) && ROLES.indexOf(role) >= ROLES.indexOf(r)));
+
+  function call(name, args = {}) {
+    const entry = Object.hasOwn(handlers, name) ? handlers[name] : fail('عملية غير معروفة');
+    const [role, fn] = entry;
+    // لو الحساب اتوقف أو صلاحيته اتغيرت، الجلسة تقف
+    if (user && !get('SELECT 1 FROM users WHERE name=? AND role=? AND active=1', user.name, user.role)) user = null;
+    if (role !== 'public' && !user) fail('سجّل الدخول الأول');
+    const feature = perms.FEATURE_OF[name];
+    if (feature) {
+      if (!can(feature)) fail(`مش مسموح لك بـ "${perms.label(feature)}" — صاحب البيزنس يقدر يفتحها من الصلاحيات`);
+      return fn(args);
+    }
+    if (role !== 'public' && !allowed(role, user.role)) {
+      const min = [].concat(role)[0];
+      fail(min === 'accountant' ? 'العملية دي للمحاسب بس' : min === 'manager' ? 'العملية دي للمدير بس' : min === 'hr' ? 'العملية دي لشؤون العاملين' : 'العملية دي من الكاشير');
+    }
+    return fn(args);
+  }
+
+  // كل تابلت ليه دخوله المستقل. العمليات متزامنة فتبديل المستخدم آمن
+  function createSession() {
+    let mine = null;
+    return {
+      call(name, args) {
+        const desktop = user;
+        user = mine;
+        try {
+          return call(name, args);
+        } finally {
+          mine = user;
+          user = desktop;
+        }
+      },
+    };
+  }
+
+  handlers.permissions = ['owner', () => ({ ...perms.read(), features: perms.FEATURES.map(({ id, label }) => ({ id, label })), roles_labels: perms.ROLE_LABELS,
+    users: all('SELECT name, role FROM users WHERE active=1 ORDER BY name'), custom: perms.read().users })];
+  handlers.savePermissions = ['owner', (values) => { perms.save(values); log('تعديل الصلاحيات'); }];
+
+  return { call, log, flag, createSession, currentUser: () => user, can, has: (name) => Object.hasOwn(handlers, name),
+    public: { ...extras.public, ...hr.public }, withIngredients: extras.withIngredients };
+}
+
+module.exports = { createApi, localDate };

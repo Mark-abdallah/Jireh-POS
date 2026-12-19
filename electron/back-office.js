@@ -1,0 +1,245 @@
+// الوصفات والتحضيرات والمرتبات والإيجارات — كلها للمحاسب بس
+const crypto = require('node:crypto');
+
+module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, tx, METHODS, user, policy, can }) => {
+  const required = (value, message) => String(value || '').trim() || fail(message);
+  const monthOf = (value) => (/^\d{4}-\d{2}$/.test(value || '') ? value : fail('اختار الشهر'));
+
+  const lines = (rows, selfId) => (rows || []).map((r) => {
+    const ingredient = get('SELECT id FROM ingredients WHERE id=?', Number(r.ingredientId)) || fail('اختار الخامة في كل سطر');
+    if (ingredient.id === selfId) fail('الصنف مينفعش يكون مكوّن لنفسه');
+    const qty = amountOf4(r.qty);
+    return [ingredient.id, qty];
+  });
+  const amountOf4 = (v) => (Number(v) > 0 ? Number(v) : fail('الكمية لازم تكون أكبر من صفر'));
+
+  const batchCost = (prepId) => all('SELECT p.qty, i.unit_cost FROM prep_items p JOIN ingredients i ON i.id=p.ingredient_id WHERE p.prep_id=?', prepId)
+    .reduce((s, r) => s + r.qty * r.unit_cost, 0);
+
+  // تكلفة الوحدة المحضّرة بتتنقل لسعر الخامة، ولو في تحضير داخل في تحضير بتتحدّث بالترتيب
+  function recost() {
+    const preps = all('SELECT * FROM preps WHERE yield_qty > 0');
+    for (let pass = 0; pass < 3; pass++) {
+      for (const p of preps) {
+        const cost = batchCost(p.ingredient_id);
+        if (cost > 0) run('UPDATE ingredients SET unit_cost=? WHERE id=?', cost / p.yield_qty, p.ingredient_id);
+      }
+    }
+  }
+
+  const payExpense = ({ category, amount, method, supplier, note, fromDrawer }) => {
+    if (!METHODS.includes(method)) fail('اختار طريقة الدفع');
+    const r = run('INSERT INTO expenses (category, kind, amount, method, supplier, note, shift_id, at, by, from_drawer) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      category, 'ثابت', amount, method, supplier, note, currentShift().id, stamp(), user().name, fromDrawer ? 1 : 0);
+    return Number(r.lastInsertRowid);
+  };
+
+  const KINDS = ['سلفة', 'مكافأة', 'خصم', 'زيادة'];
+  // أيام الراحة المدفوعة في الشهر من الإعدادات، وأي غياب بعدها بيتخصم بالمرتب ÷ 30
+  const absence = (employee, period, base) => {
+    const none = { absent: 0, absenceCut: 0 };
+    // من غير أي تسجيل للموظف منقدرش نعتبره غايب
+    if (!get('SELECT 1 FROM attendance WHERE employee_id=?', employee.id)) return none;
+    const [year, month] = period.split('-').map(Number);
+    const monthEnd = `${period}-${String(new Date(year, month, 0).getDate()).padStart(2, '0')}`;
+    const before = new Date(`${localDate()}T12:00:00`);
+    before.setDate(before.getDate() - 1);
+    const yesterday = before.toLocaleDateString('en-CA');
+    // العدّ من أول يوم اشتغل فيه نظام الحضور أو تاريخ التعيين، ولحد امبارح
+    const first = get('SELECT MIN(day) AS d FROM attendance').d;
+    const from = [`${period}-01`, first, employee.hired_on || ''].sort().at(-1);
+    const to = monthEnd < yesterday ? monthEnd : yesterday;
+    if (from > to) return none;
+    const days = Number(to.slice(8)) - Number(from.slice(8)) + 1;
+    const present = get('SELECT COUNT(DISTINCT day) AS n FROM attendance WHERE employee_id=? AND day BETWEEN ? AND ?', employee.id, from, to).n;
+    // أيام الإجازات الموافق عليها مش غياب
+    const onLeave = leaveDaysIn(employee.id, from, to);
+    const absent = Math.max(0, days - present - onLeave);
+    return { absent, absenceCut: Math.min(base, money(Math.max(0, absent - policy.read().offDays) * base / 30)) };
+  };
+  // عدد أيام الإجازات الموافق عليها جوه فترة (من غير أيام حضر فيها)
+  const leaveDaysIn = (employeeId, from, to) => {
+    let n = 0;
+    for (const l of all("SELECT from_day, to_day FROM leaves WHERE employee_id=? AND status='approved' AND from_day<=? AND to_day>=?", employeeId, to, from)) {
+      const d = new Date(`${l.from_day > from ? l.from_day : from}T12:00:00`);
+      const end = l.to_day < to ? l.to_day : to;
+      for (; d.toLocaleDateString('en-CA') <= end; d.setDate(d.getDate() + 1)) {
+        if (!get('SELECT 1 FROM attendance WHERE employee_id=? AND day=?', employeeId, d.toLocaleDateString('en-CA'))) n++;
+      }
+    }
+    return n;
+  };
+  const salaryOf = (employeeId, month) => get('SELECT s.* FROM salaries s JOIN expenses e ON e.id=s.expense_id WHERE e.voided=0 AND s.employee_id=? AND s.month=?', employeeId, month);
+  const adjustmentSums = (employeeId, month) => {
+    const rows = all(`SELECT a.kind, SUM(a.amount) AS total FROM adjustments a LEFT JOIN expenses e ON e.id=a.expense_id
+      WHERE a.voided=0 AND COALESCE(e.voided, 0)=0 AND a.employee_id=? AND a.month=? GROUP BY a.kind`, employeeId, month);
+    return Object.fromEntries(KINDS.map((k) => [k, rows.find((r) => r.kind === k)?.total || 0]));
+  };
+
+  const handlers = {
+    kitchenData: () => ({
+      products: all('SELECT id, name, category, price FROM products ORDER BY category, name'),
+      ingredients: all('SELECT id, name, unit, unit_cost, stock FROM ingredients ORDER BY name'),
+      recipes: all('SELECT product_id AS id, ingredient_id AS ingredientId, qty FROM recipes'),
+      preps: all('SELECT p.ingredient_id AS id, i.name, i.unit, p.yield_qty AS yieldQty, i.unit_cost AS unitCost, i.stock FROM preps p JOIN ingredients i ON i.id=p.ingredient_id ORDER BY i.name')
+        .map((p) => ({ ...p, batchCost: money(batchCost(p.id)), items: all('SELECT ingredient_id AS ingredientId, qty FROM prep_items WHERE prep_id=?', p.id) })),
+      batches: all('SELECT b.*, i.name, i.unit FROM batches b JOIN ingredients i ON i.id=b.prep_id ORDER BY b.id DESC LIMIT 100'),
+    }),
+    saveRecipe: ({ productId, rows }) => tx(db, () => {
+      const product = get('SELECT * FROM products WHERE id=?', productId) || fail('المنتج مش موجود');
+      const parsed = lines(rows);
+      run('DELETE FROM recipes WHERE product_id=?', productId);
+      for (const [ingredientId, qty] of parsed) run('INSERT INTO recipes VALUES (?,?,?)', productId, ingredientId, qty);
+      log('تعديل وصفة', `${product.name}: ${parsed.length} مكوّن`);
+    }),
+    addIngredient: ({ name, unit, unitCost }) => {
+      const clean = required(name, 'اكتب اسم الخامة');
+      if (get('SELECT 1 FROM ingredients WHERE name=?', clean)) fail('الخامة موجودة بالفعل');
+      const r = run('INSERT INTO ingredients (name, unit, unit_cost) VALUES (?,?,?)', clean, unit || 'جرام', Number(unitCost) > 0 ? Number(unitCost) : 0);
+      log('إضافة خامة', clean);
+      return Number(r.lastInsertRowid);
+    },
+    savePrep: ({ id, yieldQty, rows }) => tx(db, () => {
+      const output = get('SELECT * FROM ingredients WHERE id=?', Number(id)) || fail('اختار الصنف المحضّر');
+      const parsed = lines(rows, output.id);
+      run('INSERT INTO preps VALUES (?,?) ON CONFLICT(ingredient_id) DO UPDATE SET yield_qty=excluded.yield_qty', output.id, amountOf(yieldQty || 0, 'كمية الناتج'));
+      run('DELETE FROM prep_items WHERE prep_id=?', output.id);
+      for (const [ingredientId, qty] of parsed) run('INSERT INTO prep_items VALUES (?,?,?)', output.id, ingredientId, qty);
+      recost();
+      log('تعديل تحضير', output.name);
+    }),
+    makeBatch: ({ id, count }) => tx(db, () => {
+      const prep = get('SELECT p.*, i.name FROM preps p JOIN ingredients i ON i.id=p.ingredient_id WHERE p.ingredient_id=?', id) || fail('التحضير مش موجود');
+      const times = amountOf4(count);
+      const parts = all('SELECT * FROM prep_items WHERE prep_id=?', id);
+      if (!parts.length || !(prep.yield_qty > 0)) fail('اكتب المكونات وكمية الناتج الأول');
+      const cost = money(batchCost(id) * times);
+      for (const part of parts) moveStock(part.ingredient_id, -part.qty * times);
+      moveStock(id, prep.yield_qty * times);
+      run('INSERT INTO batches (prep_id, count, produced, cost, at, by) VALUES (?,?,?,?,?,?)', id, times, prep.yield_qty * times, cost, stamp(), user().name);
+      log('طبخة', `${prep.name} × ${times}`);
+    }),
+
+    payroll: ({ month } = {}) => {
+      const period = month ? monthOf(month) : localDate().slice(0, 7);
+      const employees = all(`SELECT e.id, e.name, e.job, e.phone, e.base_salary, e.hired_on, e.pin_hash IS NOT NULL AS hasPin, e.manager_id, e.work_from, e.work_to, e.meal_allowance, m.name AS manager
+        FROM employees e LEFT JOIN employees m ON m.id=e.manager_id WHERE e.active=1 ORDER BY e.name`);
+      const summary = employees.map((e) => {
+        const sums = adjustmentSums(e.id, period);
+        const paid = salaryOf(e.id, period);
+        // الشفتات والساعات من وقت صورة الحضور لوقت صورة الانصراف
+        const work = get(`SELECT COUNT(out_ms) AS shifts, COUNT(DISTINCT day) AS days, COALESCE(SUM(out_ms - in_ms), 0) AS ms,
+          COUNT(*) - COUNT(out_ms) AS missingOut FROM attendance WHERE employee_id=? AND day LIKE ?`, e.id, `${period}-%`);
+        const base = paid ? paid.base : e.base_salary;
+        const bonus = paid ? paid.bonus : sums['مكافأة'];
+        const { absent, absenceCut } = absence(e, period, base);
+        const deductions = paid ? paid.deductions : money(sums['خصم'] + absenceCut);
+        const advance = paid ? paid.advance : sums['سلفة'];
+        return { id: e.id, name: e.name, base, bonus, deductions, advance, raise: sums['زيادة'], absent, absenceCut, otherCuts: sums['خصم'], net: money(base + bonus - deductions - advance),
+          paid: !!paid, shifts: work.shifts, days: work.days, minutes: Math.round(work.ms / 60000), missingOut: work.missingOut };
+      });
+      return {
+        employees,
+        summary,
+        adjustments: all(`SELECT a.*, m.name FROM adjustments a JOIN employees m ON m.id=a.employee_id LEFT JOIN expenses e ON e.id=a.expense_id
+          WHERE a.voided=0 AND COALESCE(e.voided, 0)=0 AND a.month=? ORDER BY a.id DESC`, period),
+        salaries: all('SELECT s.*, m.name, m.job, e.method, e.at, e.by FROM salaries s JOIN employees m ON m.id=s.employee_id JOIN expenses e ON e.id=s.expense_id WHERE e.voided=0 ORDER BY s.month DESC, s.id DESC'),
+        // شؤون العاملين ملهاش دعوة بالإيجارات
+        rents: !can('payroll_pay') ? [] : all('SELECT r.*, e.method, e.at, e.by FROM rents r JOIN expenses e ON e.id=r.expense_id WHERE e.voided=0 ORDER BY r.month DESC, r.id DESC'),
+        methods: METHODS,
+        month: period,
+      };
+    },
+    addAdjustment: ({ employeeId, month, kind, amount, note, method, fromDrawer }) => tx(db, () => {
+      const employee = get('SELECT * FROM employees WHERE id=? AND active=1', employeeId) || fail('اختار الموظف');
+      if (!KINDS.includes(kind)) fail('اختار النوع');
+      const period = monthOf(month);
+      const value = amountOf(amount, 'المبلغ');
+      if (!value) fail('اكتب المبلغ');
+      if (salaryOf(employee.id, period)) fail('مرتب الشهر ده اتصرف — سجّلها على الشهر اللي بعده');
+      // السلفة فلوس بتخرج دلوقتي، الباقي بيتحسب مع المرتب
+      // السلفة متعديش اللي استحقه عن أيام شغله الفعلية، ويفضل أيام متعلقة لآخر الشهر
+      if (kind === 'سلفة') {
+        const worked = get('SELECT COUNT(DISTINCT day) AS n FROM attendance WHERE employee_id=? AND day LIKE ?', employee.id, `${period}-%`).n;
+        const hold = policy.read().advanceHoldDays;
+        const taken = adjustmentSums(employee.id, period)['سلفة'];
+        const limit = money(Math.max(0, (employee.base_salary / 30) * (worked - hold) - taken));
+        if (value > limit) {
+          fail(`أقصى سلفة لـ ${employee.name} دلوقتي ${limit} ج (اشتغل ${worked} يوم، وبيفضل ${hold} يوم متعلق${taken ? `، وخد ${taken} ج قبل كده` : ''})`);
+        }
+      }
+      const expenseId = kind === 'سلفة'
+        ? payExpense({ category: 'سلف', amount: value, method, supplier: employee.name, note: `${period} ${note || ''}`.trim(), fromDrawer })
+        : null;
+      if (kind === 'زيادة') run('UPDATE employees SET base_salary = base_salary + ? WHERE id=?', value, employee.id);
+      run('INSERT INTO adjustments (employee_id, month, kind, amount, note, at, by, expense_id) VALUES (?,?,?,?,?,?,?,?)',
+        employee.id, period, kind, value, note || '', stamp(), user().name, expenseId);
+      log(kind, `${employee.name} ${period}: ${value}`);
+    }),
+    voidAdjustment: ({ id }) => tx(db, () => {
+      const row = get('SELECT * FROM adjustments WHERE id=? AND voided=0', id) || fail('مش موجود');
+      if (salaryOf(row.employee_id, row.month)) fail('مرتب الشهر ده اتصرف — الغي المرتب الأول');
+      if (row.expense_id) run('UPDATE expenses SET voided=1 WHERE id=?', row.expense_id);
+      if (row.kind === 'زيادة') run('UPDATE employees SET base_salary = base_salary - ? WHERE id=?', row.amount, row.employee_id);
+      run('UPDATE adjustments SET voided=1 WHERE id=?', id);
+      log('إلغاء ' + row.kind, `${row.employee_id}: ${row.amount}`);
+    }),
+    saveEmployee: ({ id, name, job, phone, baseSalary, hiredOn, pin, managerId, workFrom, workTo, mealAllowance }) => {
+      if (pin && !/^\d{4,8}$/.test(String(pin))) fail('الرقم السري من 4 لـ 8 أرقام');
+      const time = /^([01]\d|2[0-3]):[0-5]\d$/;
+      const from = workFrom || '09:00';
+      const to = workTo || '17:00';
+      if (!time.test(from) || !time.test(to)) fail('اكتب ميعاد الشغل من كام لكام');
+      // المدير المباشر: مينفعش يكون هو نفسه ولا حد تحته
+      const boss = managerId ? Number(managerId) : null;
+      if (boss) {
+        if (!get('SELECT 1 FROM employees WHERE id=? AND active=1', boss)) fail('المدير المباشر مش موجود');
+        for (let at = boss, guard = 0; at; at = get('SELECT manager_id FROM employees WHERE id=?', at)?.manager_id, guard++) {
+          if (at === Number(id) || guard > 100) fail('الهيكل كده هيلف على نفسه — اختار مدير تاني');
+        }
+      }
+      const row = [required(name, 'اكتب اسم الموظف'), job || '', phone || '', amountOf(baseSalary || 0, 'المرتب'), hiredOn || '', boss, from, to, amountOf(mealAllowance || 0, 'ضيافة أيام العمل')];
+      if (get('SELECT 1 FROM employees WHERE name=? AND id<>?', row[0], id || 0)) fail('الاسم موجود بالفعل');
+      if (id) run('UPDATE employees SET name=?, job=?, phone=?, base_salary=?, hired_on=?, manager_id=?, work_from=?, work_to=?, meal_allowance=? WHERE id=?', ...row, id);
+      else run('INSERT INTO employees (name, job, phone, base_salary, hired_on, manager_id, work_from, work_to, meal_allowance) VALUES (?,?,?,?,?,?,?,?,?)', ...row);
+      if (pin) {
+        const salt = crypto.randomBytes(16).toString('hex');
+        run('UPDATE employees SET pin_salt=?, pin_hash=? WHERE name=?', salt, hashPin(pin, salt), row[0]);
+      }
+      log('حفظ موظف', `${row[0]}: ${row[3]}`);
+    },
+    disableEmployee: ({ id }) => {
+      if (get('SELECT 1 FROM employees WHERE manager_id=? AND active=1', id)) fail('في موظفين تحته — غيّر مديرهم المباشر الأول');
+      run('UPDATE employees SET active=0 WHERE id=?', id);
+      log('إيقاف موظف', String(id));
+    },
+    paySalary: ({ employeeId, month, base, bonus, deductions, advance, method, note, fromDrawer }) => tx(db, () => {
+      const employee = get('SELECT * FROM employees WHERE id=? AND active=1', employeeId) || fail('اختار الموظف');
+      const period = monthOf(month);
+      if (salaryOf(employee.id, period)) fail('المرتب ده اتصرف قبل كده');
+      const sums = adjustmentSums(employee.id, period);
+      const { absent, absenceCut } = absence(employee, period, employee.base_salary);
+      if (absenceCut) note = `غياب ${absent} يوم: خصم ${absenceCut}. ${note || ''}`.trim();
+      const [b, plus, minus, adv] = [base ?? employee.base_salary, bonus ?? sums['مكافأة'], deductions ?? money(sums['خصم'] + absenceCut), advance ?? sums['سلفة']].map((v) => amountOf(v, 'المبلغ'));
+      const net = money(b + plus - minus - adv);
+      if (net <= 0) fail('صافي المرتب لازم يكون أكبر من صفر');
+      const expenseId = payExpense({ category: 'مرتبات', amount: net, method, supplier: employee.name, note: `${period} ${note || ''}`.trim(), fromDrawer });
+      run('INSERT INTO salaries (employee_id, month, base, bonus, deductions, advance, net, note, expense_id) VALUES (?,?,?,?,?,?,?,?,?)',
+        employee.id, period, b, plus, minus, adv, net, note || '', expenseId);
+      log('صرف مرتب', `${employee.name} ${period}: ${net}`);
+    }),
+    payRent: ({ title, landlord, month, amount, method, note, fromDrawer }) => tx(db, () => {
+      const name = required(title, 'اكتب بيان الإيجار');
+      const period = monthOf(month);
+      const value = amountOf(amount, 'المبلغ');
+      if (!value) fail('اكتب المبلغ');
+      if (get('SELECT 1 FROM rents r JOIN expenses e ON e.id=r.expense_id WHERE e.voided=0 AND r.title=? AND r.month=?', name, period)) fail('الإيجار ده اتدفع قبل كده');
+      const expenseId = payExpense({ category: 'إيجار', amount: value, method, supplier: landlord || '', note: `${period} ${name}`, fromDrawer });
+      run('INSERT INTO rents (title, landlord, month, amount, note, expense_id) VALUES (?,?,?,?,?,?)', name, landlord || '', period, value, note || '', expenseId);
+      log('دفع إيجار', `${name} ${period}: ${value}`);
+    }),
+  };
+  // شؤون العاملين: تشوف المرتبات والسلف وتدير بيانات الموظفين، والصرف للمحاسب
+  const HR = new Set(['payroll', 'saveEmployee', 'disableEmployee']);
+  return Object.fromEntries(Object.entries(handlers).map(([name, fn]) => [name, [HR.has(name) ? ['accountant', 'hr'] : 'accountant', fn]]));
+};

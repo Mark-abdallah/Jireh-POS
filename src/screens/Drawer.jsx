@@ -1,0 +1,150 @@
+// درج الكاشير: العهدة والمصروفات وجرد الفئات والتقفيل
+import { Loader } from '../Logo';
+import { useEffect, useState } from 'react';
+import { SupplierSelect, Field, call, fmt, useUi } from '../ui';
+
+const NOTES = [200, 100, 50, 20, 10, 5, 1, 0.5];
+
+const EMPTY = { isPurchase: false, category: '', ingredientId: '', qty: '', amount: '', supplier: '', note: '' };
+
+export default function Drawer() {
+  const { run, toast, prompt } = useUi();
+  const [drawer, setDrawer] = useState(null);
+  const [opening, setOpening] = useState('');
+  const [expense, setExpense] = useState(EMPTY);
+  const [count, setCount] = useState({});
+  const [electronic, setElectronic] = useState('');
+  const [note, setNote] = useState('');
+  const [closedId, setClosedId] = useState(null);
+  const load = () => run(async () => setDrawer(await call('drawer')));
+  useEffect(() => { load(); }, []);
+  if (!drawer) return <Loader />;
+
+  const counted = NOTES.reduce((s, d) => s + d * (Number(count[d]) || 0), 0);
+  const diff = Math.round((counted - drawer.expectedCash) * 100) / 100;
+  const set = (key) => (e) => setExpense({ ...expense, [key]: e.target.value });
+  const row = (label, value, strong) => <tr key={label}><td>{label}</td><td>{strong ? <b>{fmt(value)} ج</b> : `${fmt(value)} ج`}</td></tr>;
+  const print = (id) => run(() => call('print', { kind: 'daily', id }));
+
+  const slip = (id) => run(() => call('print', { kind: 'daySlip', id }));
+
+  const addExpense = (e) => {
+    e.preventDefault();
+    run(async () => {
+      await call('addDrawerExpense', { ...expense, ingredientId: Number(expense.ingredientId) || null });
+      setExpense({ ...EMPTY, isPurchase: expense.isPurchase });
+      toast('اتسجل');
+      load();
+    });
+  };
+
+  const close = async () => {
+    if (!NOTES.some((d) => count[d] !== undefined && count[d] !== '')) return toast('اجرد الدرج الأول (اكتب العدد، ولو فاضي اكتب 0)', true);
+    if (!(await prompt(`تقفيل اليوم؟ الفرق ${fmt(diff)} ج — مش هينفع يتعدل بعد كده`, false))) return undefined;
+    return run(async () => {
+      const closed = await call('closeShift', { count, actualCash: counted, actualElectronic: electronic || 0, note });
+      setClosedId(closed.id);
+      setCount({}); setElectronic(''); setNote('');
+      toast('اليوم اتقفل');
+      load();
+      // آخر اليوم: الإيصال الحراري بيطلع لوحده، وA4 من الزرار
+      await call('print', { kind: 'daySlip', id: closed.id });
+    });
+  };
+
+  return (
+    <div className="page">
+      {closedId && <div className="row"><button className="primary" onClick={() => print(closedId)}>طباعة تقرير آخر تقفيل (A4)</button><button onClick={() => slip(closedId)}>إيصال ملخص اليوم</button></div>}
+      <div className="grid">
+        <div className="card">
+          <h2>خزينة يوم {drawer.business_date}</h2>
+          <table><tbody>
+            {row('العهدة', drawer.opening_cash)}
+            {row('مبيعات كاش', drawer.cashSales)}
+            {row('مصروفاتي ومشترياتي من الدرج', drawer.expenses.reduce((s, e) => s + e.amount, 0))}
+            {drawer.otherSpent > 0 && row('مسحوبات من الدرج (غيرك)', drawer.otherSpent)}
+            {row('المفروض في الدرج', drawer.expectedCash, true)}
+            {row('المفروض إلكتروني', drawer.expectedElectronic)}
+          </tbody></table>
+          <div className="row">
+            <input type="number" min="0" placeholder="العهدة (فكة أول اليوم)" value={opening} onChange={(e) => setOpening(e.target.value)} />
+            <button onClick={() => run(async () => { await call('openingCash', { amount: opening }); setOpening(''); load(); })}>حفظ العهدة</button>
+          </div>
+          <button onClick={() => print(drawer.id)}>طباعة تقرير اليوم لحد دلوقتي (A4)</button>
+          <button onClick={() => slip(drawer.id)}>إيصال ملخص اليوم (ريسيت)</button>
+        </div>
+
+        <div className="card">
+          <h2>مصروف من الدرج</h2>
+          <p><small>المشتريات (خامات أو أي حاجة من مورد) بتتسجل من شاشة "فواتير المشتريات" — بأكتر من صنف ومراجعة الإجمالي.</small></p>
+          <form onSubmit={addExpense}>
+            {expense.isPurchase ? (
+              <>
+                <label className="field"><span>الخامة (بتزوّد المخزون)</span>
+                  <select value={expense.ingredientId} onChange={set('ingredientId')}>
+                    <option value="">— حاجة تانية —</option>
+                    {drawer.ingredients.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+                  </select>
+                </label>
+                {expense.ingredientId
+                  ? <Field label={`الكمية (${drawer.ingredients.find((i) => i.id === Number(expense.ingredientId))?.unit})`} type="number" min="0" step="any" value={expense.qty} onChange={set('qty')} />
+                  : <Field label="اسم المشتريات" value={expense.category} onChange={set('category')} />}
+                <SupplierSelect value={expense.supplier} onChange={set('supplier')} list={drawer.suppliers} />
+              </>
+            ) : (
+              <label className="field"><span>البند</span>
+                <select value={expense.category} onChange={set('category')}>
+                  <option value="">— اختار —</option>
+                  {drawer.types.map((t) => <option key={t}>{t}</option>)}
+                </select>
+              </label>
+            )}
+            <Field label="المبلغ" type="number" min="0" step="any" value={expense.amount} onChange={set('amount')} />
+            <Field label="ملاحظة" value={expense.note} onChange={set('note')} />
+            <button className="primary">تسجيل</button>
+          </form>
+          <table>
+            <tbody>
+              {drawer.expenses.map((e) => (
+                <tr key={e.id}><td>{e.at.slice(11, 16)}</td><td>{e.category} <small>{e.note}</small></td><td>{fmt(e.amount)}</td>
+                  <td><button className="danger" onClick={async () => { if (await prompt(`إلغاء ${e.category} ${fmt(e.amount)} ج؟`, false)) run(async () => { await call('voidDrawerExpense', { id: e.id }); load(); }); }}>إلغاء</button></td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="card">
+          <h2>اللي دخل النهارده</h2>
+          <table>
+            <thead><tr><th>الوقت</th><th>الأوردر</th><th>الدفع</th><th>المبلغ</th><th>سجّله</th></tr></thead>
+            <tbody>
+              {drawer.receipts.map((r, i) => (
+                <tr key={i}><td>{r.at.slice(11, 16)}</td><td>#{r.id} {r.table_no ? `ترابيزة ${r.table_no}` : 'تيك أواي'}</td><td>{r.method}</td><td>{fmt(r.amount)}</td><td>{r.by}</td></tr>
+              ))}
+            </tbody>
+          </table>
+          {!drawer.receipts.length && <p>لسه مفيش</p>}
+          {drawer.payments.map((p) => <div className="line" key={p.method}><span>إجمالي {p.method}</span><b>{fmt(p.amount)} ج</b></div>)}
+        </div>
+
+        <div className="card">
+          <h2>جرد الدرج والتقفيل</h2>
+          <table>
+            <thead><tr><th>الفئة</th><th>العدد</th><th>الإجمالي</th></tr></thead>
+            <tbody>
+              {NOTES.map((d) => (
+                <tr key={d}><td>{d} ج</td><td><input type="number" min="0" value={count[d] ?? ''} onChange={(e) => setCount({ ...count, [d]: e.target.value })} /></td><td>{fmt(d * (Number(count[d]) || 0))}</td></tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="total">المعدود: {fmt(counted)} ج</div>
+          {Object.values(count).some((v) => v !== '') && <div className={`total${diff ? ' warn' : ''}`}>{diff === 0 ? 'مظبوط' : diff > 0 ? `زيادة ${fmt(diff)} ج` : `عجز ${fmt(-diff)} ج`}</div>}
+          <Field label="الإلكتروني الفعلي (فيزا + إنستاباي + فودافون)" type="number" min="0" step="any" value={electronic} onChange={(e) => setElectronic(e.target.value)} />
+          <Field label="ملاحظات" value={note} onChange={(e) => setNote(e.target.value)} />
+          {drawer.openOrders > 0 && <p className="warn">{`في ${drawer.openOrders} أوردر مفتوح — لازم يتدفعوا الأول`}</p>}
+          <button className="primary big" disabled={drawer.openOrders > 0} onClick={close}>تقفيل اليوم وطباعة</button>
+        </div>
+      </div>
+    </div>
+  );
+}

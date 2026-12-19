@@ -1,0 +1,7 @@
+node_modules/
+dist/
+release/
+*.log
+.env
+license-keys/
+*.private.pem

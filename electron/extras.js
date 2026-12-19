@@ -1,0 +1,194 @@
+// سعر اللبن البديل، وطلب الزبون بالكيو آر، وحضور وانصراف الموظفين
+const crypto = require('node:crypto');
+
+const BASE_MILK = 'لبن كامل الدسم';
+const MILK_WHERE = "name LIKE 'لبن %' AND name NOT LIKE '%مكثف%' AND name NOT LIKE '%بودر%'";
+
+module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift, recipeOf, tx, asUser, hashPin, photos }) => {
+  // الزيادة = (تكلفة البديل − تكلفة الأساسي) × 1.5، واللبن والتحلية بيتجمعوا وبعدين نقرّب لأقرب 5
+  const lineOf = (productId, name) => get('SELECT r.qty, i.* FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=? AND i.name=?', productId, name);
+
+  function priceFor(product, milkId, sweetenerId) {
+    let extra = 0;
+    const milkLine = milkId && lineOf(product.id, BASE_MILK);
+    if (milkLine && Number(milkId) !== milkLine.id) {
+      const milk = get(`SELECT unit_cost FROM ingredients WHERE id=? AND ${MILK_WHERE}`, milkId) || fail('نوع اللبن مش موجود');
+      extra += Math.max(0, milkLine.qty * (milk.unit_cost - milkLine.unit_cost) * 1.5);
+    }
+    const sugarLine = sweetenerId && lineOf(product.id, 'سكر بني');
+    if (sugarLine && Number(sweetenerId) !== sugarLine.id) {
+      const sweet = get('SELECT unit_cost, sweetener_dose FROM ingredients WHERE id=? AND sweetener_dose > 0', sweetenerId) || fail('التحلية مش موجودة');
+      // نفس عدد الجرعات اللي في الوصفة
+      const qty = (sugarLine.qty / (sugarLine.sweetener_dose || sugarLine.qty)) * sweet.sweetener_dose;
+      extra += Math.max(0, (qty * sweet.unit_cost - sugarLine.qty * sugarLine.unit_cost) * 1.5);
+    }
+    if (!extra) return product.price;
+    return Math.max(product.price, Math.round((product.price + extra) / 5) * 5);
+  }
+
+  // الأسماء الإنجليزي: الجاهزة مع البرنامج، واللي المحاسب يكتبه بيغلب
+  const names = () => ({ ...require('./names-en.json'), ...Object.fromEntries(all("SELECT name, name_en FROM products WHERE name_en <> ''").map((p) => [p.name, p.name_en])) });
+
+  function menuData() {
+    const milks = all(`SELECT id, name FROM ingredients WHERE ${MILK_WHERE}`);
+    const sweeteners = all('SELECT id, name FROM ingredients WHERE sweetener_dose > 0');
+    const en = names();
+    const products = all('SELECT * FROM products WHERE active=1 ORDER BY category, name').map((p) => {
+      const hasMilk = !!lineOf(p.id, BASE_MILK);
+      const hasSugar = !!lineOf(p.id, 'سكر بني');
+      // سعر كل تركيبة لبن وتحلية، المفتاح "لبن-تحلية" و0 معناها الأساسي
+      const prices = {};
+      if (p.price) {
+        for (const m of hasMilk ? [0, ...milks.map((x) => x.id)] : [0]) {
+          for (const s of hasSugar ? [0, ...sweeteners.map((x) => x.id)] : [0]) prices[`${m}-${s}`] = priceFor(p, m, s);
+        }
+      }
+      return { ...p, name_en: en[p.name] || '', hasMilk, hasSugar, prices };
+    });
+    return { products, milks, sweeteners };
+  }
+
+  // الخامات بكمياتها لكل صنف علشان تيكت المطبخ
+  const withIngredients = (items) => items.map((item) => ({
+    ...item,
+    ingredients: recipeOf(item).map((g) => ({ name: g.name, unit: g.unit, qty: Math.round(g.qty * item.qty * 100) / 100 })),
+  }));
+
+  function secret() {
+    const saved = get("SELECT value FROM settings WHERE key='qrSecret'");
+    if (saved) return saved.value;
+    const value = crypto.randomBytes(24).toString('hex');
+    run("INSERT INTO settings VALUES ('qrSecret', ?)", value);
+    return value;
+  }
+  const tableKey = (table) => crypto.createHmac('sha256', secret()).update(String(table)).digest('hex').slice(0, 12);
+  const tableCount = () => Number(get("SELECT value FROM settings WHERE key='tableCount'")?.value) || 20;
+
+  function checkTable(table, key) {
+    if (get("SELECT value FROM settings WHERE key='guestOrders'")?.value !== '1') fail('الطلب من الموبايل متوقف دلوقتي — نادي الويتر');
+    if (!Number.isInteger(table) || table < 1 || table > tableCount() || tableKey(table) !== key) fail('الكود مش صحيح — نادي الويتر');
+  }
+
+  const openTable = (table) => get("SELECT id FROM orders WHERE status='open' AND table_no=?", table);
+
+  function guestMenu({ table, key }) {
+    checkTable(table, key);
+    const { products, milks, sweeteners } = menuData();
+    const order = openTable(table);
+    return {
+      table,
+      milks,
+      sweeteners,
+      // الزبون يشوف الأسعار بس، من غير تكلفة ولا مكونات
+      products: products.filter((p) => p.price > 0).map(({ id, name, category, price, hasMilk, hasSugar, prices }) => ({ id, name, category, price, hasMilk, hasSugar, prices })),
+      mine: order ? all('SELECT name, options, qty, price FROM order_items WHERE order_id=? ORDER BY id', order.id) : [],
+    };
+  }
+
+  function guestOrder({ table, key, items }) {
+    checkTable(table, key);
+    if (!Array.isArray(items) || !items.length || items.length > 20) fail('اختار من 1 لـ 20 صنف');
+    return asUser({ name: 'زبون', role: 'waiter' }, () => tx(db, () => {
+      let id = openTable(table)?.id;
+      if (!id) {
+        id = Number(run("INSERT INTO orders (type, table_no, created_at, created_by, shift_id) VALUES ('صالة',?,?,?,?)", table, stamp(), 'زبون', currentShift().id).lastInsertRowid);
+      }
+      const added = [];
+      for (const line of items) {
+        const product = get('SELECT * FROM products WHERE id=? AND active=1', Number(line.productId));
+        if (!product || !(product.price > 0)) fail('في صنف مش متاح');
+        const qty = Number(line.qty);
+        if (!Number.isInteger(qty) || qty < 1 || qty > 10) fail('الكمية من 1 لـ 10');
+        const milk = line.milkId ? get(`SELECT id, name FROM ingredients WHERE id=? AND ${MILK_WHERE}`, Number(line.milkId)) : null;
+        const sweet = line.sweetenerId ? get('SELECT id, name FROM ingredients WHERE id=? AND sweetener_dose > 0', Number(line.sweetenerId)) : null;
+        const options = [milk?.name, sweet?.name].filter(Boolean).join('، ');
+        const note = String(line.note || '').slice(0, 100) || null;
+        const r = run('INSERT INTO order_items (order_id, product_id, name, price, qty, milk_id, sweetener_id, options, note, sent) VALUES (?,?,?,?,?,?,?,?,?,1)',
+          id, product.id, product.name, priceFor(product, milk?.id, sweet?.id), qty, milk?.id ?? null, sweet?.id ?? null, options, note);
+        added.push(get('SELECT * FROM order_items WHERE id=?', Number(r.lastInsertRowid)));
+      }
+      run('UPDATE orders SET guest=1 WHERE id=?', id);
+      log('طلب من الزبون', `ترابيزة ${table} — أوردر ${id}`);
+      return { order: get('SELECT * FROM orders WHERE id=?', id), items: withIngredients(added) };
+    }));
+  }
+
+  // ---- الحضور والانصراف ----
+  const findEmployee = ({ id, pin }) => {
+    const e = get('SELECT * FROM employees WHERE id=? AND active=1', Number(id));
+    if (!e || !e.pin_hash || hashPin(pin, e.pin_salt) !== e.pin_hash) fail('الرقم السري غلط');
+    return e;
+  };
+  // وردية المسائي بتعدي نص الليل، فالمفتوح لحد 20 ساعة يعتبر نفس اليوم
+  const openRecord = (employeeId) => get('SELECT * FROM attendance WHERE employee_id=? AND out_at IS NULL AND in_ms > ? ORDER BY id DESC LIMIT 1', employeeId, Date.now() - 20 * 3600000);
+
+  const attendanceEmployees = () => all('SELECT id, name FROM employees WHERE active=1 AND pin_hash IS NOT NULL ORDER BY name');
+  function attendanceState(args) {
+    const e = findEmployee(args);
+    const record = openRecord(e.id);
+    return { name: e.name, record: record ? { shift: record.shift, from: record.from_time, to: record.to_time, in_at: record.in_at } : null };
+  }
+
+  // الحضور والانصراف بيتسجلوا بالوقت الفعلي اللي الموظف داس فيه، والميعاد من ملفه
+  function punch(args) {
+    const e = findEmployee(args);
+    const photo = String(args.photo || '');
+    if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photo) || photo.length > 600000) fail('لازم تلتقط صورة');
+    const record = openRecord(e.id);
+    const action = args.action || (record ? 'out' : 'in');
+    const now = stamp();
+    if (action === 'out') {
+      if (!record) fail('مفيش تسجيل دخول مفتوح — سجّل دخول الأول');
+      if (Date.now() - record.in_ms < 60000) fail('لسه مسجل دخول دلوقتي');
+      run('UPDATE attendance SET out_at=?, out_ms=?, out_photo=? WHERE id=?', now, Date.now(), photos.save(photo), record.id);
+      return { action: 'تسجيل خروج', name: e.name, at: now };
+    }
+    if (action !== 'in') fail('اختار دخول ولا خروج');
+    if (record) fail(`انت مسجل دخول من ${record.in_at.slice(11, 16)} — سجّل خروج الأول`);
+    const from = e.work_from || '09:00';
+    const to = e.work_to || '17:00';
+    run('INSERT INTO attendance (employee_id, day, shift, from_time, to_time, in_at, in_ms, in_photo) VALUES (?,?,?,?,?,?,?,?)',
+      e.id, localDate(), from < '15:00' ? 'صباحي' : 'مسائي', from, to, now, Date.now(), photos.save(photo));
+    return { action: 'تسجيل دخول', name: e.name, at: now };
+  }
+
+  function attendanceMonth({ month }) {
+    const rows = all('SELECT a.*, e.name FROM attendance a JOIN employees e ON e.id=a.employee_id WHERE a.day LIKE ? ORDER BY a.in_ms DESC', `${month}-%`)
+      .map((r) => {
+        const [h, m] = r.from_time.split(':').map(Number);
+        const [ih, im] = r.in_at.slice(11, 16).split(':').map(Number);
+        const late = (ih * 60 + im) - (h * 60 + m);
+        return { id: r.id, name: r.name, day: r.day, shift: r.shift, from: r.from_time, to: r.to_time, inAt: r.in_at, outAt: r.out_at,
+          late: late > 0 && late < 720 ? late : 0, hours: r.out_ms ? Math.round((r.out_ms - r.in_ms) / 360000) / 10 : null, minutes: r.out_ms ? Math.round((r.out_ms - r.in_ms) / 60000) : null };
+      });
+    const summary = Object.values(rows.reduce((acc, r) => {
+      const s = (acc[r.name] ??= { name: r.name, days: new Set(), hours: 0, late: 0, missingOut: 0 });
+      s.days.add(r.day);
+      s.hours += r.hours || 0;
+      s.late += r.late;
+      if (!r.outAt) s.missingOut++;
+      return acc;
+    }, {})).map((s) => ({ ...s, days: s.days.size, hours: Math.round(s.hours * 10) / 10 }));
+    return { rows, summary };
+  }
+
+  return {
+    priceFor,
+    menuData,
+    withIngredients,
+    findEmployee,
+    openRecord,
+    public: { names, guestMenu, guestOrder, attendanceEmployees, attendanceState, punch },
+    handlers: {
+      names: ['public', names],
+      attendance: [['manager', 'hr'], attendanceMonth],
+      attendancePhoto: [['manager', 'hr'], ({ id, which }) => {
+        const r = get('SELECT in_photo, out_photo FROM attendance WHERE id=?', id) || fail('مش موجود');
+        const file = which === 'out' ? r.out_photo : r.in_photo;
+        return file ? photos.read(file) : null;
+      }],
+      tableKeys: ['accountant', () => Array.from({ length: tableCount() }, (_, i) => ({ table: i + 1, key: tableKey(i + 1) }))],
+
+    },
+  };
+};

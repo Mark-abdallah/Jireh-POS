@@ -1,0 +1,285 @@
+import { Loader } from '../Logo';
+import { useEffect, useRef, useState } from 'react';
+import { Modal, Field, call, can, fmt, useUi } from '../ui';
+
+
+function OptionsModal({ product, menu, onAdd, onClose }) {
+  const priceOf = (milk, sweet) => product.prices[`${milk || 0}-${sweet || 0}`] ?? product.price;
+  const [milkId, setMilk] = useState(null);
+  const [sweetenerId, setSweetener] = useState(null);
+  const [note, setNote] = useState('');
+  const chips = (label, list, value, set) => (
+    <div>
+      <h3>{label}</h3>
+      <div className="chips">
+        {list.map((x) => <button key={x.id ?? 0} className={value === x.id ? 'on' : ''} onClick={() => set(x.id)}>{x.name}<br /><small>{fmt(label === 'اللبن' ? priceOf(x.id, sweetenerId) : priceOf(milkId, x.id))} ج</small></button>)}
+      </div>
+    </div>
+  );
+  return (
+    <Modal title={product.name} onClose={onClose}>
+      {product.hasMilk && chips('اللبن', [{ id: null, name: 'كامل الدسم' }, ...menu.milks.filter((m) => m.name !== 'لبن كامل الدسم')], milkId, setMilk)}
+      {product.hasSugar && chips('التحلية', [{ id: null, name: 'سكر بني' }, ...menu.sweeteners.filter((s) => s.name !== 'سكر بني')], sweetenerId, setSweetener)}
+      <Field label="ملاحظة للمطبخ" value={note} onChange={(e) => setNote(e.target.value)} />
+      <button className="primary" onClick={() => onAdd({ milkId, sweetenerId, note: note.trim() || null })}>إضافة — {fmt(priceOf(milkId, sweetenerId))} ج</button>
+    </Modal>
+  );
+}
+
+function PayModal({ order, methods, canDiscount, onPay, onClose }) {
+  const { run } = useUi();
+  const [discount, setDiscount] = useState('');
+  const [amounts, setAmounts] = useState({});
+  // ضيافة العاملين: رصيد كل موظف على قد أيام شغله
+  const [staff, setStaff] = useState(null);
+  const total = Math.round((order.subtotal - (Number(discount) || 0)) * 100) / 100;
+  const paid = methods.reduce((s, m) => s + (Number(amounts[m]) || 0), 0);
+  const rest = Math.round((total - paid) * 100) / 100;
+  // الكاش لو زاد عن المطلوب بيتسجل المطلوب بس والباقي بيرجع للعميل
+  const change = rest < 0 && -rest <= (Number(amounts['كاش']) || 0) ? -rest : 0;
+  const payments = methods.map((m) => ({ method: m, amount: (Number(amounts[m]) || 0) - (m === 'كاش' ? change : 0) }));
+  return (
+    <Modal title={`تسجيل دفع أوردر #${order.id}`} onClose={onClose}>
+      <div className="total">المطلوب: {fmt(total)} ج</div>
+      {canDiscount && <Field label="خصم (ج)" type="number" min="0" value={discount} onChange={(e) => setDiscount(e.target.value)} />}
+      {methods.map((m) => (
+        <div className="pay-row" key={m}>
+          <button onClick={() => setAmounts({ [m]: String(total) })}>{m} (الكل)</button>
+          <input type="number" min="0" value={amounts[m] ?? ''} onChange={(e) => setAmounts({ ...amounts, [m]: e.target.value })} />
+        </div>
+      ))}
+      <div className="total">{change ? `الباقي للعميل: ${fmt(change)} ج` : `المتبقي: ${fmt(rest)} ج`}</div>
+      <div className="row">
+        <button className="primary" disabled={rest !== 0 && !change} onClick={() => onPay({ discount, payments })}>تم الدفع</button>
+        {canDiscount && <button onClick={() => onPay({ hospitality: true })}>ضيافة</button>}
+        <button onClick={() => run(async () => setStaff(await call('staffAllowances')))}>ضيافة عاملين</button>
+      </div>
+      {staff && (
+        <div className="card">
+          <h3>ضيافة أثناء أيام العمل — مين؟</h3>
+          {staff.map((s) => (
+            <div className="pay-row" key={s.id}>
+              <button disabled={s.remaining < order.subtotal} onClick={() => onPay({ staffId: s.id })}>{s.name}</button>
+              <span className={s.remaining < order.subtotal ? 'warn' : ''}>رصيده {fmt(s.remaining)} ج <small>({s.days} يوم شغل × {fmt(s.monthly / 30)} − اتصرف {fmt(s.used)})</small></span>
+            </div>
+          ))}
+          {!staff.length && <p>مفيش موظفين ليهم ضيافة — شؤون العاملين تحددها من ملف الموظف</p>}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+export default function Pos() {
+  const { run, toast, prompt, user } = useUi();
+  const [menu, setMenu] = useState(null);
+  const [open, setOpen] = useState([]);
+  const [order, setOrder] = useState(null);
+  const [category, setCategory] = useState(null);
+  const [search, setSearch] = useState('');
+  const [picking, setPicking] = useState(null);
+  const [paying, setPaying] = useState(false);
+  const [history, setHistory] = useState(null);
+  const [waiters, setWaiters] = useState([]);
+  const [tableCount, setTableCount] = useState(20);
+  const guestItems = useRef(null);
+  const [choosing, setChoosing] = useState(null); // { tableNo } أو { orderId }
+
+  const reload = async () => setOpen(await call('openOrders'));
+  useEffect(() => {
+    run(async () => {
+      setMenu(await call('menu'));
+      setWaiters(await call('waiters'));
+      setTableCount(Number((await call('settings')).tableCount) || 20);
+      await reload();
+    });
+  }, []);
+  // أوردرات التابلت تظهر عند الكاشير من غير ما يعمل حاجة
+  useEffect(() => {
+    const timer = setInterval(async () => {
+      try {
+        const rows = await call('openOrders');
+        // تنبيه الكاشير لما الزبون يطلب من موبايله
+        const count = rows.filter((o) => o.guest).reduce((s, o) => s + o.items.length, 0);
+        if (guestItems.current !== null && count > guestItems.current) toast('📱 طلب جديد من الزبون');
+        guestItems.current = count;
+        setOpen(rows);
+        setOrder((current) => current && (rows.find((o) => o.id === current.id) ?? null));
+      } catch { /* هيحاول تاني بعد 3 ثواني */ }
+    }, 3000);
+    return () => clearInterval(timer);
+  }, []);
+  if (!menu) return <Loader />;
+
+  const active = menu.products.filter((p) => p.active);
+  const categories = [...new Set(active.map((p) => p.category))];
+  const current = category ?? categories[0];
+  const shown = active.filter((p) => (search ? `${p.name} ${p.name_en}`.toLowerCase().includes(search.toLowerCase()) : p.category === current));
+
+  const act = (fn) => run(async () => { await fn(); await reload(); });
+  const start = (type, tableNo, waiter) => act(async () => { setOrder(await call('newOrder', { type, tableNo, waiter })); setChoosing(null); });
+  const openTable = (tableNo) => (openByTable[tableNo] || !waiters.length || user.role === 'waiter' ? start('صالة', tableNo) : setChoosing({ tableNo }));
+  const chooseWaiter = (name) => (choosing.tableNo
+    ? start('صالة', choosing.tableNo, name)
+    : act(async () => { setOrder(await call('setWaiter', { orderId: choosing.orderId, waiter: name })); setChoosing(null); }));
+  const add = (productId, options) => act(async () => {
+    setOrder(await call('addItem', { orderId: order.id, productId, ...options }));
+    setPicking(null);
+  });
+  const pick = (p) => (p.hasMilk || p.hasSugar ? setPicking(p) : add(p.id, {}));
+
+  const changeQty = async (item, qty) => {
+    let reason;
+    if (item.sent && qty < item.qty) {
+      reason = await prompt('سبب الإلغاء');
+      if (!reason) return;
+    }
+    act(async () => {
+      const result = await call('setQty', { itemId: item.id, qty, reason });
+      setOrder(result.order);
+      if (result.voided) await call('print', { kind: 'void', orderId: order.id, items: [result.voided] });
+    });
+  };
+
+  const sendKitchen = () => act(async () => {
+    const { order: updated, items, printError } = await call('sendKitchen', { orderId: order.id });
+    setOrder(updated);
+    await call('print', { kind: 'kitchen', orderId: order.id, items });
+    toast(printError ? 'اتسجل بس التيكت متطبعش — بلّغ الكاشير' : 'اتبعت للمطبخ', printError);
+  });
+
+  const pay = (data) => act(async () => {
+    // الأصناف اللي لسه متبعتتش (تيك أواي) تتطبع للمطبخ مع الدفع
+    const unsent = order.items.filter((i) => !i.sent);
+    const paid = await call('pay', { orderId: order.id, ...data });
+    setPaying(false);
+    setOrder(null);
+    if (unsent.length) await call('print', { kind: 'kitchen', orderId: paid.id, items: unsent });
+    toast(`اتسجل دفع أوردر #${paid.id}`);
+  });
+
+  const cancel = async (id) => {
+    const reason = await prompt(`سبب إلغاء الأوردر #${id}`);
+    if (!reason) return;
+    act(async () => {
+      const full = await call('order', { id });
+      await call('cancelOrder', { orderId: id, reason });
+      const sent = full.items.filter((i) => i.sent);
+      if (full.status === 'open' && sent.length) await call('print', { kind: 'void', orderId: id, items: sent });
+      if (order?.id === id) setOrder(null);
+      if (history) setHistory(await call('recentOrders'));
+    });
+  };
+
+  const isManager = can(user, 'manage');
+  const canDiscount = can(user, 'discount');
+  // اللي ملوش تحصيل (زي الويتر) بياخد الطلبات بس
+  const isWaiter = !can(user, 'pay');
+  const openByTable = Object.fromEntries(open.filter((o) => o.table_no).map((o) => [o.table_no, o]));
+
+  return (
+    <div className="pos">
+      <section className="board">
+        {!order ? (
+          <>
+            <div className="row">
+              <button className="primary big" onClick={() => start('تيك أواي')}>+ تيك أواي</button>
+              {!isWaiter && <button onClick={() => run(async () => setHistory(await call('recentOrders')))}>الأوردرات السابقة</button>}
+            </div>
+            <h3>الصالة</h3>
+            <div className="tables">
+              {Array.from({ length: tableCount }, (_, i) => i + 1).map((t) => (
+                <button key={t} className={openByTable[t] ? 'busy' : ''} onClick={() => openTable(t)}>
+                  <b>{t}</b><small>{openByTable[t] ? `${fmt(openByTable[t].subtotal)} ج` : 'فاضية'}</small>
+                  {openByTable[t]?.waiter && <small>{openByTable[t].waiter}</small>}
+                  {!!openByTable[t]?.billed && <small>🧾 مستني الدفع</small>}
+                  {!!openByTable[t]?.guest && <small>📱 طلب الزبون</small>}
+                </button>
+              ))}
+            </div>
+            <h3>تيك أواي مفتوح</h3>
+            <div className="chips">
+              {open.filter((o) => !o.table_no).map((o) => <button key={o.id} onClick={() => setOrder(o)}>#{o.id} — {fmt(o.subtotal)} ج</button>)}
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="row">
+              <button onClick={() => { setOrder(null); setSearch(''); }}>→ الترابيزات</button>
+              <input placeholder="بحث عن صنف" value={search} onChange={(e) => setSearch(e.target.value)} />
+            </div>
+            <div className="chips">
+              {categories.map((c) => <button key={c} className={c === current && !search ? 'on' : ''} onClick={() => { setCategory(c); setSearch(''); }}>{c}</button>)}
+            </div>
+            <div className="products">
+              {shown.map((p) => (
+                <button key={p.id} disabled={!p.price} onClick={() => pick(p)}>
+                  <b>{p.name}</b><small>{p.price ? `${fmt(p.price)} ج` : 'من غير سعر'}</small>
+                </button>
+              ))}
+            </div>
+            {!active.length && <p>المنيو فاضي — المدير يستورده من الإعدادات.</p>}
+          </>
+        )}
+      </section>
+
+      <aside className="ticket">
+        {!order ? <p>اختار ترابيزة أو تيك أواي</p> : (
+          <>
+            <h2>#{order.id} — {order.table_no ? `ترابيزة ${order.table_no}` : 'تيك أواي'}</h2>
+            {!!order.guest && <div className="notice">طلب من الزبون</div>}
+            {waiters.length > 0 && !isWaiter && <button onClick={() => setChoosing({ orderId: order.id })}>الويتر: {order.waiter || 'اختار'}</button>}
+            <ul>
+              {order.items.map((i) => (
+                <li key={i.id} className={i.sent ? 'sent' : ''}>
+                  <div><b>{i.name}</b><small>{[i.options, i.note, i.sent ? 'في المطبخ' : ''].filter(Boolean).join(' · ')}</small></div>
+                  <div className="qty">
+                    <button onClick={() => changeQty(i, i.qty - 1)}>−</button>
+                    <span>{i.qty}</span>
+                    <button disabled={!!i.sent} onClick={() => changeQty(i, i.qty + 1)}>+</button>
+                  </div>
+                  <span>{fmt(i.price * i.qty)}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="total">الإجمالي: {fmt(order.subtotal)} ج</div>
+            <button disabled={!order.items.some((i) => !i.sent)} onClick={sendKitchen}>إرسال للمطبخ</button>
+            {!isWaiter && order.items.some((i) => i.sent) && (
+              <button onClick={() => run(() => call('print', { kind: 'kitchen', orderId: order.id, items: order.items.filter((i) => i.sent) }))}>إعادة طباعة تيكت المطبخ</button>
+            )}
+            {!isWaiter && <button className="big" disabled={!order.items.length} onClick={() => act(() => call('print', { kind: 'customer', orderId: order.id }))}>طباعة الحساب للعميل</button>}
+            {!isWaiter && <button className="primary big" disabled={!order.items.length} onClick={() => setPaying(true)}>تسجيل الدفع</button>}
+            {isManager && <button className="danger" onClick={() => cancel(order.id)}>إلغاء الأوردر</button>}
+          </>
+        )}
+      </aside>
+
+      {choosing && (
+        <Modal title={choosing.tableNo ? `ترابيزة ${choosing.tableNo} — مين الويتر؟` : 'مين الويتر؟'} onClose={() => setChoosing(null)}>
+          <div className="chips">{waiters.map((w) => <button className="big" key={w} onClick={() => chooseWaiter(w)}>{w}</button>)}</div>
+        </Modal>
+      )}
+      {picking && <OptionsModal product={picking} menu={menu} onClose={() => setPicking(null)} onAdd={(o) => add(picking.id, o)} />}
+      {paying && <PayModal order={order} methods={menu.methods} canDiscount={canDiscount} onClose={() => setPaying(false)} onPay={pay} />}
+      {history && (
+        <Modal title="الأوردرات السابقة" wide onClose={() => setHistory(null)}>
+          <table>
+            <thead><tr><th>#</th><th>الوقت</th><th>النوع</th><th>الإجمالي</th><th>الحالة</th><th /></tr></thead>
+            <tbody>
+              {history.map((o) => (
+                <tr key={o.id}>
+                  <td>{o.id}</td><td>{o.paid_at || o.created_at}</td><td>{o.type}</td><td>{fmt(o.total)}</td>
+                  <td>{o.status === 'paid' ? 'مدفوع' : 'ملغي'}</td>
+                  <td>
+                    {o.status === 'paid' && <button onClick={() => run(() => call('print', { kind: 'customer', orderId: o.id }))}>إعادة طباعة</button>}
+                    {o.status === 'paid' && isManager && <button className="danger" onClick={() => cancel(o.id)}>إلغاء</button>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Modal>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,57 @@
+// الصلاحيات: صاحب البيزنس بيختار لكل دور (أو لكل مستخدم لوحده) يفتح إيه ويعمل إيه
+const FEATURES = [
+  { id: 'pos', label: 'البيع والأوردرات', handlers: ['menu', 'openOrders', 'order', 'newOrder', 'addItem', 'setQty', 'sendKitchen', 'setWaiter', 'waiters'] },
+  { id: 'pay', label: 'تحصيل الحساب والأوردرات السابقة وضيافة العاملين', handlers: ['pay', 'markBilled', 'recentOrders', 'staffAllowances'] },
+  { id: 'discount', label: 'الخصم والضيافة', handlers: [] },
+  { id: 'manage', label: 'إلغاء الأوردرات والأصناف بعد المطبخ وتغيير الويتر', handlers: ['cancelOrder', 'saveWaiter', 'removeWaiter'] },
+  { id: 'sales', label: 'المبيعات والفريق', handlers: ['salesReport'] },
+  { id: 'purchases', label: 'فواتير المشتريات', handlers: ['purchaseLists', 'checkPurchase', 'addPurchase', 'voidPurchase'] },
+  { id: 'drawer', label: 'الدرج وتقفيل اليوم', handlers: ['drawer', 'addDrawerExpense', 'voidDrawerExpense', 'openingCash', 'closeShift', 'dayReport'] },
+  { id: 'expenses', label: 'المصروفات ومراجعة المشتريات والعهدة', handlers: ['expenseLists', 'addExpense', 'voidExpense', 'shift'] },
+  { id: 'suppliers', label: 'الموردين والآجل', handlers: ['suppliers', 'saveSupplier', 'addSupplierInvoice', 'paySupplier', 'voidSupplierTxn'] },
+  { id: 'payroll_view', label: 'عرض المرتبات والسلف', handlers: ['payroll'] },
+  { id: 'payroll_pay', label: 'صرف المرتبات والسلف والإيجارات', handlers: ['addAdjustment', 'voidAdjustment', 'paySalary', 'payRent'] },
+  { id: 'employees', label: 'شؤون العاملين: الموظفين والهيكل والإجازات وتقريرهم', handlers: ['employeesList', 'saveEmployee', 'disableEmployee', 'leaves', 'decideLeaveDesk', 'addLeaveDesk', 'leaveFileDesk', 'hrReport', 'saveHrPolicy'] },
+  { id: 'attendance', label: 'سجل الحضور والانصراف', handlers: ['attendance', 'attendancePhoto'] },
+  { id: 'reports', label: 'التقارير والأرباح والتكلفة', handlers: ['report', 'books', 'assets', 'saveAsset', 'deleteAsset', 'audit'] },
+  { id: 'recipes', label: 'الوصفات والمخزن والمنتجات والأسعار', handlers: ['kitchenData', 'saveRecipe', 'addIngredient', 'savePrep', 'makeBatch', 'recipe', 'stock', 'saveIngredient', 'saveProduct'] },
+  { id: 'settings', label: 'الإعدادات والمستخدمين والطابعات والنسخ الاحتياطي', handlers: ['users', 'saveUser', 'disableUser', 'saveSettings', 'tableKeys'] },
+];
+const ALL = FEATURES.map((f) => f.id);
+// زي ما البرنامج كان شغال قبل الصلاحيات
+const DEFAULTS = {
+  waiter: ['pos'],
+  cashier: ['pos', 'pay', 'purchases', 'drawer'],
+  manager: ['pos', 'pay', 'discount', 'manage', 'sales', 'attendance'],
+  accountant: ALL,
+  hr: ['payroll_view', 'employees', 'attendance'],
+};
+const ROLE_LABELS = { owner: 'صاحب البيزنس', accountant: 'محاسب', manager: 'مدير', cashier: 'كاشير', waiter: 'ويتر', hr: 'شؤون العاملين' };
+const FEATURE_OF = Object.fromEntries(FEATURES.flatMap((f) => f.handlers.map((h) => [h, f.id])));
+
+module.exports = ({ get, run, fail }) => {
+  function read() {
+    let saved = {};
+    try { saved = JSON.parse(get("SELECT value FROM settings WHERE key='permissions'")?.value || '{}'); } catch { saved = {}; }
+    return { roles: { ...DEFAULTS, ...(saved.roles || {}) }, users: saved.users || {} };
+  }
+  // صلاحيات المستخدم: الخاصة بيه لو متحددة، وإلا بتاعة دوره. صاحب البيزنس كل حاجة دايماً
+  const featuresOf = (u) => {
+    if (!u) return [];
+    if (u.role === 'owner') return ALL;
+    const p = read();
+    return (p.users[u.name] || p.roles[u.role] || []).filter((f) => ALL.includes(f));
+  };
+  const clean = (list) => [...new Set((Array.isArray(list) ? list : []).filter((f) => ALL.includes(f)))];
+  function save({ roles = {}, users = {} }) {
+    const current = read();
+    const next = { roles: { ...current.roles }, users: {} };
+    for (const [role, list] of Object.entries(roles)) if (role !== 'owner' && ROLE_LABELS[role]) next.roles[role] = clean(list);
+    for (const [name, list] of Object.entries(users)) if (list) next.users[name] = clean(list);
+    // لازم حد غير صاحب البيزنس يقدر يدخل الإعدادات أو يفضل صاحب البيزنس موجود
+    if (!get("SELECT 1 FROM users WHERE role='owner' AND active=1")) fail('اعمل حساب صاحب البيزنس الأول');
+    run("INSERT INTO settings VALUES ('permissions', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", JSON.stringify(next));
+    return next;
+  }
+  return { FEATURES, ROLE_LABELS, FEATURE_OF, read, save, featuresOf, label: (id) => FEATURES.find((f) => f.id === id)?.label || id };
+};

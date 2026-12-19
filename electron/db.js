@@ -1,0 +1,78 @@
+const { DatabaseSync } = require('node:sqlite');
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, role TEXT NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS products (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, category TEXT NOT NULL DEFAULT 'أخرى', price REAL NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS ingredients (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, unit TEXT, unit_cost REAL NOT NULL DEFAULT 0, stock REAL NOT NULL DEFAULT 0, reorder_level REAL NOT NULL DEFAULT 0, sweetener_dose REAL NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS recipes (product_id INTEGER NOT NULL, ingredient_id INTEGER NOT NULL, qty REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS shifts (id INTEGER PRIMARY KEY, business_date TEXT NOT NULL, opened_at TEXT NOT NULL, opened_by TEXT, opening_cash REAL NOT NULL DEFAULT 0, closed_at TEXT, closed_by TEXT, expected_cash REAL, actual_cash REAL, expected_electronic REAL, actual_electronic REAL, note TEXT);
+CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY, type TEXT NOT NULL, table_no INTEGER, status TEXT NOT NULL DEFAULT 'open', created_at TEXT NOT NULL, created_by TEXT, shift_id INTEGER, paid_at TEXT, subtotal REAL DEFAULT 0, discount REAL DEFAULT 0, hospitality REAL DEFAULT 0, total REAL DEFAULT 0, cost REAL DEFAULT 0, note TEXT);
+CREATE TABLE IF NOT EXISTS order_items (id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL, product_id INTEGER NOT NULL, name TEXT NOT NULL, price REAL NOT NULL, qty INTEGER NOT NULL, milk_id INTEGER, sweetener_id INTEGER, options TEXT, note TEXT, sent INTEGER NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS stock_moves (id INTEGER PRIMARY KEY, order_id INTEGER, purchase_id INTEGER, ingredient_id INTEGER NOT NULL, qty REAL NOT NULL, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS payments (id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL, method TEXT NOT NULL, amount REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS expense_types (name TEXT PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'متغير');
+CREATE TABLE IF NOT EXISTS expenses (id INTEGER PRIMARY KEY, category TEXT NOT NULL, kind TEXT, amount REAL NOT NULL, method TEXT NOT NULL, supplier TEXT, note TEXT, is_purchase INTEGER NOT NULL DEFAULT 0, ingredient_id INTEGER, qty REAL, shift_id INTEGER, at TEXT NOT NULL, by TEXT, voided INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS assets (id INTEGER PRIMARY KEY, name TEXT NOT NULL, category TEXT, bought_on TEXT NOT NULL, cost REAL NOT NULL, life_years REAL NOT NULL, note TEXT);
+CREATE TABLE IF NOT EXISTS preps (ingredient_id INTEGER PRIMARY KEY, yield_qty REAL NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS prep_items (prep_id INTEGER NOT NULL, ingredient_id INTEGER NOT NULL, qty REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS batches (id INTEGER PRIMARY KEY, prep_id INTEGER NOT NULL, count REAL NOT NULL, produced REAL NOT NULL, cost REAL NOT NULL, at TEXT NOT NULL, by TEXT);
+CREATE TABLE IF NOT EXISTS employees (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, job TEXT, phone TEXT, base_salary REAL NOT NULL DEFAULT 0, hired_on TEXT, active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS adjustments (id INTEGER PRIMARY KEY, employee_id INTEGER NOT NULL, month TEXT NOT NULL, kind TEXT NOT NULL, amount REAL NOT NULL, note TEXT, at TEXT NOT NULL, by TEXT NOT NULL, expense_id INTEGER, voided INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS salaries (id INTEGER PRIMARY KEY, employee_id INTEGER NOT NULL, month TEXT NOT NULL, base REAL NOT NULL, bonus REAL NOT NULL, deductions REAL NOT NULL, advance REAL NOT NULL, net REAL NOT NULL, note TEXT, expense_id INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS rents (id INTEGER PRIMARY KEY, title TEXT NOT NULL, landlord TEXT, month TEXT NOT NULL, amount REAL NOT NULL, note TEXT, expense_id INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS suppliers (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, phone TEXT, note TEXT);
+CREATE TABLE IF NOT EXISTS supplier_txns (id INTEGER PRIMARY KEY, supplier_id INTEGER NOT NULL, item TEXT NOT NULL, qty REAL, total REAL NOT NULL, paid REAL NOT NULL, method TEXT, expense_id INTEGER, note TEXT, at TEXT NOT NULL, by TEXT, voided INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS waiters (name TEXT PRIMARY KEY, active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS attendance (id INTEGER PRIMARY KEY, employee_id INTEGER NOT NULL, day TEXT NOT NULL, shift TEXT NOT NULL, from_time TEXT NOT NULL, to_time TEXT NOT NULL, in_at TEXT NOT NULL, in_ms INTEGER NOT NULL, in_photo TEXT, out_at TEXT, out_ms INTEGER, out_photo TEXT);
+CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY, at TEXT NOT NULL, user TEXT, action TEXT NOT NULL, details TEXT);
+CREATE TABLE IF NOT EXISTS purchases (id INTEGER PRIMARY KEY, supplier_id INTEGER, supplier_name TEXT NOT NULL, total REAL NOT NULL, paid REAL NOT NULL, payments TEXT, due_on TEXT, note TEXT, shift_id INTEGER NOT NULL, at TEXT NOT NULL, by TEXT, voided INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS purchase_lines (id INTEGER PRIMARY KEY, purchase_id INTEGER NOT NULL, ingredient_id INTEGER, item TEXT NOT NULL, unit TEXT, qty REAL, total REAL NOT NULL, unusual INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS leaves (id INTEGER PRIMARY KEY, employee_id INTEGER NOT NULL, type TEXT NOT NULL, from_day TEXT NOT NULL, to_day TEXT NOT NULL, days INTEGER NOT NULL, reason TEXT, attachment TEXT, status TEXT NOT NULL DEFAULT 'pending', requested_at TEXT NOT NULL, requested_by TEXT, decided_by TEXT, decided_at TEXT, decision_note TEXT);
+`;
+
+const DEFAULT_EXPENSES = [
+  ['إيجار', 'ثابت'], ['مرتبات', 'ثابت'], ['كهرباء', 'متغير'], ['مياه', 'متغير'], ['غاز', 'متغير'],
+  ['إنترنت وتليفون', 'ثابت'], ['يوميات عمال', 'متغير'], ['صيانة', 'متغير'], ['نظافة ومنظفات', 'متغير'],
+  ['مناديل وتغليف', 'متغير'], ['أخرى', 'متغير'],
+];
+
+function openDb(file) {
+  const db = new DatabaseSync(file);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;');
+  db.exec(SCHEMA);
+  // ترقية قاعدة بيانات النسخة القديمة
+  if (!db.prepare('PRAGMA table_info(expenses)').all().some((c) => c.name === 'from_drawer')) {
+    db.exec('ALTER TABLE expenses ADD COLUMN from_drawer INTEGER NOT NULL DEFAULT 1');
+  }
+  for (const [table, column] of [['orders', 'waiter'], ['orders', 'guest'], ['orders', 'billed'], ['products', 'name_en'], ['supplier_txns', 'due_on'], ['orders', 'pay_method'], ['employees', 'pin_salt'], ['employees', 'pin_hash'], ['orders', 'paid_by'], ['shifts', 'cash_count']]) {
+    if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
+  }
+  // فواتير المشتريات والهيكل ومواعيد الموظفين
+  for (const [table, column, type] of [['expenses', 'purchase_ref', 'INTEGER'], ['supplier_txns', 'purchase_id', 'INTEGER'], ['stock_moves', 'invoice_id', 'INTEGER'],
+    ['employees', 'manager_id', 'INTEGER'], ['employees', 'meal_allowance', 'REAL NOT NULL DEFAULT 0'], ['orders', 'staff_id', 'INTEGER'], ['employees', 'work_from', "TEXT NOT NULL DEFAULT '09:00'"], ['employees', 'work_to', "TEXT NOT NULL DEFAULT '17:00'"]]) {
+    if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  }
+  if (!db.prepare("SELECT 1 FROM users WHERE role IN ('accountant','owner')").get()) {
+    db.exec("UPDATE users SET role='accountant' WHERE id=(SELECT MIN(id) FROM users WHERE role='manager' AND active=1)");
+  }
+  if (!db.prepare('SELECT 1 FROM expense_types LIMIT 1').get()) {
+    const ins = db.prepare('INSERT INTO expense_types VALUES (?, ?)');
+    for (const row of DEFAULT_EXPENSES) ins.run(...row);
+  }
+  return db;
+}
+
+function tx(db, fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
+
+module.exports = { openDb, tx };

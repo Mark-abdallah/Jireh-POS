@@ -1,0 +1,378 @@
+import { useEffect, useState } from 'react';
+import { Field, Modal, call, fmt, today, useUi } from '../ui';
+import { BarList, Columns } from '../Charts';
+import { Loader } from '../Logo';
+import { lang, tr } from '../i18n';
+
+const BRAND = '#b0502f';
+const BLUE = '#2a78d6';
+const GREEN = '#5f8a1f';
+const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const monthName = (key) => `${MONTHS[Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)}`;
+const pct = (part, whole) => (whole ? Math.round((part / whole) * 1000) / 10 : 0);
+const ymd = (d) => d.toLocaleDateString('en-CA');
+
+const PRESETS = [
+  ['النهارده', () => ({ from: today(), to: today() })],
+  ['امبارح', () => { const d = new Date(); d.setDate(d.getDate() - 1); return { from: ymd(d), to: ymd(d) }; }],
+  ['آخر 7 أيام', () => { const d = new Date(); d.setDate(d.getDate() - 6); return { from: ymd(d), to: today() }; }],
+  ['الشهر ده', () => ({ from: `${today().slice(0, 7)}-01`, to: today() })],
+  ['الشهر اللي فات', () => { const d = new Date(); return { from: ymd(new Date(d.getFullYear(), d.getMonth() - 1, 1)), to: ymd(new Date(d.getFullYear(), d.getMonth(), 0)) }; }],
+  ['السنة دي', () => ({ from: `${today().slice(0, 4)}-01-01`, to: today() })],
+];
+
+// جدول موصوف بأعمدة: [العنوان, القيمة من السطر, النوع, يتجمع؟]
+// النوع: money فلوس، qty عدد، pct نسبة، ومن غير نوع = كلام
+const show = (v, type) => (v === null || v === undefined || v === '' ? '—' : type === 'pct' ? `${fmt(v)}%` : type ? fmt(v) : String(v));
+const cellClass = (v, type) => (type ? `num${Number(v) < 0 ? ' neg' : ''}` : '');
+const totalsOf = (spec) => (spec.cols.some((c) => c[3]) && spec.rows.length > 1
+  ? spec.cols.map((c, j) => (j === 0 ? 'الإجمالي' : c[3] ? Math.round(spec.rows.reduce((s, r) => s + (Number(c[1](r)) || 0), 0) * 100) / 100 : null))
+  : null);
+
+function SpecTable({ spec, onRow }) {
+  const totals = totalsOf(spec);
+  return (
+    <div className="card">
+      {spec.title && <h2>{spec.title}</h2>}
+      {spec.note && <p className="note">{spec.note}</p>}
+      <div className="table-wrap">
+        <table className="data">
+          <thead><tr>{spec.cols.map(([h, , type]) => <th key={h} className={type ? 'num' : ''}>{h}</th>)}</tr></thead>
+          <tbody>
+            {spec.rows.map((r, i) => (
+              <tr key={i} onClick={onRow ? () => onRow(i) : undefined} className={onRow ? 'click' : ''}>
+                {spec.cols.map(([h, get, type]) => { const v = get(r); return <td key={h} className={cellClass(v, type)}>{type ? <span dir="ltr">{show(v, type)}</span> : show(v, type)}</td>; })}
+              </tr>
+            ))}
+          </tbody>
+          {totals && (
+            <tfoot><tr>{totals.map((v, j) => <td key={j} className={j ? cellClass(v, spec.cols[j][2]) : ''}>{j === 0 ? v : v === null ? '' : <span dir="ltr">{show(v, spec.cols[j][2])}</span>}</td>)}</tr></tfoot>
+          )}
+        </table>
+      </div>
+      {!spec.rows.length && <p className="empty">مفيش بيانات في الفترة دي</p>}
+    </div>
+  );
+}
+
+// نفس الجدول بس نصوص جاهزة للورق
+const printTable = (spec, extra = {}) => {
+  const totals = totalsOf(spec);
+  return {
+    title: spec.title,
+    headers: spec.cols.map((c) => c[0]),
+    rows: spec.rows.map((r) => spec.cols.map(([, get, type]) => show(get(r), type))),
+    nums: spec.cols.map((c, j) => (c[2] ? j : -1)).filter((j) => j >= 0),
+    totals: totals && totals.map((v, j) => (j === 0 ? v : v === null ? '' : show(v, spec.cols[j][2]))),
+    ...extra,
+  };
+};
+
+// ===== الملخص =====
+const numbers = (data) => ({ avg: data.orders ? data.net / data.orders : 0, paid: data.byMethod.reduce((s, m) => s + m.amount, 0) });
+
+const incomeRows = (data) => [
+  { label: 'إجمالي المبيعات', value: data.gross },
+  { label: 'الخصومات', value: -data.discount },
+  { label: 'الضيافة', value: -data.hospitality },
+  { label: 'صافي المبيعات', value: data.net, strong: true },
+  { label: 'تكلفة الخامات (من الوصفات)', value: -data.cost },
+  { label: 'مجمل الربح', value: data.grossProfit, strong: true },
+  { label: 'المصروفات', value: -data.expenses },
+  { label: 'صافي الربح', value: data.profit, strong: true, final: true },
+].map((r) => ({ ...r, pct: pct(r.value, data.net) }));
+
+const specs = {
+  income: (data) => ({ title: 'قائمة الدخل', rows: incomeRows(data), cols: [['البند', (r) => r.label], ['% من المبيعات', (r) => r.pct, 'pct'], ['المبلغ', (r) => r.value, 'money']] }),
+  methods: (data) => ({ title: 'طرق الدفع', rows: data.byMethod, cols: [['طريقة الدفع', (m) => m.method], ['النسبة %', (m) => pct(m.amount, numbers(data).paid), 'pct'], ['المبلغ', (m) => m.amount, 'money', true]] }),
+  types: (data) => ({ title: 'صالة / تيك أواي', rows: data.byType, cols: [['النوع', (t) => t.type], ['الأوردرات', (t) => t.orders, 'qty', true], ['المبيعات', (t) => t.amount, 'money', true]] }),
+  topQty: (books) => ({ title: 'أعلى 10 مبيعاً (بالكمية)', rows: [...books.products].filter((p) => p.sold > 0).sort((a, b) => b.sold - a.sold).slice(0, 10),
+    cols: [['المنتج', (p) => p.name], ['المبيعات', (p) => p.sales, 'money'], ['الكمية', (p) => p.sold, 'qty']] }),
+  topProfit: (books) => ({ title: 'أعلى 10 ربحاً (بالجنيه)', rows: [...books.products].filter((p) => p.sold > 0).map((p) => ({ ...p, earned: Math.round((p.sales - p.sold * p.unitCost) * 100) / 100 }))
+    .sort((a, b) => b.earned - a.earned).slice(0, 10), cols: [['المنتج', (p) => p.name], ['الكمية', (p) => p.sold, 'qty'], ['الربح', (p) => p.earned, 'money']] }),
+  spendShort: (books) => {
+    const total = books.spend.reduce((s, r) => s + r.total, 0);
+    return { title: 'الفلوس بتتصرف فين', rows: books.spend, cols: [['البند', (r) => r.name], ['النسبة %', (r) => pct(r.total, total), 'pct'], ['المبلغ', (r) => r.total, 'money', true]] };
+  },
+  monthlyShort: (books) => ({ title: 'شهرياً', rows: books.monthly, cols: [['الشهر', (m) => monthName(m.month)], ['صافي المبيعات', (m) => m.net, 'money', true], ['تكلفة الخامات', (m) => m.cost, 'money', true],
+    ['المصروفات', (m) => m.expenses, 'money', true], ['صافي الربح', (m) => m.profit, 'money', true], ['النسبة %', (m) => m.margin, 'pct']] }),
+};
+
+const kpiList = (data) => {
+  const { avg } = numbers(data);
+  return [
+    ['صافي المبيعات', data.net], ['مجمل الربح', data.grossProfit], ['المصروفات', data.expenses], ['صافي الربح', data.profit],
+    ['عدد الأوردرات', data.orders, 'qty'], ['متوسط الأوردر', avg], ['إجمالي المبيعات', data.gross], ['الخصومات', data.discount],
+    ['الضيافة', data.hospitality], ['تكلفة الخامات', data.cost], ['المشتريات (كاش)', data.purchases], ['آجل علينا للموردين', data.owed],
+    ['فرق الكاش', data.cashDiff], ['فرق الإلكتروني', data.electronicDiff],
+  ];
+};
+
+function Kpi({ label, value, tone, children }) {
+  return (
+    <div className={`kpi ${tone || ''}`}>
+      <small>{label}</small>
+      <b><span dir="ltr">{fmt(value)}</span> <span>ج</span></b>
+      {children && <em>{children}</em>}
+    </div>
+  );
+}
+
+function Summary({ data, books }) {
+  const { avg } = numbers(data);
+  return (
+    <>
+      <div className="kpis">
+        <Kpi label="صافي المبيعات" value={data.net}><span>أوردرات</span> {data.orders} · <span>متوسط الأوردر</span> {fmt(avg)}</Kpi>
+        <Kpi label="مجمل الربح" value={data.grossProfit}><span dir="ltr">{fmt(pct(data.grossProfit, data.net))}</span><span>% من صافي المبيعات</span></Kpi>
+        <Kpi label="المصروفات" value={data.expenses}><span dir="ltr">{fmt(pct(data.expenses, data.net))}</span><span>% من صافي المبيعات</span></Kpi>
+        <Kpi label="صافي الربح" value={data.profit} tone={data.profit >= 0 ? 'good' : 'bad'}><span dir="ltr">{fmt(pct(data.profit, data.net))}</span><span>% من صافي المبيعات</span></Kpi>
+      </div>
+      <div className="stats small">
+        {kpiList(data).slice(6).map(([label, value]) => (
+          <div className={`stat${(label.startsWith('فرق') && value < 0) ? ' bad' : ''}`} key={label}><small>{label}</small><b dir="ltr">{fmt(value)}</b></div>
+        ))}
+      </div>
+      <div className="grid">
+        <div className="card income">
+          <h2>قائمة الدخل</h2>
+          {incomeRows(data).map((r) => (
+            <div key={r.label} className={`income-row${r.strong ? ' strong' : ''}${r.final ? (r.value >= 0 ? ' good' : ' bad') : ''}`}>
+              <span>{r.label}</span><small dir="ltr">{fmt(r.pct)}%</small><b dir="ltr" className={r.value < 0 ? 'neg' : ''}>{fmt(r.value)}</b>
+            </div>
+          ))}
+          <p className="note">تكلفة الخامات محسوبة من الوصفات على اللي اتباع فعلاً، والمشتريات مش بتتخصم هنا علشان متتحسبش مرتين.</p>
+        </div>
+        <BarList title="طرق الدفع" rows={data.byMethod.map((m) => ({ label: m.method, value: m.amount }))} />
+        {books.monthly.length > 1 && (
+          <Columns title="شهرياً" labels={books.monthly.map((m) => monthName(m.month))} series={[
+            { name: 'صافي المبيعات', color: BRAND, values: books.monthly.map((m) => m.net) },
+            { name: 'المصروفات', color: BLUE, values: books.monthly.map((m) => m.expenses) },
+            { name: 'صافي الربح', color: GREEN, values: books.monthly.map((m) => m.profit) },
+          ]} />
+        )}
+        <Columns title="صافي المبيعات يومياً" labels={books.daily.map((d) => d.day.slice(5))} series={[{ name: 'صافي المبيعات', color: BRAND, values: books.daily.map((d) => d.net) }]} />
+        <BarList title="أعلى 10 مبيعاً (بالكمية)" rows={specs.topQty(books).rows.map((p) => ({ label: p.name, value: p.sold }))} />
+        <BarList title="أعلى 10 ربحاً (بالجنيه)" rows={specs.topProfit(books).rows.map((p) => ({ label: p.name, value: p.earned }))} />
+        <BarList title="الفلوس بتتصرف فين" rows={books.spend.map((s) => ({ label: s.name, value: s.total }))} />
+        <SpecTable spec={specs.types(data)} />
+      </div>
+    </>
+  );
+}
+
+const summaryDoc = ({ data, books }) => ({
+  title: 'ملخص الفترة',
+  kpis: kpiList(data).map(([label, value, type]) => [label, show(value, type || 'money')]),
+  tables: [
+    printTable(specs.income(data), { half: true }),
+    printTable(specs.methods(data), { half: true, bars: data.byMethod.map((m) => m.amount) }),
+    printTable(specs.topQty(books), { half: true }),
+    printTable(specs.topProfit(books), { half: true }),
+    printTable(specs.spendShort(books), { half: true }),
+    printTable(specs.types(data), { half: true }),
+    printTable(specs.monthlyShort(books)),
+  ],
+});
+
+// ===== التقفيل اليومي والشهري =====
+const DAILY = [
+  ['التاريخ', (d) => d.day], ['الوحدات', (d) => d.units, 'qty', true], ['صافي المبيعات', (d) => d.net, 'money', true],
+  ['كاش', (d) => d.cash, 'money', true], ['إلكتروني', (d) => d.electronic, 'money', true], ['تكلفة الخامات', (d) => d.cost, 'money', true],
+  ['المصروفات', (d) => d.expenses, 'money', true], ['المشتريات', (d) => d.purchases, 'money', true], ['صافي اليوم', (d) => d.profit, 'money', true],
+  ['عجز / زيادة', (d) => (d.closed ? d.cashDiff + d.electronicDiff : null), 'money', true], ['قفل بواسطة', (d) => (d.closed ? d.closedBy : 'لسه مفتوح')],
+];
+const DAILY_FULL = [
+  ['التاريخ', (d) => d.day], ['الوحدات', (d) => d.units, 'qty', true], ['المبيعات', (d) => d.gross, 'money', true], ['الخصومات', (d) => d.discount, 'money', true],
+  ['الضيافة', (d) => d.hospitality, 'money', true], ['المفروض في الخزنة', (d) => d.net, 'money', true], ['المفروض كاش', (d) => d.cash, 'money', true],
+  ['المفروض إلكتروني', (d) => d.electronic, 'money', true], ['تكلفة الخامات', (d) => d.cost, 'money', true], ['المصروفات', (d) => d.expenses, 'money', true],
+  ['المشتريات', (d) => d.purchases, 'money', true], ['كاش فعلي', (d) => d.actualCash, 'money', true], ['إلكتروني فعلي', (d) => d.actualElectronic, 'money', true],
+  ['المحصل', (d) => (d.closed ? d.actualCash + d.actualElectronic : null), 'money', true], ['عجز / زيادة', (d) => (d.closed ? d.cashDiff + d.electronicDiff : null), 'money', true],
+  ['فرق الكاش', (d) => (d.closed ? d.cashDiff : null), 'money', true], ['فرق الإلكتروني', (d) => (d.closed ? d.electronicDiff : null), 'money', true],
+  ['صافي اليوم', (d) => d.profit, 'money', true], ['قفل بواسطة', (d) => d.closedBy], ['ملاحظات', (d) => d.note],
+];
+const dailySpec = (books, full) => ({ title: 'التقفيل اليومي', note: 'صافي اليوم = صافي المبيعات − تكلفة الخامات − المصروفات. العجز بالسالب والزيادة بالموجب.', rows: books.daily, cols: full ? DAILY_FULL : DAILY });
+
+function Daily({ books }) {
+  const [full, setFull] = useState(false);
+  return (
+    <>
+      <label className="check inline"><input type="checkbox" checked={full} onChange={(e) => setFull(e.target.checked)} /> كل الأعمدة (زي الشيت)</label>
+      <SpecTable spec={dailySpec(books, full)} />
+    </>
+  );
+}
+
+const monthlySpec = (books) => ({ title: 'التقفيل الشهري', note: 'النسبة = صافي الربح ÷ صافي المبيعات. بعد الإهلاك = صافي الربح − إهلاك الأصول.', rows: books.monthly, cols: [
+  ['الشهر', (m) => monthName(m.month)], ['الوحدات', (m) => m.units, 'qty', true], ['صافي المبيعات', (m) => m.net, 'money', true], ['تكلفة الخامات', (m) => m.cost, 'money', true],
+  ['مجمل الربح', (m) => m.grossProfit, 'money', true], ['المصروفات', (m) => m.expenses, 'money', true], ['صافي الربح', (m) => m.profit, 'money', true], ['النسبة %', (m) => m.margin, 'pct'],
+  ['المشتريات', (m) => m.purchases, 'money', true], ['عجز / زيادة', (m) => m.cashDiff + m.electronicDiff, 'money', true], ['أيام اتقفلت', (m) => m.closedDays, 'qty', true],
+  ['الإهلاك', (m) => m.depreciation, 'money', true], ['بعد الإهلاك', (m) => m.afterDepreciation, 'money', true], ['شراء أصول', (m) => m.assetPurchases, 'money', true],
+] });
+
+// ===== الصرف =====
+const spendSpec = (books) => {
+  const months = books.monthly.map((m) => m.month);
+  const total = books.spend.reduce((s, r) => s + r.total, 0);
+  return { title: 'تحليل الصرف', note: 'المصروفات والمشتريات اللي اتدفعت في الفترة، موزعة على الشهور.', rows: books.spend, cols: [
+    ['البند', (r) => r.name], ['النوع', (r) => r.kind], ...months.map((m) => [monthName(m), (r) => r.months[m] || 0, 'money', true]),
+    ['الإجمالي', (r) => r.total, 'money', true], ['النسبة %', (r) => pct(r.total, total), 'pct']] };
+};
+
+function Spend({ books }) {
+  const total = books.spend.reduce((s, r) => s + r.total, 0);
+  const fixed = books.spend.filter((r) => r.kind === 'ثابت').reduce((s, r) => s + r.total, 0);
+  return (
+    <>
+      <div className="stats">
+        <div className="stat"><small>مصاريف ثابتة</small><b>{fmt(fixed)}</b></div>
+        <div className="stat"><small>مصاريف متغيرة ومشتريات</small><b>{fmt(total - fixed)}</b></div>
+        <div className="stat"><small>الإجمالي</small><b>{fmt(total)}</b></div>
+      </div>
+      <BarList title="الفلوس بتتصرف فين" rows={books.spend.map((s) => ({ label: s.name, value: s.total }))} />
+      <SpecTable spec={spendSpec(books)} />
+    </>
+  );
+}
+
+// ===== المنتجات والمخزون والمبيعات =====
+const productsSpec = (books) => ({ title: 'المنتجات والتكلفة', note: 'دوس على أي منتج تشوف وصفته', rows: books.products, cols: [
+  ['المنتج', (p) => p.name], ['القسم', (p) => p.category], ['سعر البيع', (p) => p.price || null, 'money'], ['تكلفة الوحدة', (p) => p.unitCost, 'money'],
+  ['ربح الوحدة', (p) => p.profit, 'money'], ['نسبة الربح %', (p) => p.margin, 'pct'], ['الكمية المباعة', (p) => p.sold, 'qty', true], ['إجمالي المبيعات', (p) => p.sales, 'money', true]] });
+
+function Products({ books }) {
+  const { run } = useUi();
+  const [recipe, setRecipe] = useState(null);
+  return (
+    <>
+      <SpecTable spec={productsSpec(books)} onRow={(i) => run(async () => setRecipe({ name: books.products[i].name, rows: await call('recipe', { id: books.products[i].id }) }))} />
+      {recipe && (
+        <Modal title={`وصفة ${recipe.name}`} onClose={() => setRecipe(null)}>
+          <SpecTable spec={{ rows: recipe.rows, cols: [['الخامة', (r) => r.name], ['الكمية', (r) => r.qty, 'qty'], ['الوحدة', (r) => r.unit], ['التكلفة', (r) => r.cost, 'money', true]] }} />
+        </Modal>
+      )}
+    </>
+  );
+}
+
+const stockSpec = (books) => ({ title: 'جرد الخامات', note: `قيمة المخزون: ${fmt(books.stock.reduce((s, i) => s + i.value, 0))} ج — تعديل الرصيد من الإعدادات ← المخزن`, rows: books.stock, cols: [
+  ['الخامة', (i) => i.name], ['الوحدة', (i) => i.unit], ['أول المدة', (i) => i.stock - i.purchased + i.consumed, 'qty'], ['المشتريات', (i) => i.purchased, 'qty'],
+  ['المستهلك', (i) => i.consumed, 'qty'], ['الرصيد الحالي', (i) => i.stock, 'qty'], ['حد الطلب', (i) => i.reorder_level, 'qty'], ['الحالة', (i) => (i.low ? 'اطلب' : '')],
+  ['سعر الوحدة', (i) => i.unit_cost, 'money'], ['قيمة المخزون', (i) => i.value, 'money', true]] });
+
+const salesSpec = (books) => ({ title: 'سجل المبيعات (آخر 2000 سطر)', rows: books.sales, cols: [
+  ['الوقت', (s) => s.at], ['أوردر', (s) => s.orderId], ['النوع', (s) => (s.tableNo ? `ترابيزة ${s.tableNo}` : s.type)], ['المنتج', (s) => s.name], ['الإضافات', (s) => s.options],
+  ['الكمية', (s) => s.qty, 'qty', true], ['السعر', (s) => s.price, 'money'], ['الإجمالي', (s) => s.total, 'money', true], ['تكلفة الخامات', (s) => s.cost, 'money', true], ['الدفع', (s) => s.methods || 'ضيافة']] });
+
+// ===== الأصول والسجل (بيتحملوا لوحدهم) =====
+const assetsSpec = (list) => ({ title: 'الأصول الثابتة', note: 'دوس على أصل علشان تمسحه', rows: list, cols: [
+  ['الأصل', (a) => a.name], ['الفئة', (a) => a.category], ['تاريخ الشراء', (a) => a.bought_on], ['التكلفة', (a) => a.cost, 'money', true], ['العمر (سنين)', (a) => a.life_years, 'qty'],
+  ['الإهلاك الشهري', (a) => a.monthly, 'money', true], ['شهور مضت', (a) => a.months, 'qty'], ['مجمع الإهلاك', (a) => a.accumulated, 'money', true],
+  ['القيمة الدفترية', (a) => a.bookValue, 'money', true], ['ملاحظات', (a) => a.note]] });
+
+function Assets() {
+  const { run, prompt } = useUi();
+  const empty = { name: '', category: '', boughtOn: today(), cost: '', lifeYears: '', note: '' };
+  const [list, setList] = useState(null);
+  const [form, setForm] = useState(null);
+  const load = () => run(async () => setList(await call('assets')));
+  useEffect(() => { load(); }, []);
+  if (!list) return <Loader />;
+  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  return (
+    <>
+      <div className="row"><button className="primary" onClick={() => setForm(empty)}>+ أصل جديد</button></div>
+      <SpecTable spec={assetsSpec(list)}
+        onRow={async (i) => { if (await prompt(`مسح "${list[i].name}"؟`, false)) run(async () => { await call('deleteAsset', { id: list[i].id }); load(); }); }} />
+      {form && (
+        <Modal title="أصل جديد" onClose={() => setForm(null)}>
+          <Field label="الأصل" value={form.name} onChange={set('name')} />
+          <Field label="الفئة" value={form.category} onChange={set('category')} />
+          <Field label="تاريخ الشراء" type="date" value={form.boughtOn} onChange={set('boughtOn')} />
+          <Field label="التكلفة" type="number" min="0" value={form.cost} onChange={set('cost')} />
+          <Field label="العمر الافتراضي (سنين)" type="number" min="0" value={form.lifeYears} onChange={set('lifeYears')} />
+          <Field label="المورد / ملاحظات" value={form.note} onChange={set('note')} />
+          <button className="primary" onClick={() => run(async () => { await call('saveAsset', form); setForm(null); load(); })}>حفظ</button>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+const auditSpec = (rows) => ({ title: 'سجل العمليات (آخر 500)', rows, cols: [['الوقت', (a) => a.at], ['المستخدم', (a) => a.user], ['العملية', (a) => a.action], ['التفاصيل', (a) => a.details]] });
+
+function Audit() {
+  const { run } = useUi();
+  const [rows, setRows] = useState(null);
+  useEffect(() => { run(async () => setRows(await call('audit'))); }, []);
+  return rows ? <SpecTable spec={auditSpec(rows)} /> : <Loader />;
+}
+
+// كل قسم: شكله على الشاشة + اللي بيتطبع
+const one = (spec) => ({ title: spec.title, tables: [printTable(spec)] });
+const SECTIONS = {
+  'الملخص': { view: Summary, doc: summaryDoc },
+  'التقفيل اليومي': { view: Daily, doc: ({ books }) => one(dailySpec(books, false)) },
+  'التقفيل الشهري': { view: ({ books }) => <SpecTable spec={monthlySpec(books)} />, doc: ({ books }) => one(monthlySpec(books)) },
+  'تحليل الصرف': { view: Spend, doc: ({ books }) => one(spendSpec(books)) },
+  'المبيعات': { view: ({ books }) => <SpecTable spec={salesSpec(books)} />, doc: ({ books }) => one(salesSpec(books)) },
+  'المنتجات': { view: Products, doc: ({ books }) => one(productsSpec(books)) },
+  'الخامات': { view: ({ books }) => <SpecTable spec={stockSpec(books)} />, doc: ({ books }) => one(stockSpec(books)) },
+  'الأصول': { view: Assets, doc: async () => one(assetsSpec(await call('assets'))) },
+  'سجل العمليات': { view: Audit, doc: async () => one(auditSpec(await call('audit'))) },
+};
+
+export const SUBS = Object.keys(SECTIONS);
+
+// في الإنجليزي التقرير المطبوع بيتترجم هو كمان
+const localize = (doc) => {
+  if (lang !== 'en') return { ...doc, dir: 'rtl' };
+  const t = (v) => (typeof v === 'string' ? tr(v) : v);
+  return {
+    ...doc, dir: 'ltr', title: t(doc.title), range: t(doc.range),
+    kpis: doc.kpis?.map(([l, v]) => [t(l), v]),
+    tables: doc.tables.map((x) => ({ ...x, title: t(x.title), headers: x.headers.map(t), rows: x.rows.map((r) => r.map(t)), totals: x.totals?.map(t) })),
+  };
+};
+
+export default function Reports({ sub }) {
+  const { run, toast } = useUi();
+  const [range, setRange] = useState(PRESETS[3][1]);
+  const section = SECTIONS[sub] ? sub : SUBS[0];
+  const [state, setState] = useState(null);
+  useEffect(() => {
+    setState(null);
+    run(async () => {
+      const [data, books] = await Promise.all([call('report', range), call('books', range)]);
+      setState({ data, books });
+    });
+  }, [range.from, range.to]);
+
+  const print = (paper) => run(async () => {
+    const doc = await SECTIONS[section].doc({ ...state, range });
+    await call('printReport', { paper, doc: localize({ ...doc, title: section === 'الملخص' ? doc.title : `تقرير ${doc.title}`, range: `من ${range.from} لـ ${range.to}` }) });
+  });
+  const View = SECTIONS[section].view;
+
+  return (
+    <div className="page reports">
+      <div className="toolbar card">
+        <div className="chips">
+          {PRESETS.map(([label, make]) => {
+            const r = make();
+            return <button key={label} className={r.from === range.from && r.to === range.to ? 'on' : ''} onClick={() => setRange(r)}>{label}</button>;
+          })}
+        </div>
+        <div className="row">
+          <label className="date"><span>من</span><input type="date" value={range.from} max={range.to} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} /></label>
+          <label className="date"><span>لـ</span><input type="date" value={range.to} min={range.from} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} /></label>
+          <span className="grow" />
+          <button disabled={!state} onClick={() => print('a4')}>🖨️ طباعة A4</button>
+          <button disabled={!state} onClick={() => print('slip')}>🧾 طباعة ريسيت</button>
+          <button className="primary" onClick={() => run(async () => { if (await call('exportReport', range)) toast('اتحفظ'); })}>تصدير Excel</button>
+        </div>
+      </div>
+      {state ? <View data={state.data} books={state.books} /> : <Loader />}
+    </div>
+  );
+}
