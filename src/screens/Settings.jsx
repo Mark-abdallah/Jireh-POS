@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Field, Modal, call, useUi, shrinkImage } from '../ui';
-import { applyTheme, brandColorOf, parseTheme } from '../theme';
+import { applyTheme, brandColorOf, parseTheme, removeBackground } from '../theme';
+import { AnimatedLogo } from '../Logo';
 
 function General() {
   const { run, toast } = useUi();
   const [form, setForm] = useState(null);
   const [printers, setPrinters] = useState([]);
+  const [preview, setPreview] = useState(0);
   useEffect(() => {
     run(async () => {
       const saved = await call('settings');
@@ -34,8 +36,9 @@ function General() {
         <div className="row">
           {form.logo ? <img className="logo-preview" src={form.logo} alt="" /> : <small>مفيش شعار — هيتكتب اسم المحل مكانه</small>}
           <label className="button">{form.logo ? 'تغيير الشعار' : 'رفع شعار'}
-            <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files[0]; e.target.value = ''; if (f) run(async () => { const logo = await shrinkImage(f, 400, 'image/png'); setForm((x) => ({ ...x, logo })); await fromLogo(logo); }); }} />
+            <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files[0]; e.target.value = ''; if (f) run(async () => { const logo = await removeBackground(await shrinkImage(f, 400, 'image/png')); setForm((x) => ({ ...x, logo })); await fromLogo(logo); }); }} />
           </label>
+          {form.logo && <button type="button" onClick={() => setPreview(preview + 1)}>شوف الحركة</button>}
           {form.logo && <button type="button" onClick={() => setForm({ ...form, logo: '' })}>شيل الشعار</button>}
         </div>
       </div>
@@ -49,6 +52,12 @@ function General() {
       </div>
       <Field label="التليفون (على إيصال الزبون)" value={form.phone} onChange={set('phone')} />
       <Field label="العنوان (على إيصال الزبون)" value={form.address} onChange={set('address')} />
+      {preview > 0 && (
+        <Modal title="الشاشة الافتتاحية" onClose={() => setPreview(0)}>
+          <div className="loader full preview-splash"><AnimatedLogo key={preview} brand={{ name: form.cafeName, logo: form.logo }} /></div>
+          <button type="button" onClick={() => setPreview(preview + 1)}>تاني</button>
+        </Modal>
+      )}
       <h3>الإيصال والطابعات</h3>
       <Field label="سطر آخر الإيصال" value={form.footer} onChange={set('footer')} />
       <label className="field"><span>عرض ورق الطابعة</span>

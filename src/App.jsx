@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Ui, Modal, call, can, shrinkImage } from './ui';
-import { applyTheme, brandColorOf } from './theme';
+import { applyTheme, brandColorOf, removeBackground } from './theme';
 import { isTablet } from './transport';
 import Purchases from './screens/Purchases';
 import Hr, { SUBS as hrSubs } from './screens/Hr';
@@ -11,7 +11,7 @@ import Drawer from './screens/Drawer';
 import Reports, { SUBS as reportSubs } from './screens/Reports';
 import Settings, { SUBS as settingsSubs } from './screens/Settings';
 import Sales, { SUBS as salesSubs } from './screens/Sales';
-import { Loader, Brand, setBrand } from './Logo';
+import { Loader, Brand, setBrand, hasLogo } from './Logo';
 import { lang, toggleLang } from './i18n';
 import Payroll, { SUBS as payrollSubs } from './screens/Payroll';
 import Recipes, { SUBS as recipeSubs } from './screens/Recipes';
@@ -126,7 +126,7 @@ function Login({ status, onDone, run }) {
   // أول تشغيل: الشعار بيتحط والألوان بتتاخد منه، وتقدر تغيّر اللون
   const pickColor = (c) => { setColor(c); applyTheme(c ? { brand: c } : null); };
   const pickLogo = (file) => run(async () => {
-    const image = await shrinkImage(file, 400, 'image/png');
+    const image = await removeBackground(await shrinkImage(file, 400, 'image/png'));
     setLogo(image);
     pickColor(await brandColorOf(image) || '');
   });
@@ -196,7 +196,8 @@ export default function App() {
 
   const [intro, setIntro] = useState(true);
   useEffect(() => {
-    const timer = setTimeout(() => setIntro(false), 1800);
+    // الشعار المرسوم محتاج وقت أطول علشان يكمل
+    const timer = setTimeout(() => setIntro(false), hasLogo() ? 3200 : 1800);
     return () => clearTimeout(timer);
   }, []);
 

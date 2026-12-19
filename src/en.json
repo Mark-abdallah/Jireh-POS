@@ -856,5 +856,8 @@
  "لون القائمة": "Menu color",
  "خد الألوان من الشعار": "Take colors from logo",
  "الألوان الأصلية": "Default colors",
- "الألوان لازم تكون بالشكل #rrggbb": "Colors must be in #rrggbb format"
+ "الألوان لازم تكون بالشكل #rrggbb": "Colors must be in #rrggbb format",
+ "شوف الحركة": "Preview animation",
+ "الشاشة الافتتاحية": "Opening screen",
+ "تاني": "Again"
 }
