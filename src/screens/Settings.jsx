@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Field, Modal, call, useUi, shrinkImage } from '../ui';
+import { applyTheme, brandColorOf, parseTheme } from '../theme';
 
 function General() {
   const { run, toast } = useUi();
@@ -7,12 +8,16 @@ function General() {
   const [printers, setPrinters] = useState([]);
   useEffect(() => {
     run(async () => {
-      setForm({ cafeName: '', phone: '', address: '', logo: '', footer: 'شكراً لزيارتكم', width: '80', cashierPrinter: '', kitchenPrinter: '', a4Printer: '', tableCount: 20, ...(await call('settings')) });
+      const saved = await call('settings');
+      setForm({ cafeName: '', phone: '', address: '', logo: '', footer: 'شكراً لزيارتكم', width: '80', cashierPrinter: '', kitchenPrinter: '', a4Printer: '', tableCount: 20, ...saved, theme: parseTheme(saved.theme) });
       setPrinters(await call('printers'));
     });
   }, []);
   if (!form) return null;
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  // الألوان بتتجرب على الشاشة على طول، وبتتحفظ مع حفظ
+  const setTheme = (theme) => { applyTheme(theme); setForm((f) => ({ ...f, theme })); };
+  const fromLogo = async (logo) => { const c = logo && await brandColorOf(logo); setTheme(c ? { brand: c } : null); };
   const printer = (key, label) => (
     <label className="field"><span>{label}</span>
       <select value={form[key]} onChange={set(key)}>
@@ -29,9 +34,17 @@ function General() {
         <div className="row">
           {form.logo ? <img className="logo-preview" src={form.logo} alt="" /> : <small>مفيش شعار — هيتكتب اسم المحل مكانه</small>}
           <label className="button">{form.logo ? 'تغيير الشعار' : 'رفع شعار'}
-            <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files[0]; e.target.value = ''; if (f) run(async () => setForm({ ...form, logo: await shrinkImage(f, 400, 'image/png') })); }} />
+            <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files[0]; e.target.value = ''; if (f) run(async () => { const logo = await shrinkImage(f, 400, 'image/png'); setForm((x) => ({ ...x, logo })); await fromLogo(logo); }); }} />
           </label>
           {form.logo && <button type="button" onClick={() => setForm({ ...form, logo: '' })}>شيل الشعار</button>}
+        </div>
+      </div>
+      <div className="field"><span>ألوان البرنامج</span>
+        <div className="row">
+          <label className="color-pick">اللون الأساسي <input type="color" value={form.theme?.brand || '#97432a'} onChange={(e) => setTheme({ ...form.theme, brand: e.target.value })} /></label>
+          <label className="color-pick">لون القائمة <input type="color" value={form.theme?.side || '#2f2219'} onChange={(e) => setTheme({ brand: form.theme?.brand || '#97432a', side: e.target.value })} /></label>
+          {form.logo && <button type="button" onClick={() => run(() => fromLogo(form.logo))}>خد الألوان من الشعار</button>}
+          {form.theme && <button type="button" onClick={() => setTheme(null)}>الألوان الأصلية</button>}
         </div>
       </div>
       <Field label="التليفون (على إيصال الزبون)" value={form.phone} onChange={set('phone')} />

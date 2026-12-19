@@ -847,5 +847,14 @@
  "الشعار لازم يكون صورة أصغر من 300 كيلو": "The logo must be an image under 300 KB",
  "الإصدار:": "Version:",
  "التحديث: سطّب الـ Setup الجديد فوق القديم. البيانات والتفعيل بيفضلوا زي ما هم، وبنحفظ نسخة احتياطية أوتوماتيك قبل أول تشغيل للإصدار الجديد.": "Updating: install the new Setup over the old one. Data and activation stay as they are, and a backup is saved automatically before the new version first runs.",
- "دليل الاستخدام": "User guide"
+ "دليل الاستخدام": "User guide",
+ "أول تشغيل: حط هوية المحل (الاسم والشعار) واعمل حساب صاحب البيزنس — مفتوح له كل حاجة وبيحدد صلاحيات الباقيين": "First run: set the shop's identity (name and logo) and create the business owner account — it can do everything and sets everyone else's permissions",
+ "شعار المحل — بيظهر في الشاشة الافتتاحية والإيصالات، وألوان البرنامج بتتاخد منه": "Shop logo — shown on the opening screen and receipts; the program's colors are taken from it",
+ "اختار صورة الشعار": "Choose logo image",
+ "اللون الأساسي": "Main color",
+ "ألوان البرنامج": "Program colors",
+ "لون القائمة": "Menu color",
+ "خد الألوان من الشعار": "Take colors from logo",
+ "الألوان الأصلية": "Default colors",
+ "الألوان لازم تكون بالشكل #rrggbb": "Colors must be in #rrggbb format"
 }

@@ -1,9 +1,9 @@
 {
-  "name": "jireh-pos",
-  "productName": "Jireh POS",
-  "version": "1.1.0",
-  "description": "Jireh cafe point of sale",
-  "author": "Jireh",
+  "name": "cafe-pos",
+  "productName": "Cafe POS",
+  "version": "1.0.0",
+  "description": "Point of sale for cafes",
+  "author": "Cafe POS",
   "private": true,
   "main": "electron/main.js",
   "scripts": {
@@ -13,8 +13,8 @@
     "license": "node tools/license.js"
   },
   "build": {
-    "appId": "com.jireh.pos",
-    "productName": "Jireh POS",
+    "appId": "com.cafepos.app",
+    "productName": "Cafe POS",
     "files": [
       "electron/**",
       "dist/**",
@@ -28,10 +28,10 @@
       "target": "nsis"
     },
     "nsis": {
-      "artifactName": "JirehPOS-Setup.exe",
+      "artifactName": "CafePOS-Setup.exe",
       "oneClick": true,
       "createDesktopShortcut": "always",
-      "shortcutName": "Jireh POS",
+      "shortcutName": "Cafe POS",
       "deleteAppDataOnUninstall": false
     },
     "electronFuses": {
@@ -54,5 +54,6 @@
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
     "vite": "^8.4.2"
-  }
+  },
+  "dataFolder": "CafePOS"
 }

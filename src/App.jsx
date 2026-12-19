@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Ui, Modal, call, can } from './ui';
+import { Ui, Modal, call, can, shrinkImage } from './ui';
+import { applyTheme, brandColorOf } from './theme';
 import { isTablet } from './transport';
 import Purchases from './screens/Purchases';
 import Hr, { SUBS as hrSubs } from './screens/Hr';
@@ -10,7 +11,7 @@ import Drawer from './screens/Drawer';
 import Reports, { SUBS as reportSubs } from './screens/Reports';
 import Settings, { SUBS as settingsSubs } from './screens/Settings';
 import Sales, { SUBS as salesSubs } from './screens/Sales';
-import { Logo, Loader, Brand } from './Logo';
+import { Loader, Brand, setBrand } from './Logo';
 import { lang, toggleLang } from './i18n';
 import Payroll, { SUBS as payrollSubs } from './screens/Payroll';
 import Recipes, { SUBS as recipeSubs } from './screens/Recipes';
@@ -120,6 +121,15 @@ function AskModal({ ask, done }) {
 function Login({ status, onDone, run }) {
   const [name, setName] = useState(status.needsSetup ? 'صاحب المحل' : status.users[0]?.name);
   const [shopName, setShopName] = useState('');
+  const [logo, setLogo] = useState('');
+  const [color, setColor] = useState('');
+  // أول تشغيل: الشعار بيتحط والألوان بتتاخد منه، وتقدر تغيّر اللون
+  const pickColor = (c) => { setColor(c); applyTheme(c ? { brand: c } : null); };
+  const pickLogo = (file) => run(async () => {
+    const image = await shrinkImage(file, 400, 'image/png');
+    setLogo(image);
+    pickColor(await brandColorOf(image) || '');
+  });
   const [pin, setPin] = useState('');
   const [confirm, setConfirm] = useState('');
   const submit = (e) => {
@@ -127,7 +137,7 @@ function Login({ status, onDone, run }) {
     run(async () => {
       if (status.needsSetup) {
         if (pin !== confirm) throw new Error('الرقمين مش زي بعض');
-        await call('setup', { name, pin, shopName });
+        await call('setup', { name, pin, shopName, logo, theme: color ? { brand: color } : null });
       }
       await call('login', { name, pin });
       onDone();
@@ -136,11 +146,19 @@ function Login({ status, onDone, run }) {
   };
   return (
     <form className="login" onSubmit={submit}>
-      {status.brand?.name || status.brand?.logo ? <Brand brand={status.brand} className="login-brand" /> : <Logo animate />}
+      <Brand brand={status.needsSetup ? { name: shopName, logo } : status.brand} className="login-brand" />
       {status.needsSetup ? (
         <>
-          <p>أول تشغيل: اكتب اسم المحل واعمل حساب صاحب البيزنس — مفتوح له كل حاجة وبيحدد صلاحيات الباقيين</p>
+          <p>أول تشغيل: حط هوية المحل (الاسم والشعار) واعمل حساب صاحب البيزنس — مفتوح له كل حاجة وبيحدد صلاحيات الباقيين</p>
           <label className="field"><span>اسم المحل</span><input value={shopName} onChange={(e) => setShopName(e.target.value)} autoFocus /></label>
+          <div className="field"><span>شعار المحل — بيظهر في الشاشة الافتتاحية والإيصالات، وألوان البرنامج بتتاخد منه</span>
+            <div className="row">
+              <label className="button">{logo ? 'تغيير الشعار' : 'اختار صورة الشعار'}
+                <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files[0]; e.target.value = ''; if (f) pickLogo(f); }} />
+              </label>
+              {logo && <label className="color-pick">اللون الأساسي <input type="color" value={color || '#97432a'} onChange={(e) => pickColor(e.target.value)} /></label>}
+            </div>
+          </div>
           <label className="field"><span>اسم صاحب البيزنس</span><input value={name} onChange={(e) => setName(e.target.value)} /></label>
         </>
       ) : (
@@ -182,7 +200,7 @@ export default function App() {
     return () => clearTimeout(timer);
   }, []);
 
-  const refresh = () => run(async () => setStatus(await call('status')));
+  const refresh = () => run(async () => { const s = await call('status'); if (!s.needsSetup) setBrand(s.brand); setStatus(s); });
   useEffect(() => { refresh(); }, []);
   // الإعدادات بتبعت ده لما الاسم أو الشعار يتغير
   useEffect(() => { const f = () => refresh(); window.addEventListener('brand-changed', f); return () => window.removeEventListener('brand-changed', f); }, []);

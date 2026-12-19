@@ -19,7 +19,10 @@ let gate = null;
 let licensed = null;
 
 // JIREH_DATA_DIR للتجربة من غير ما نلمس بيانات المحل
-app.setPath('userData', process.env.JIREH_DATA_DIR || path.join(app.getPath('appData'), 'JirehPOS'));
+// فولدر بيانات البرنامج: نسخة منفصلة عن Jireh POS القديمة اللي على جهاز الكافيه، فمش بيلمسها.
+// اسمه مينفعش يتغير بعد ما أول محل يشتغل، وإلا المحلات هتفتح فاضية بعد التحديث
+const { dataFolder } = require('../package.json');
+app.setPath('userData', process.env.JIREH_DATA_DIR || path.join(app.getPath('appData'), dataFolder));
 if (!app.requestSingleInstanceLock()) app.exit(0);
 app.on('second-instance', () => { if (win) { win.restore(); win.focus(); } });
 
@@ -58,8 +61,8 @@ const sendToPrinter = (contents, printer, pageSize, landscape = false) => new Pr
 });
 
 // شريط المعاينة: روابط عادية علشان الصفحة من غير جافاسكريبت، ومبيتطبعش
-const PREVIEW_BAR = `<style>.pv{position:fixed;top:0;left:0;right:0;display:flex;gap:8px;justify-content:center;padding:8px;background:#3b2a20}
-.pv a{color:#fff;background:#9a4429;padding:8px 22px;border-radius:8px;text-decoration:none;font:600 15px Tahoma}.pv a.no{background:#777}
+const PREVIEW_BAR = `<style>.pv{position:fixed;top:0;left:0;right:0;display:flex;gap:8px;justify-content:center;padding:8px;background:#333}
+.pv a{color:#fff;background:#1f6f43;padding:8px 22px;border-radius:8px;text-decoration:none;font:600 15px Tahoma}.pv a.no{background:#777}
 @media screen{body{padding-top:62px!important}}@media print{.pv{display:none!important}}</style>
 <div class="pv"><a href="https://jireh.invalid/print">🖨️ طباعة</a><a class="no" href="https://jireh.invalid/close">إغلاق</a></div>`;
 
@@ -316,7 +319,7 @@ function openWindow(search) {
     width: 1366,
     height: 800,
     show: false,
-    title: 'Jireh POS',
+    title: app.getName(),
     webPreferences: { preload: path.join(__dirname, 'preload.js') },
   });
   win.maximize();
@@ -354,13 +357,6 @@ app.whenReady().then(async () => {
       }
     },
   });
-  // المحل اللي كان شغال قبل ما الشعار يبقى متغير بياخد شعاره القديم مرة واحدة.
-  // المحل الجديد بيبدأ فاضي ويحط اسمه وشعاره ومنيوه بنفسه
-  if (!db.prepare("SELECT 1 FROM settings WHERE key='logo'").get()) {
-    const existing = db.prepare('SELECT 1 FROM users LIMIT 1').get();
-    db.prepare('INSERT INTO settings VALUES (?,?)').run('logo', existing ? receipts.LOGO : '');
-    if (existing) db.prepare("INSERT INTO settings VALUES ('cafeName','Jireh') ON CONFLICT(key) DO NOTHING").run();
-  }
   dailyBackup();
   syncServer();
   openWindow();

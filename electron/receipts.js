@@ -1,13 +1,13 @@
 // قوالب الإيصالات (HTML) — العربي بيطلع مظبوط لأن الطباعة من خلال ويندوز
-const fs = require('node:fs');
-const path = require('node:path');
-const LOGO = `data:image/png;base64,${fs.readFileSync(path.join(__dirname, 'logo.png')).toString('base64')}`;
 // شعار المحل لو اترفع، ولو مفيش بنكتب اسمه
 const shopLogo = (settings) => settings.logo || '';
 const logo = (settings) => (shopLogo(settings)
   ? `<div class="c"><img src="${shopLogo(settings)}" alt="${esc(settings.cafeName)}" style="max-width:75%;max-height:30mm"></div>`
   : `<div class="c" style="font-size:22px;font-weight:bold">${esc(settings.cafeName)}</div>`);
 const contact = (settings) => [settings.address, settings.phone].filter(Boolean).map((l) => `<div class="c" style="font-size:11px">${esc(l)}</div>`).join('');
+const { productName } = require('../package.json');
+// لون المحل في التقارير (بيتاخد من الهوية)، ومن غير هوية لون محايد
+const accentOf = (settings) => { try { const c = JSON.parse(settings.theme || 'null')?.brand; return /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#444444'; } catch { return '#444444'; } };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n = (v) => (Number(v) || 0).toFixed(2);
 
@@ -132,6 +132,7 @@ const isNeg = (v) => /^-\d/.test(String(v));
 const num = (v) => (/^-?[\d.,]+%?$/.test(String(v)) ? `<span dir="ltr">${esc(v)}</span>` : esc(v));
 
 function reportA4(doc, settings, landscape = false) {
+  const accent = accentOf(settings);
   const dir = doc.dir === 'ltr' ? 'ltr' : 'rtl';
   const cell = (v, isNum, tag = 'td') => `<${tag} class="${isNum ? 'num' : ''}${isNeg(v) ? ' neg' : ''}">${num(v)}</${tag}>`;
   const table = (t) => {
@@ -155,26 +156,26 @@ ${t.totals ? `<tfoot><tr>${t.totals.map((c, j) => cell(c, numeric(j))).join('')}
 @page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:11mm 10mm}
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box}
 body{font-family:Tahoma,Arial,sans-serif;font-size:${landscape ? 10.5 : 11.5}px;color:#1d1612;margin:0}
-header{display:flex;justify-content:space-between;align-items:center;border-bottom:2.5px solid #97432a;padding-bottom:7px;margin-bottom:8px}
-header img{height:19mm}h1{font-size:19px;margin:0 0 3px;color:#97432a}.meta{color:#555;font-size:11px;line-height:1.5}
+header{display:flex;justify-content:space-between;align-items:center;border-bottom:2.5px solid ${accent};padding-bottom:7px;margin-bottom:8px}
+header img{height:19mm}h1{font-size:19px;margin:0 0 3px;color:${accent}}.meta{color:#555;font-size:11px;line-height:1.5}
 .kpis{display:grid;grid-template-columns:repeat(${landscape ? 6 : 4},1fr);gap:5px;margin:6px 0}
 .kpi{border:1px solid #d9cbb8;border-radius:5px;padding:5px 8px;background:#fbf7f0;break-inside:avoid}
 .kpi small{display:block;color:#6b5443;font-size:9.5px}.kpi b{font-size:14px;white-space:nowrap}
 section{break-inside:auto;margin-top:10px}
-h2{font-size:12.5px;margin:0 0 4px;color:#3a2a1f;border-inline-start:3px solid #97432a;padding-inline-start:6px;break-after:avoid}
+h2{font-size:12.5px;margin:0 0 4px;color:#3a2a1f;border-inline-start:3px solid ${accent};padding-inline-start:6px;break-after:avoid}
 table{width:100%;border-collapse:collapse}thead{display:table-header-group}tfoot{display:table-row-group}
 th{background:#efe4d4;font-weight:bold}th,td{border:1px solid #cdbfae;padding:3px 5px;text-align:start;vertical-align:top}
 .num{text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}
 tbody tr:nth-child(even) td{background:#faf6ef}tfoot td{font-weight:bold;background:#efe4d4}tr{break-inside:avoid}
 .neg{color:#b3261e}.empty{text-align:center;color:#777}
-.barcell{width:24%}.bar{background:#efe4d4;height:8px;border-radius:4px}.bar i{display:block;height:100%;background:#97432a;border-radius:4px}
+.barcell{width:24%}.bar{background:#eee;height:8px;border-radius:4px}.bar i{display:block;height:100%;background:${accent};border-radius:4px}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-items:start}
 footer{margin-top:12px;color:#777;font-size:9.5px;display:flex;justify-content:space-between;border-top:1px solid #ddd;padding-top:4px}
 </style><body>
 <header><div><h1>${esc(doc.title)}</h1><div class="meta">${esc(doc.range)}<br>${esc(settings.cafeName)}</div></div>${shopLogo(settings) ? `<img src="${shopLogo(settings)}" alt="">` : ''}</header>
 ${doc.kpis?.length ? `<div class="kpis">${doc.kpis.map(([l, v]) => `<div class="kpi"><small>${esc(l)}</small><b class="${isNeg(v) ? 'neg' : ''}">${num(v)}</b></div>`).join('')}</div>` : ''}
 ${body}
-<footer><span>Jireh POS</span><span>${esc(printed)}</span></footer>
+<footer><span>${esc(productName)}</span><span>${esc(printed)}</span></footer>
 </body></html>`;
 }
 
@@ -200,4 +201,4 @@ ${doc.kpis?.length ? `<hr><table>${doc.kpis.map(([l, v]) => line(esc(l), v)).joi
 ${doc.tables.map(table).join('')}<hr>`, settings, dir);
 }
 
-module.exports = { LOGO, reportA4, reportSlip, daySlip, kitchen, customer, shift, salary, rent, daily, qrSheet };
+module.exports = { reportA4, reportSlip, daySlip, kitchen, customer, shift, salary, rent, daily, qrSheet };
