@@ -3,7 +3,7 @@
 const GENERAL = 'مورد عام';
 // سعر الوحدة لو بعد عن آخر سعر بأكتر من كده يبقى غالباً الكمية أو المبلغ غلط
 
-module.exports = ({ db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user, isBoss, can, policy }) => {
+module.exports = ({ db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user, isBoss, can, policy, setCost, proof }) => {
   const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
 
   function parseLines(lines) {
@@ -30,14 +30,27 @@ module.exports = ({ db, all, get, run, log, fail, amountOf, money, stamp, localD
   }
 
   // نفس الحسابات اللي بتظهر للكاشير قبل الحفظ علشان يراجعها
-  function review({ supplierId, lines, payments, invoiceTotal, dueOn }) {
+  function review({ supplierId, lines, payments, invoiceTotal, dueOn, discount: discountValue }) {
+    const tolerance = policy.read().priceTolerance / 100;
     const general = !supplierId;
     const supplier = general ? null : get('SELECT * FROM suppliers WHERE id=?', Number(supplierId)) || fail('اختار المورد');
     const parsed = parseLines(lines);
-    const total = money(parsed.reduce((s, l) => s + l.total, 0));
-    // مراجعة الإجمالي: اللي مكتوب على الفاتورة الورق لازم يساوي مجموع الأصناف
+    const gross = money(parsed.reduce((s, l) => s + l.total, 0));
+    // خصم المورد على إجمالي الفاتورة: بيتوزع على الأصناف علشان سعر الوحدة يطلع بعد الخصم
+    const discount = amountOf(discountValue || 0, 'الخصم');
+    if (discount && discount >= gross) fail('الخصم أكبر من الفاتورة');
+    const total = money(gross - discount);
+    const factor = total / gross;
+    for (const l of parsed) {
+      if (!l.ing) continue;
+      l.unitPrice = (l.total * factor) / l.qty;
+      const prev = l.ing.unit_cost;
+      l.unusual = prev > 0 && Math.abs(l.unitPrice - prev) > prev * tolerance;
+      l.changed = prev > 0 && Math.abs(l.unitPrice - prev) > prev * 0.005;
+    }
+    // مراجعة الإجمالي: اللي مكتوب على الفاتورة الورق (بعد الخصم) لازم يساوي مجموع الأصناف ناقص الخصم
     const paper = amountOf(invoiceTotal, 'إجمالي الفاتورة');
-    if (money(paper) !== total) fail(`إجمالي الفاتورة (${paper}) مش زي مجموع الأصناف (${total}) — راجع الأسعار`);
+    if (money(paper) !== total) fail(`إجمالي الفاتورة (${paper}) مش زي مجموع الأصناف${discount ? ` بعد الخصم (${total})` : ` (${total})`} — راجع الأسعار`);
     const paid = Object.entries(payments || {})
       .map(([method, amount]) => ({ method, amount: amountOf(amount || 0, `مبلغ ${method}`) }))
       .filter((p) => p.amount > 0);
@@ -50,25 +63,28 @@ module.exports = ({ db, all, get, run, log, fail, amountOf, money, stamp, localD
       if (!isDate(dueOn)) fail('اختار هتدفع الآجل امتى');
       if (dueOn < localDate()) fail('ميعاد السداد عدّى');
     }
-    return { general, supplier, parsed, total, paid, paidTotal, credit };
+    return { general, supplier, parsed, total, gross, discount, paid, paidTotal, credit };
   }
 
   function addPurchase(args) {
-    const { general, supplier, parsed, total, paid, paidTotal, credit } = review(args);
+    const { general, supplier, parsed, total, gross, discount, paid, paidTotal, credit } = review(args);
+    const photo = proof(args.photo, 'purchase');
     const name = general ? (String(args.storeName || '').trim() ? `${GENERAL} — ${String(args.storeName).trim()}` : GENERAL) : supplier.name;
     const shift = currentShift();
     const note = String(args.note || '').trim();
     const due = credit > 0 ? args.dueOn : null;
-    const id = Number(run('INSERT INTO purchases (supplier_id, supplier_name, total, paid, payments, due_on, note, shift_id, at, by) VALUES (?,?,?,?,?,?,?,?,?,?)',
-      supplier?.id ?? null, name, total, paidTotal, JSON.stringify(paid), due, note, shift.id, stamp(), user().name).lastInsertRowid);
+    const id = Number(run('INSERT INTO purchases (supplier_id, supplier_name, total, paid, payments, due_on, note, shift_id, at, by, discount, photo) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+      supplier?.id ?? null, name, total, paidTotal, JSON.stringify(paid), due, note, shift.id, stamp(), user().name, discount, photo).lastInsertRowid);
     const boss = isBoss();
     const unusual = [];
     for (const l of parsed) {
-      run('INSERT INTO purchase_lines (purchase_id, ingredient_id, item, unit, qty, total, unusual) VALUES (?,?,?,?,?,?,?)', id, l.ing?.id ?? null, l.item, l.unit, l.qty, l.total, l.unusual ? 1 : 0);
+      // الكاشير بيدخل الفاتورة زي ما هي، وأي سعر اتغير عن آخر توريد بيستنى مراجعة المحاسب أو صاحب الكافيه
+      const review = l.changed ? (boss ? 'approved' : 'pending') : null;
+      run('INSERT INTO purchase_lines (purchase_id, ingredient_id, item, unit, qty, total, unusual, prev_cost, unit_price, changed, review, reviewed_by, reviewed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        id, l.ing?.id ?? null, l.item, l.unit, l.qty, l.total, l.unusual ? 1 : 0, l.ing?.unit_cost ?? null, l.unitPrice, l.changed ? 1 : 0, review, review === 'approved' ? user().name : null, review === 'approved' ? stamp() : null);
       if (!l.ing) continue;
       moveStock(l.ing.id, l.qty, { invoiceId: id });
-      // السعر الغريب من الكاشير ميغيرش التكلفة لحد ما المحاسب يراجعه
-      if (!l.unusual || boss) run('UPDATE ingredients SET unit_cost=? WHERE id=?', l.unitPrice, l.ing.id);
+      if (!l.changed || boss) setCost(l.ing.id, l.unitPrice, 'purchase', id);
       if (l.unusual) unusual.push(`${l.item}: ${money(l.unitPrice)} ج/${l.unit} بدل ${money(l.ing.unit_cost)}`);
     }
     // كل طريقة دفع بتتسجل مصروف لوحدها علشان الدرج والتقارير
@@ -82,8 +98,8 @@ module.exports = ({ db, all, get, run, log, fail, amountOf, money, stamp, localD
       run('INSERT INTO supplier_txns (supplier_id, item, qty, total, paid, method, note, at, by, due_on, purchase_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
         supplier.id, `فاتورة #${id} (${parsed.length} صنف)`, null, total, paidTotal, paid.map((p) => `${p.method} ${p.amount}`).join(' + '), note, stamp(), user().name, due || '', id);
     }
-    log('فاتورة مشتريات', `#${id} ${name}: ${total} — مدفوع ${paidTotal}${credit ? ` وآجل ${credit} لحد ${due}` : ''}`);
-    return { id, total, paid: paidTotal, credit, unusual };
+    log('فاتورة مشتريات', `#${id} ${name}: ${total}${discount ? ` بعد خصم ${discount}` : ''} — مدفوع ${paidTotal}${credit ? ` وآجل ${credit} لحد ${due}` : ''}`);
+    return { id, total, paid: paidTotal, credit, unusual, changed: parsed.filter((l) => l.changed).length };
   }
 
   function invoices() {
@@ -95,7 +111,7 @@ module.exports = ({ db, all, get, run, log, fail, amountOf, money, stamp, localD
       payments: JSON.parse(p.payments || '[]'),
       credit: money(p.total - p.paid),
       locked: !!p.closed_at,
-      lines: all('SELECT item, unit, qty, total, unusual FROM purchase_lines WHERE purchase_id=? ORDER BY id', p.id),
+      lines: all('SELECT id, item, unit, qty, total, unusual, prev_cost, unit_price, changed, review, reviewed_by, review_note FROM purchase_lines WHERE purchase_id=? ORDER BY id', p.id),
     }));
   }
 
@@ -107,15 +123,23 @@ module.exports = ({ db, all, get, run, log, fail, amountOf, money, stamp, localD
         ingredients: all('SELECT id, name, unit, unit_cost FROM ingredients ORDER BY name'),
         methods: METHODS,
         general: GENERAL,
-        tolerance: policy.read().priceTolerance,
+       tolerance: policy.read().priceTolerance,
         canPickDrawer: can('expenses'),
+        requirePhotos: get("SELECT value FROM settings WHERE key='requirePhotos'")?.value !== '0',
         invoices: invoices(),
       })],
       checkPurchase: ['cashier', (args) => {
         const r = review(args);
-        return { total: r.total, paid: r.paidTotal, credit: r.credit, unusual: r.parsed.filter((l) => l.unusual).map((l) => `${l.item}: ${money(l.unitPrice)} ج/${l.unit} بدل ${money(l.ing.unit_cost)}`) };
+        return { total: r.total, gross: r.gross, discount: r.discount, paid: r.paidTotal, credit: r.credit, changed: r.parsed.filter((l) => l.changed).map((l) => `${l.item}: ${money(l.ing.unit_cost)} ← ${money(l.unitPrice)} ج/${l.unit}`), unusual: r.parsed.filter((l) => l.unusual).map((l) => `${l.item}: ${money(l.unitPrice)} ج/${l.unit} بدل ${money(l.ing.unit_cost)}`) };
       }],
       addPurchase: ['cashier', (args) => tx(db, () => addPurchase(args))],
+      // المحاسب أو صاحب الكافيه: السعر الجديد يتضاف لتسعيرنا بعد الرجوع للمورد، أو يتسيب القديم
+      reviewPriceLine: ['accountant', ({ lineId, approve, note }) => tx(db, () => {
+        const l = get("SELECT l.*, p.supplier_name FROM purchase_lines l JOIN purchases p ON p.id=l.purchase_id WHERE l.id=? AND l.review='pending'", lineId) || fail('السطر ده اتراجع خلاص');
+        run('UPDATE purchase_lines SET review=?, reviewed_by=?, reviewed_at=?, review_note=? WHERE id=?', approve ? 'approved' : 'rejected', user().name, stamp(), String(note || ''), l.id);
+        if (approve) setCost(l.ingredient_id, l.unit_price, 'purchase', l.purchase_id, `اعتماد بعد المراجعة${note ? ` — ${note}` : ''}`);
+        log(approve ? 'اعتماد سعر مورد' : 'رفض سعر مورد', `${l.item} (${l.supplier_name}): ${money(l.prev_cost)} ← ${money(l.unit_price)}${note ? ` — ${note}` : ''}`);
+      })],
       voidPurchase: ['cashier', ({ id, reason }) => tx(db, () => {
         const p = get('SELECT * FROM purchases WHERE id=? AND voided=0', id) || fail('الفاتورة مش موجودة');
         if (get('SELECT closed_at FROM shifts WHERE id=?', p.shift_id).closed_at) fail('اليوم ده اتقفل');
@@ -128,6 +152,7 @@ module.exports = ({ db, all, get, run, log, fail, amountOf, money, stamp, localD
         log('إلغاء فاتورة مشتريات', `#${p.id} ${p.supplier_name}: ${p.total} — ${reason}`);
       })],
     },
+    pendingPriceReviews: () => get("SELECT COUNT(*) AS n FROM purchase_lines l JOIN purchases p ON p.id=l.purchase_id WHERE p.voided=0 AND l.review='pending'").n,
     // تنبيه لأسعار غريبة في فواتير الوردية
     unusualLines: (shiftId) => all(`SELECT l.id, l.item, l.unit, l.qty, l.total, p.id AS purchaseId FROM purchase_lines l JOIN purchases p ON p.id=l.purchase_id
       WHERE p.voided=0 AND p.shift_id=? AND l.unusual=1`, shiftId),

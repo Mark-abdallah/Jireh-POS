@@ -12,6 +12,7 @@ export default function Pricing() {
   const [min, setMin] = useState('');
   const [search, setSearch] = useState('');
   const [only, setOnly] = useState(false);
+  const [prices, setPrices] = useState({});
   const load = () => run(async () => {
     const d = await call('pricingData');
     setData(d);
@@ -32,10 +33,10 @@ export default function Pricing() {
   return (
     <div className="page">
       <div className="card">
-        <h2>رفع الأسعار بنسبة</h2>
+        <h2>تسعير جديد بنسبة</h2>
         <p className={data.live ? 'warn-line' : 'muted-line'}>
           {data.live
-            ? `الرفع شغال دلوقتي: +${data.live.percent}%${data.live.reason ? ` — ${data.live.reason}` : ''}${data.live.to ? ` لحد ${data.live.to.replace('T', ' ')}` : ''}`
+            ? `التسعير الجديد شغال دلوقتي: +${data.live.percent}%${data.live.since ? ` من ${data.live.since}` : ''}${data.live.reason ? ` — ${data.live.reason}` : ''}${data.live.to ? ` لحد ${data.live.to.replace('T', ' ')}` : ''}`
             : form.active ? 'الرفع متفعل بس لسه مجاش وقته (أو خلص وقته) — الأسعار الأصلية شغالة' : 'مفيش رفع شغال — الأسعار الأصلية'}
         </p>
         <div className="new-recipe">
@@ -48,13 +49,29 @@ export default function Pricing() {
           <button className="primary" onClick={() => save(true)}>{form.active ? 'حفظ وتفعيل' : 'تفعيل الرفع'}</button>
           {form.active && <button className="danger" onClick={() => save(false)}>إيقاف ورجوع الأسعار الأصلية</button>}
         </div>
-        <small>السعر الأصلي للمنتج مبيتغيرش أبداً — الرفع بيتحسب فوقه وبيتشال لما توقفه. الأوردرات المفتوحة بتفضل بسعرها اللي اتضافت بيه. الأسعار بتتقرب لأقرب جنيه.</small>
+        <small>السعر الأصلي للمنتج مبيتغيرش أبداً — التسعير بيتحسب فوقه وبيتشال لما توقفه، والعاملين والزبون بيشوفوا "أحدث تسعير بتاريخ…" بس. الأوردرات المفتوحة بتفضل بسعرها اللي اتضافت بيه. الأسعار بتتقرب لأقرب جنيه.</small>
         {!!data.history.length && (
           <table>
             <tbody>{data.history.slice(0, 6).map((h, i) => <tr key={i}><td>{h.at}</td><td>{h.user}</td><td>{h.action}</td><td>{h.details}</td></tr>)}</tbody>
           </table>
         )}
       </div>
+
+      {!!data.unpriced.length && (
+        <div className="card">
+          <h2>منتجات من غير سعر ({data.unpriced.length})</h2>
+          <p className="muted-line">دي مخفية عن منيو الزبون على الموبايل، وبتظهر للكاشير والمحاسب علشان تتسعّر.</p>
+          <table>
+            <tbody>
+              {data.unpriced.map((p) => (
+                <tr key={p.id}><td>{p.name}{p.nameEn && <small dir="ltr" data-keep="1"> {p.nameEn}</small>}</td><td>{p.category}</td>
+                  <td><input type="number" min="0" step="any" placeholder="السعر" value={prices[p.id] ?? ''} onChange={(e) => setPrices({ ...prices, [p.id]: e.target.value })} /></td>
+                  <td><button className="primary" disabled={!(Number(prices[p.id]) > 0)} onClick={() => run(async () => { await call('setProductPrice', { id: p.id, price: prices[p.id] }); toast('اتسعّر'); load(); })}>سعّر</button></td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <div className="card">
         <h2>تكلفة ومكسب كل مشروب</h2>

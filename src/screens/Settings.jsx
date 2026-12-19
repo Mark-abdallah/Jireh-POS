@@ -37,6 +37,34 @@ function General() {
   );
 }
 
+// الضريبة والخدمة: بتتحسب على كل فاتورة بالنسبة اللي تكتبها
+function Taxes() {
+  const { run, toast } = useUi();
+  const [form, setForm] = useState(null);
+  useEffect(() => { run(async () => setForm({ serviceOn: '0', serviceRate: '', serviceTakeaway: '0', taxOn: '0', taxRate: '', taxOnService: '1', requirePhotos: '1', ...(await call('settings')) })); }, []);
+  if (!form) return null;
+  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  const flag = (key, label, fallbackOn = false) => (
+    <label className="check"><input type="checkbox" checked={form[key] === '1' || (form[key] === undefined && fallbackOn)} onChange={(e) => setForm({ ...form, [key]: e.target.checked ? '1' : '0' })} /> {label}</label>
+  );
+  return (
+    <form className="card narrow" onSubmit={(e) => { e.preventDefault(); run(async () => { await call('saveSettings', form); toast('اتحفظ'); }); }}>
+      <h3>الخدمة</h3>
+      {flag('serviceOn', 'شغّل الخدمة')}
+      <Field label="نسبة الخدمة %" type="number" min="0" max="100" step="any" value={form.serviceRate} onChange={set('serviceRate')} />
+      {flag('serviceTakeaway', 'احسب الخدمة على التيك أواي كمان (الأساسي: أوردرات الصالة بس)')}
+      <h3>الضريبة</h3>
+      {flag('taxOn', 'شغّل الضريبة')}
+      <Field label="نسبة الضريبة %" type="number" min="0" max="100" step="any" value={form.taxRate} onChange={set('taxRate')} />
+      {flag('taxOnService', 'الضريبة تتحسب على المبلغ + الخدمة', true)}
+      <p className="muted-line">الأسعار في المنيو والإيصال بتتكتب إنها غير شاملة الضريبة والخدمة. لو قفلت الاتنين الجملة دي بتختفي.</p>
+      <h3>إثبات المصروفات</h3>
+      {flag('requirePhotos', 'لازم صورة الفاتورة أو الإيصال مع كل مصروف ومشتريات', true)}
+      <button className="primary">حفظ</button>
+    </form>
+  );
+}
+
 function Products() {
   const { run, prompt } = useUi();
   const [list, setList] = useState([]);
@@ -77,16 +105,18 @@ function Products() {
 function Stock() {
   const { run, toast, prompt } = useUi();
   const [list, setList] = useState([]);
+  const [search, setSearch] = useState('');
   const load = () => run(async () => setList((await call('stock')).map((i) => ({ ...i, orig: i.name }))));
   useEffect(() => { load(); }, []);
   const change = (id, key, value) => setList(list.map((i) => (i.id === id ? { ...i, [key]: value, dirty: true } : i)));
   return (
     <div className="card">
+      <input placeholder="بحث" value={search} onChange={(e) => setSearch(e.target.value)} />
       <p>الأحمر = وصل لحد الطلب. بعد الجرد الفعلي اكتب الرصيد الصح واحفظ.</p>
       <table>
         <thead><tr><th>الخامة</th><th>الوحدة</th><th>الرصيد</th><th>حد الطلب</th><th>سعر الوحدة</th><th /></tr></thead>
         <tbody>
-          {list.map((i) => (
+          {list.filter((i) => i.name.includes(search) || i.orig?.includes(search)).map((i) => (
             <tr key={i.id} className={Number(i.reorder_level) > 0 && Number(i.stock) <= Number(i.reorder_level) ? 'low' : ''}>
               <td><input value={i.name} onChange={(e) => change(i.id, 'name', e.target.value)} /></td><td>{i.unit}</td>
               {['stock', 'reorder_level', 'unit_cost'].map((k) => (
@@ -225,9 +255,9 @@ function QrCodes() {
   );
 }
 
-const SECTIONS = { 'أكواد QR': QrCodes, 'الموبايل والتابلت': Tablets, 'الإيصال والطابعات': General, 'المنتجات': Products, 'المخزن': Stock, 'المستخدمين': Users, 'البيانات': Data };
+const SECTIONS = { 'الضريبة والخدمة': Taxes, 'أكواد QR': QrCodes, 'الموبايل والتابلت': Tablets, 'الإيصال والطابعات': General, 'المنتجات': Products, 'المخزن': Stock, 'المستخدمين': Users, 'البيانات': Data };
 
-export const SUBS = ['الإيصال والطابعات', 'المنتجات', 'المخزن', 'المستخدمين', 'الموبايل والتابلت', 'أكواد QR', 'البيانات'];
+export const SUBS = ['الإيصال والطابعات', 'الضريبة والخدمة', 'المنتجات', 'المخزن', 'المستخدمين', 'الموبايل والتابلت', 'أكواد QR', 'البيانات'];
 
 export default function Settings({ sub }) {
   const section = sub || SUBS[0];

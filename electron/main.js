@@ -231,17 +231,27 @@ ipcMain.handle('api', async (_event, name, args) => {
 
 app.whenReady().then(async () => {
   db = openDb(path.join(app.getPath('userData'), 'jireh.db'));
-  const photoDir = path.join(app.getPath('userData'), 'attendance');
+  const userRoot = app.getPath('userData');
+  const photoDir = path.join(userRoot, 'attendance');
   fs.mkdirSync(photoDir, { recursive: true });
   api = createApi(db, {
-    save: (dataUrl) => {
-      const name = `${localDate()}-${crypto.randomBytes(6).toString('hex')}.jpg`;
-      fs.writeFileSync(path.join(photoDir, name), Buffer.from(dataUrl.split(',')[1], 'base64'));
-      return name;
+    // الصور بتتحفظ في فولدرات: الحضور لكل شهر ولكل موظف، وإثباتات المصروفات لكل شهر. الاسم فيه التاريخ والوقت
+    save: (dataUrl, { folder = 'attendance', group = '', label = '' } = {}) => {
+      const clean = (v) => String(v).replace(/[\\/:*?"<>|]/g, ' ').trim();
+      const month = localDate().slice(0, 7);
+      const dir = path.join(userRoot, folder, month, ...(group ? [clean(group)] : []));
+      fs.mkdirSync(dir, { recursive: true });
+      const time = new Date().toTimeString().slice(0, 8).replace(/:/g, '-');
+      const name = `${clean(label) || 'photo'}_${localDate()}_${time}_${crypto.randomBytes(2).toString('hex')}.jpg`;
+      fs.writeFileSync(path.join(dir, name), Buffer.from(dataUrl.split(',')[1], 'base64'));
+      return path.relative(userRoot, path.join(dir, name)).split(path.sep).join('/');
     },
     read: (name) => {
       try {
-        return `data:image/jpeg;base64,${fs.readFileSync(path.join(photoDir, path.basename(name)), 'base64')}`;
+        const full = String(name).includes('/') ? path.resolve(userRoot, name) : path.join(photoDir, path.basename(name));
+        // مفيش قراءة برّه فولدرات الصور
+        if (!['attendance', 'proofs'].some((d) => full.startsWith(path.join(userRoot, d) + path.sep))) return null;
+        return `data:image/jpeg;base64,${fs.readFileSync(full, 'base64')}`;
       } catch {
         return null;
       }

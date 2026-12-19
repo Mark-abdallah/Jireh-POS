@@ -87,7 +87,7 @@ export default function Suppliers() {
               {data.rows.map((r) => (
                 <tr key={r.id}>
                   <td>{r.at.slice(0, 16)}</td><td>{r.item}{r.note && <small> — {r.note}</small>}</td><td>{r.qty ?? '—'}</td><td>{fmt(r.total)}</td><td>{fmt(r.paid)}</td><td>{r.method || 'آجل'}</td><td>{r.remaining > 0 ? <Due days={r.days} on={r.dueOn} /> : r.dueOn ? 'اتسدد ✔' : '—'}</td><td><b>{fmt(r.balance)}</b></td><td>{r.by}</td>
-                  <td><button className="danger" onClick={async () => { if (await prompt('إلغاء الحركة دي؟', false)) run(async () => { await call('voidSupplierTxn', { id: r.id }); load(); }); }}>إلغاء</button></td>
+                  <td><button onClick={() => setForm({ kind: 'edit', id: r.id, purchaseId: r.purchaseId, item: r.item, total: r.total, dueOn: r.dueOn, note: r.note || '' })}>تعديل</button> <button className="danger" onClick={async () => { if (await prompt('إلغاء الحركة دي؟', false)) run(async () => { await call('voidSupplierTxn', { id: r.id }); load(); }); }}>إلغاء</button></td>
                 </tr>
               ))}
             </tbody>
@@ -127,6 +127,21 @@ export default function Suppliers() {
             {(form.terms === 'كاش' || Number(form.paid) > 0) && methods}
             <Field label="ملاحظة" value={form.note} onChange={set('note')} />
             <button className="primary">تسجيل</button>
+          </form>
+        </Modal>
+      )}
+      {form?.kind === 'edit' && (
+        <Modal title="تعديل الفاتورة" onClose={() => setForm(null)}>
+          <form onSubmit={save('editSupplierInvoice', 'اتعدلت')}>
+            {form.purchaseId ? <p><b>{form.item}</b><br /><small>دي فاتورة مشتريات — القيمة والأصناف بتتعدل بإلغائها وتسجيلها تاني، وهنا الميعاد والملاحظة بس.</small></p> : (
+              <>
+                <Field label="البيان" value={form.item} onChange={set('item')} />
+                <Field label="قيمة الفاتورة (ج)" type="number" min="0" step="any" value={form.total} onChange={set('total')} />
+              </>
+            )}
+            <DueDate value={form.dueOn} onChange={(dueOn) => setForm({ ...form, dueOn })} />
+            <Field label="ملاحظة" value={form.note} onChange={set('note')} />
+            <button className="primary">حفظ التعديل</button>
           </form>
         </Modal>
       )}

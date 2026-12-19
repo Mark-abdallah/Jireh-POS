@@ -30,11 +30,30 @@ function amountOf(value, label) {
   return money(n);
 }
 
-function createApi(db, photos = { save: () => '', read: () => null }) {
+function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   let user = null;
   const all = (sql, ...p) => db.prepare(sql).all(...p);
   const get = (sql, ...p) => db.prepare(sql).get(...p);
   const run = (sql, ...p) => db.prepare(sql).run(...p);
+  // أي تغيير في سعر خامة بيتسجل: السعر الجديد والقديم والتاريخ ومين غيّره
+  const setCost = (id, price, source, ref = null, note = '') => {
+    const ing = get('SELECT unit_cost FROM ingredients WHERE id=?', id);
+    if (!ing || Math.abs(ing.unit_cost - price) < 1e-9) return;
+    run('UPDATE ingredients SET unit_cost=? WHERE id=?', price, id);
+    run('INSERT INTO price_history (ingredient_id, price, prev_price, at, by, source, ref, note) VALUES (?,?,?,?,?,?,?,?)', id, price, ing.unit_cost, stamp(), user?.name ?? '', source, ref, note);
+  };
+
+  // إثبات المصروف: صورة الفاتورة أو الإيصال بتتحفظ على الجهاز، ومطلوبة لو الإعداد شغال
+  const proof = (photo, kind, required = true) => {
+    if (!photo) {
+      if (required && Object.fromEntries(all('SELECT * FROM settings').map((r) => [r.key, r.value])).requirePhotos !== '0') fail('لازم ترفق صورة الفاتورة أو الإيصال');
+      return null;
+    }
+    const data = String(photo);
+    if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(data) || data.length > 900000) fail('الصورة مش صالحة — صوّرها تاني');
+    return photos.save(data, { folder: 'proofs', label: kind }) || 'photo.jpg';
+  };
+
   const log = (action, details) =>
     run('INSERT INTO audit_log (at, user, action, details) VALUES (?,?,?,?)', stamp(), user?.name ?? '', action, details ?? '');
 
@@ -71,12 +90,31 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
 
   const openOrder = (id) => get("SELECT * FROM orders WHERE id=? AND status='open'", id) || fail('الأوردر مش مفتوح');
 
+  // الضريبة والخدمة: بتتحسب على الأوردر بعد الخصم والضيافة. الخدمة للصالة (والتيك أواي لو متفعلة)، والضريبة على المبلغ + الخدمة
+  const rates = () => {
+    const s = Object.fromEntries(all('SELECT * FROM settings').map((r) => [r.key, r.value]));
+    return {
+      service: s.serviceOn === '1' ? Number(s.serviceRate) || 0 : 0,
+      serviceTakeaway: s.serviceTakeaway === '1',
+      tax: s.taxOn === '1' ? Number(s.taxRate) || 0 : 0,
+      taxOnService: s.taxOnService !== '0',
+    };
+  };
+  const chargesOf = (type, net) => {
+    const r = rates();
+    const service = net > 0 && r.service && (type === 'صالة' || r.serviceTakeaway) ? money((net * r.service) / 100) : 0;
+    const tax = net > 0 && r.tax ? money(((net + (r.taxOnService ? service : 0)) * r.tax) / 100) : 0;
+    return { service, tax };
+  };
+
   function orderFull(id) {
     const order = get('SELECT * FROM orders WHERE id=?', id);
     if (!order) fail('الأوردر مش موجود');
     order.items = all('SELECT * FROM order_items WHERE order_id=? ORDER BY id', id);
-    order.payments = all('SELECT method, amount FROM payments WHERE order_id=?', id);
+    order.payments = all('SELECT method, amount, photo FROM payments WHERE order_id=?', id);
     order.subtotal = money(order.items.reduce((s, i) => s + i.price * i.qty, 0));
+    if (order.status === 'open') Object.assign(order, chargesOf(order.type, order.subtotal));
+    order.due = order.status === 'paid' ? order.total : money(order.subtotal + order.service + order.tax);
     if (!isBoss()) {
       delete order.cost;
       order.items.forEach((i) => delete i.cost);
@@ -173,7 +211,7 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
     if (ing) {
       // بالسالب علشان ميتلخبطش مع أرقام المصروفات
       moveStock(ing.id, quantity, { purchaseId: -Number(r.lastInsertRowid) });
-      run('UPDATE ingredients SET unit_cost=? WHERE id=?', value / quantity, ing.id);
+      setCost(ing.id, value / quantity, 'supplier', Number(r.lastInsertRowid));
     }
     log('فاتورة مورد', `${supplier.name}: ${label} ${value} (مدفوع ${now}${due ? ` — السداد ${due}` : ''})`);
   }
@@ -205,7 +243,7 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
     const paidWhere = "o.status='paid' AND s.business_date BETWEEN ? AND ?";
     const join = 'orders o JOIN shifts s ON s.id=o.shift_id';
     const totals = get(`SELECT COUNT(*) AS orders, COALESCE(SUM(o.subtotal),0) AS gross, COALESCE(SUM(o.discount),0) AS discount,
-      COALESCE(SUM(o.hospitality),0) AS hospitality, COALESCE(SUM(o.total),0) AS net, COALESCE(SUM(o.cost),0) AS cost FROM ${join} WHERE ${paidWhere}`, ...range);
+      COALESCE(SUM(o.hospitality),0) AS hospitality, COALESCE(SUM(o.service),0) AS service, COALESCE(SUM(o.tax),0) AS tax, COALESCE(SUM(o.total - o.service - o.tax),0) AS net, COALESCE(SUM(o.cost),0) AS cost FROM ${join} WHERE ${paidWhere}`, ...range);
     const spend = get(`SELECT COALESCE(SUM(CASE WHEN e.is_purchase=0 THEN e.amount END),0) AS expenses, COALESCE(SUM(CASE WHEN e.is_purchase=1 THEN e.amount END),0) AS purchases
       FROM expenses e JOIN shifts s ON s.id=e.shift_id WHERE e.voided=0 AND s.business_date BETWEEN ? AND ?`, ...range);
     const shortage = get('SELECT COALESCE(SUM(actual_cash - expected_cash),0) AS cash, COALESCE(SUM(actual_electronic - expected_electronic),0) AS electronic FROM shifts WHERE closed_at IS NOT NULL AND business_date BETWEEN ? AND ?', ...range);
@@ -217,12 +255,12 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
       electronicDiff: money(shortage.electronic),
       owed: money(openDues().reduce((s, d) => s + d.remaining, 0)),
       byMethod: all(`SELECT p.method, SUM(p.amount) AS amount FROM payments p JOIN orders o ON o.id=p.order_id JOIN shifts s ON s.id=o.shift_id WHERE ${paidWhere} GROUP BY p.method`, ...range),
-      byType: all(`SELECT o.type, COUNT(*) AS orders, SUM(o.total) AS amount FROM ${join} WHERE ${paidWhere} GROUP BY o.type`, ...range),
+      byType: all(`SELECT o.type, COUNT(*) AS orders, SUM(o.total - o.service - o.tax) AS amount FROM ${join} WHERE ${paidWhere} GROUP BY o.type`, ...range),
       products: all(`SELECT i.name, SUM(i.qty) AS qty, SUM(i.price*i.qty) AS sales, SUM(i.price*i.qty - i.cost) AS profit
         FROM order_items i JOIN orders o ON o.id=i.order_id JOIN shifts s ON s.id=o.shift_id WHERE ${paidWhere} GROUP BY i.name ORDER BY qty DESC`, ...range),
       expenseRows: all(`SELECT e.at, e.category, e.amount, e.method, e.supplier, e.note, e.is_purchase, e.by FROM expenses e JOIN shifts s ON s.id=e.shift_id
         WHERE e.voided=0 AND s.business_date BETWEEN ? AND ? ORDER BY e.at`, ...range),
-      days: all(`SELECT s.business_date AS day, COUNT(*) AS orders, SUM(o.total) AS net, SUM(o.cost) AS cost FROM ${join} WHERE ${paidWhere} GROUP BY day ORDER BY day`, ...range),
+      days: all(`SELECT s.business_date AS day, COUNT(*) AS orders, SUM(o.total - o.service - o.tax) AS net, SUM(o.cost) AS cost FROM ${join} WHERE ${paidWhere} GROUP BY day ORDER BY day`, ...range),
     };
   }
 
@@ -259,7 +297,7 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
     };
     const paid = "o.status='paid' AND s.business_date BETWEEN ? AND ?";
     const orderJoin = 'orders o JOIN shifts s ON s.id=o.shift_id';
-    for (const r of all(`SELECT s.business_date AS d, SUM(o.subtotal) AS gross, SUM(o.discount) AS discount, SUM(o.hospitality) AS hospitality, SUM(o.total) AS net, SUM(o.cost) AS cost
+    for (const r of all(`SELECT s.business_date AS d, SUM(o.subtotal) AS gross, SUM(o.discount) AS discount, SUM(o.hospitality) AS hospitality, SUM(o.total - o.service - o.tax) AS net, SUM(o.cost) AS cost
       FROM ${orderJoin} WHERE ${paid} GROUP BY d`, ...range)) {
       Object.assign(day(r.d), { gross: r.gross, discount: r.discount, hospitality: r.hospitality, net: r.net, cost: r.cost });
     }
@@ -345,7 +383,7 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
   function team({ from, to }) {
     const where = "o.status='paid' AND s.business_date BETWEEN ? AND ?";
     const by = (column) => ({
-      staff: all(`SELECT o.${column} AS name, COUNT(*) AS orders, SUM(o.total) AS sales,
+      staff: all(`SELECT o.${column} AS name, COUNT(*) AS orders, SUM(o.total - o.service - o.tax) AS sales,
         SUM((SELECT SUM(qty) FROM order_items WHERE order_id=o.id)) AS items
         FROM orders o JOIN shifts s ON s.id=o.shift_id WHERE ${where} AND o.${column} IS NOT NULL GROUP BY 1 ORDER BY sales DESC`, from, to),
       products: all(`SELECT o.${column} AS name, i.name AS product, SUM(i.qty) AS qty FROM order_items i JOIN orders o ON o.id=i.order_id JOIN shifts s ON s.id=o.shift_id
@@ -379,7 +417,7 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
     }],
     logout: [['waiter', 'hr'], () => { log('خروج'); user = null; }],
 
-    menu: ['waiter', () => ({ ...extras.menuData(), methods: METHODS })],
+    menu: ['waiter', () => ({ ...extras.menuData(), methods: METHODS, rates: rates() })],
     openOrders: ['waiter', () => all("SELECT id FROM orders WHERE status='open' ORDER BY id").map((o) => orderFull(o.id))],
     order: ['waiter', ({ id }) => orderFull(id)],
     newOrder: ['waiter', ({ type, tableNo, waiter }) => tx(db, () => {
@@ -455,9 +493,11 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
       const disc = covered ? 0 : amountOf(discount, 'الخصم');
       if ((disc || (hospitality && !staff)) && !can('discount')) fail('الخصم والضيافة من المدير');
       if (disc > order.subtotal) fail('الخصم أكبر من الأوردر');
-      const total = money(order.subtotal - covered - disc);
+      const net = money(order.subtotal - covered - disc);
+      const { service, tax } = chargesOf(order.type, net);
+      const total = money(net + service + tax);
       const lines = covered >= order.subtotal ? [] : payments
-        .map((p) => ({ method: p.method, amount: amountOf(p.amount, 'المبلغ') }))
+        .map((p) => ({ method: p.method, amount: amountOf(p.amount, 'المبلغ'), photo: p.photo }))
         .filter((p) => p.amount > 0);
       if (lines.some((p) => !METHODS.includes(p.method))) fail('طريقة دفع غير معروفة');
       if (money(lines.reduce((s, p) => s + p.amount, 0)) !== total) fail(`المدفوع لازم يساوي ${total}`);
@@ -471,9 +511,9 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
         run('UPDATE order_items SET cost=? WHERE id=?', money(itemCost), item.id);
         cost += itemCost;
       }
-      for (const p of lines) run('INSERT INTO payments (order_id, method, amount) VALUES (?,?,?)', orderId, p.method, p.amount);
-      run("UPDATE orders SET status='paid', paid_at=?, subtotal=?, discount=?, hospitality=?, total=?, cost=?, shift_id=?, paid_by=? WHERE id=?",
-        stamp(), order.subtotal, disc, covered, total, money(cost), currentShift().id, user.name, orderId);
+      for (const p of lines) run('INSERT INTO payments (order_id, method, amount, photo) VALUES (?,?,?,?)', orderId, p.method, p.amount, p.method === 'كاش' ? null : proof(p.photo, 'payment', false));
+      run("UPDATE orders SET status='paid', paid_at=?, subtotal=?, discount=?, hospitality=?, service=?, tax=?, total=?, cost=?, shift_id=?, paid_by=? WHERE id=?",
+        stamp(), order.subtotal, disc, covered, service, tax, total, money(cost), currentShift().id, user.name, orderId);
       if (staff) {
         run('UPDATE orders SET staff_id=? WHERE id=?', staff.id, orderId);
         log('ضيافة عاملين', `أوردر ${orderId}: ${staff.name} ${covered}${total ? ` والباقي ${total} اتدفع` : ''} (رصيده بعدها ${money(staff.remaining - covered)})`);
@@ -481,6 +521,30 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
       else if (disc) log('خصم', `أوردر ${orderId}: ${disc}`);
       log('دفع', `أوردر ${orderId}: ${total} (${lines.map((p) => `${p.method} ${p.amount}`).join('، ')})`);
       return orderFull(orderId);
+    })],
+    // الكاشير بيطلب ضيافة، والأوردر بيفضل معلق لحد ما مدير أو صاحب الكافيه يوافق
+    requestHospitality: ['cashier', ({ orderId, reason }) => tx(db, () => {
+      const order = openOrder(orderId);
+      if (!String(reason || '').trim()) fail('اكتب سبب الضيافة');
+      if (order.hosp_status === 'pending') fail('طلب الضيافة متبعت قبل كده ومستني الموافقة');
+      run("UPDATE orders SET hosp_status='pending', hosp_by=?, hosp_reason=? WHERE id=?", user.name, String(reason).trim(), orderId);
+      log('طلب ضيافة', `أوردر ${orderId}: ${String(reason).trim()}`);
+      return orderFull(orderId);
+    })],
+    hospitalityRequests: ['manager', () => all("SELECT id FROM orders WHERE status='open' AND hosp_status='pending' ORDER BY id").map((o) => orderFull(o.id))],
+    decideHospitality: ['manager', ({ orderId, approve, note }) => tx(db, () => {
+      const order = get("SELECT * FROM orders WHERE id=? AND status='open' AND hosp_status='pending'", orderId) || fail('مفيش طلب ضيافة على الأوردر ده');
+      if (!approve) {
+        if (!String(note || '').trim()) fail('اكتب سبب الرفض');
+        run("UPDATE orders SET hosp_status='rejected', hosp_reason=? WHERE id=?", `${order.hosp_reason} — اترفضت (${user.name}): ${String(note).trim()}`, orderId);
+        log('رفض ضيافة', `أوردر ${orderId}: ${String(note).trim()}`);
+        return orderFull(orderId);
+      }
+      const requester = order.hosp_by;
+      const done = handlers.pay[1]({ orderId, hospitality: true });
+      run("UPDATE orders SET hosp_status='approved', hosp_by=? WHERE id=?", `${requester} ← وافق ${user.name}`, orderId);
+      log('موافقة ضيافة', `أوردر ${orderId}: طلب ${requester} — ${order.hosp_reason}`);
+      return done;
     })],
     cancelOrder: ['manager', ({ orderId, reason }) => tx(db, () => {
       const order = orderFull(orderId);
@@ -514,7 +578,7 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
       const rows = txns.filter((t) => t.supplier_id === id).map((t) => {
         balance = money(balance + t.total - t.paid_now);
         const due = dues.find((d) => d.id === t.id);
-        return { id: t.id, at: t.at, item: t.item, qty: t.qty, total: t.total, paid: t.paid_now, method: t.paid_now ? t.method : '', note: t.note, by: t.by, balance,
+        return { id: t.id, purchaseId: t.purchase_id, at: t.at, item: t.item, qty: t.qty, total: t.total, paid: t.paid_now, method: t.paid_now ? t.method : '', note: t.note, by: t.by, balance,
           dueOn: t.total > t.paid_now ? t.due_on || '' : '', remaining: due?.remaining ?? 0, days: due?.days ?? null };
       }).reverse();
       return {
@@ -535,6 +599,27 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
       log('حفظ مورد', clean);
     }],
     addSupplierInvoice: ['accountant', (args) => tx(db, () => supplierInvoice(args))],
+    // تعديل فاتورة مورد: المحاسب وصاحب الكافيه. فواتير المشتريات الجديدة بتتعدل الملاحظة والميعاد بس
+    editSupplierInvoice: ['accountant', ({ id, total, dueOn, note, item }) => tx(db, () => {
+      const t = get('SELECT * FROM supplier_txns WHERE id=? AND voided=0', id) || fail('الفاتورة مش موجودة');
+      const before = `${t.item}: ${t.total}${t.due_on ? ` — السداد ${t.due_on}` : ''}`;
+      let value = t.total;
+      let label = t.item;
+      if (!t.purchase_id) {
+        value = amountOf(total, 'قيمة الفاتورة');
+        if (!value) fail('اكتب قيمة الفاتورة');
+        if (value < t.paid) fail(`الفاتورة أقل من المدفوع (${t.paid}) — عدّل المدفوع الأول`);
+        label = String(item || '').trim() || t.item;
+      }
+      const due = value > t.paid ? String(dueOn || t.due_on || '') : '';
+      if (value > t.paid && !/^\d{4}-\d{2}-\d{2}$/.test(due)) fail('اختار ميعاد السداد');
+      run('UPDATE supplier_txns SET item=?, total=?, due_on=?, note=? WHERE id=?', label, value, due, String(note ?? t.note ?? ''), id);
+      if (!t.purchase_id && t.qty > 0 && value !== t.total) {
+        const ing = get('SELECT id FROM ingredients WHERE name=?', t.item);
+        if (ing) setCost(ing.id, value / t.qty, 'supplier', id, 'تعديل فاتورة مورد');
+      }
+      log('تعديل فاتورة مورد', `#${id} ${before} ← ${label}: ${value}${due ? ` — السداد ${due}` : ''}`);
+    })],
     paySupplier: ['accountant', ({ supplierId, amount, method, fromDrawer, note }) => tx(db, () => {
       const supplier = get('SELECT * FROM suppliers WHERE id=?', supplierId) || fail('اختار المورد');
       const value = amountOf(amount, 'المبلغ');
@@ -567,7 +652,8 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
       rows: all('SELECT * FROM expenses WHERE shift_id=? AND voided=0 ORDER BY id DESC', currentShift().id),
       
     })],
-    addExpense: ['accountant', ({ category, amount, method, supplier, note, isPurchase, ingredientId, qty, dueOn }) => tx(db, () => {
+    addExpense: ['accountant', ({ category, amount, method, supplier, note, isPurchase, ingredientId, qty, dueOn, photo }) => tx(db, () => {
+      const file = proof(photo, 'expense');
       if (method === 'آجل') {
         if (!isPurchase) fail('الآجل للمشتريات بس');
         const from = get('SELECT id FROM suppliers WHERE name=?', supplier || '') || fail('اختار المورد من القائمة علشان الآجل');
@@ -584,10 +670,11 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
       const kind = isPurchase ? 'مشتريات' : get('SELECT kind FROM expense_types WHERE name=?', name)?.kind ?? 'متغير';
       const r = run('INSERT INTO expenses (category, kind, amount, method, supplier, note, is_purchase, ingredient_id, qty, shift_id, at, by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
         name, kind, value, method, supplier || '', note || '', isPurchase ? 1 : 0, ing?.id ?? null, quantity, currentShift().id, stamp(), user.name);
+      run('UPDATE expenses SET photo=? WHERE id=?', file, Number(r.lastInsertRowid));
       linkSupplier(Number(r.lastInsertRowid), supplier, name, quantity, value, method);
       if (ing) {
         moveStock(ing.id, quantity, { purchaseId: Number(r.lastInsertRowid) });
-        run('UPDATE ingredients SET unit_cost=? WHERE id=?', value / quantity, ing.id);
+        setCost(ing.id, value / quantity, 'expense', Number(r.lastInsertRowid));
       }
       log(isPurchase ? 'مشتريات' : 'مصروف', `${name}: ${value} (${method})`);
     })],
@@ -643,7 +730,7 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
     }],
     drawer: ['cashier', () => {
       const s = shiftSummary(currentShift().id);
-      const rows = all('SELECT id, category, supplier, amount, note, at, by FROM expenses WHERE shift_id=? AND voided=0 AND from_drawer=1 AND method=\'كاش\' AND by=? ORDER BY id DESC', s.id, user.name);
+      const rows = all('SELECT id, category, supplier, amount, note, at, by, photo FROM expenses WHERE shift_id=? AND voided=0 AND from_drawer=1 AND method=\'كاش\' AND by=? ORDER BY id DESC', s.id, user.name);
       return { receipts: receiptsOf(s.id), id: s.id, business_date: s.business_date, opening_cash: s.opening_cash, payments: s.payments, cashSales: s.cashSales, cashSpent: s.cashSpent,
         expectedCash: s.expectedCash, expectedElectronic: s.expectedElectronic, openOrders: s.openOrders, expenses: rows,
         otherSpent: money(s.cashSpent - rows.reduce((sum, r) => sum + r.amount, 0)),
@@ -651,7 +738,8 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
         suppliers: supplierNames(),
         ingredients: all('SELECT id, name, unit FROM ingredients ORDER BY name') };
     }],
-    addDrawerExpense: ['cashier', ({ category, amount, note, isPurchase, ingredientId, qty, supplier }) => tx(db, () => {
+    addDrawerExpense: ['cashier', ({ category, amount, note, isPurchase, ingredientId, qty, supplier, photo }) => tx(db, () => {
+      const file = proof(photo, 'drawer');
       const value = amountOf(amount, 'المبلغ');
       if (!value) fail('اكتب المبلغ');
       const ing = isPurchase && ingredientId ? get('SELECT * FROM ingredients WHERE id=?', ingredientId) || fail('الخامة مش موجودة') : null;
@@ -662,6 +750,7 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
       if (!isPurchase && !get("SELECT 1 FROM expense_types WHERE name=? AND name NOT IN ('مرتبات','إيجار')", name)) fail('اختار البند');
       const r = run('INSERT INTO expenses (category, kind, amount, method, supplier, note, is_purchase, ingredient_id, qty, shift_id, at, by, from_drawer) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1)',
         name, isPurchase ? 'مشتريات' : 'متغير', value, 'كاش', supplier || '', note || '', isPurchase ? 1 : 0, ing?.id ?? null, quantity, currentShift().id, stamp(), user.name);
+      run('UPDATE expenses SET photo=? WHERE id=?', file, Number(r.lastInsertRowid));
       // المخزون بيزيد، وسعر الوحدة يفضل في إيد المحاسب علشان غلطة ما تغيرش الأسعار
       if (ing) moveStock(ing.id, quantity, { purchaseId: Number(r.lastInsertRowid) });
       linkSupplier(Number(r.lastInsertRowid), supplier, name, quantity, value, 'كاش');
@@ -687,10 +776,10 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
         ...s,
         count: JSON.parse(s.cash_count || '[]'),
         receipts: receiptsOf(shiftId),
-        totals: get(`SELECT COUNT(*) AS orders, COALESCE(SUM(subtotal),0) AS gross, COALESCE(SUM(discount),0) AS discount, COALESCE(SUM(hospitality),0) AS hospitality, COALESCE(SUM(total),0) AS net FROM orders o WHERE ${where}`, shiftId),
+        totals: get(`SELECT COUNT(*) AS orders, COALESCE(SUM(subtotal),0) AS gross, COALESCE(SUM(discount),0) AS discount, COALESCE(SUM(hospitality),0) AS hospitality, COALESCE(SUM(service),0) AS service, COALESCE(SUM(tax),0) AS tax, COALESCE(SUM(total - service - tax),0) AS net FROM orders o WHERE ${where}`, shiftId),
         products: all(`SELECT i.name, SUM(i.qty) AS qty, SUM(i.price*i.qty) AS sales FROM order_items i JOIN orders o ON o.id=i.order_id WHERE ${where} GROUP BY i.name ORDER BY qty DESC`, shiftId),
-        waiters: all(`SELECT COALESCE(o.waiter,'—') AS name, COUNT(*) AS orders, SUM(o.total) AS sales FROM orders o WHERE ${where} GROUP BY 1 ORDER BY sales DESC`, shiftId),
-        cashiers: all(`SELECT COALESCE(o.paid_by,'—') AS name, COUNT(*) AS orders, SUM(o.total) AS sales FROM orders o WHERE ${where} GROUP BY 1 ORDER BY sales DESC`, shiftId),
+        waiters: all(`SELECT COALESCE(o.waiter,'—') AS name, COUNT(*) AS orders, SUM(o.total - o.service - o.tax) AS sales FROM orders o WHERE ${where} GROUP BY 1 ORDER BY sales DESC`, shiftId),
+        cashiers: all(`SELECT COALESCE(o.paid_by,'—') AS name, COUNT(*) AS orders, SUM(o.total - o.service - o.tax) AS sales FROM orders o WHERE ${where} GROUP BY 1 ORDER BY sales DESC`, shiftId),
         expenses: all('SELECT category, amount, note, by FROM expenses WHERE shift_id=? AND voided=0 AND from_drawer=1 AND method=\'كاش\'' + (!can('reports') ? ' AND by=?' : ''), ...(!can('reports') ? [shiftId, user.name] : [shiftId])),
       };
     }],
@@ -716,7 +805,10 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
       const value = Number(stock);
       if (!Number.isFinite(value)) fail('الرصيد لازم يكون رقم');
       if (Math.abs(value) > 9999999) fail('الرصيد كبير قوي — أقصى رقم 9,999,999');
-      run('UPDATE ingredients SET stock=?, reorder_level=?, unit_cost=? WHERE id=?', value, amountOf(reorder_level, 'حد الطلب'), amountOf(Math.max(0, Number(unit_cost) || 0), 'سعر الوحدة'), id);
+      run('UPDATE ingredients SET stock=?, reorder_level=? WHERE id=?', value, amountOf(reorder_level, 'حد الطلب'), id);
+      const cost = Math.max(0, Number(unit_cost) || 0);
+      if (cost > 9999999) fail('السعر كبير قوي — أقصى رقم 9,999,999');
+      setCost(id, cost, 'manual');
       log('تعديل خامة', `${get('SELECT name FROM ingredients WHERE id=?', id)?.name}: رصيد ${value}`);
     }],
     saveProduct: ['accountant', ({ id, name, name_en, category, price, active }) => {
@@ -742,8 +834,9 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
         if (!Number.isInteger(n) || n < 1 || n > 200) fail('عدد الترابيزات من 1 لـ 200');
         if (get("SELECT 1 FROM orders WHERE status='open' AND table_no>?", n)) fail('في ترابيزة مفتوحة برقم أكبر من العدد الجديد');
       }
+      for (const key of ['serviceRate', 'taxRate']) if (key in values && values[key] !== '' && !(Number(values[key]) >= 0 && Number(values[key]) <= 100)) fail('النسبة من 0 لـ 100');
       if ('dueAlertDays' in values && !(Number.isInteger(Number(values.dueAlertDays)) && Number(values.dueAlertDays) >= 0 && Number(values.dueAlertDays) <= 60)) fail('أيام التنبيه من 0 لـ 60');
-      for (const key of ['dueAlertDays', 'guestOrders', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount']) {
+      for (const key of ['dueAlertDays', 'guestOrders', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount', 'serviceOn', 'serviceRate', 'serviceTakeaway', 'taxOn', 'taxRate', 'taxOnService', 'requirePhotos']) {
         if (key in values) run('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(values[key] ?? ''));
       }
       log('تعديل الإعدادات');
@@ -752,7 +845,7 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
 
   const policy = require('./policy')({ get, run, fail });
   Object.assign(handlers, require('./back-office')({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, policy, can }));
-  const purchases = require('./purchases')({ db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, isBoss: () => can('expenses'), can, policy });
+  const purchases = require('./purchases')({ db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, isBoss: () => can('expenses'), can, policy, setCost, proof });
   Object.assign(handlers, purchases.handlers);
 
   // تنبيهات الحاجات الغلط
@@ -818,6 +911,13 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
       const low = bad.length - negative.length;
       if (low) add(`margin-low-${low}`, `مشروبات مكسبها أقل من ${pricing.margins().min}%: ${bad.filter((r) => r.status === 'أقل من النسبة').slice(0, 5).map((r) => `${r.name} (${r.margin}%)`).join('، ')}${low > 5 ? '…' : ''}`);
     }
+    if (can('discount')) {
+      const hosp = get("SELECT COUNT(*) AS n FROM orders WHERE status='open' AND hosp_status='pending'").n;
+      if (hosp) add(`hosp-${hosp}`, `في ${hosp} طلب ضيافة مستني موافقتك — شاشة البيع`);
+    }
+    for (const o of all("SELECT id, hosp_reason FROM orders WHERE status='open' AND hosp_status='rejected' AND hosp_by=?", user?.name ?? '')) add(`hosprej-${o.id}`, `طلب الضيافة على أوردر #${o.id} اترفض: ${o.hosp_reason}`);
+    const pendingPrices = purchases.pendingPriceReviews();
+    if (pendingPrices && can('expenses')) add(`pricerev-${pendingPrices}`, `في ${pendingPrices} سعر اتغير عن آخر توريد مستني مراجعتك — فواتير المشتريات`);
     const settings = settingsObject();
     if (!settings.cashierPrinter || !settings.kitchenPrinter) add('printers', 'طابعة الكاشير أو المطبخ مش متحددة — من الإعدادات');
     return withTargets(list);
@@ -825,7 +925,7 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
 
   // كل تنبيه بيفتح الشاشة اللي منها بتتصلح المشكلة (التبويب والقسم الفرعي)
   const TARGETS = { leaves: ['hr', 'الإجازات'], payouts: ['payroll', 'قبض الشهر'], payout: ['drawer'], drawer: ['drawer'], old: ['pos'], billed: ['pos'], stock: ['settings', 'المخزن'],
-    price: ['expenses'], margin: ['recipes', 'الأسعار والمكسب'], pline: ['purchases'], close: ['reports', 'التقفيل اليومي'], due: ['suppliers'], printers: ['settings', 'الإيصال والطابعات'] };
+    price: ['expenses'], hosp: ['pos'], hosprej: ['pos'], pricerev: ['purchases'], margin: ['recipes', 'الأسعار والمكسب'], pline: ['purchases'], close: ['reports', 'التقفيل اليومي'], due: ['suppliers'], printers: ['settings', 'الإيصال والطابعات'] };
   const withTargets = (list) => list.map((a) => ({ ...a, go: TARGETS[a.key.split('-')[0]] || null }));
 
   const asUser = (who, fn) => {
@@ -839,6 +939,8 @@ function createApi(db, photos = { save: () => '', read: () => null }) {
   };
   const extras = require('./extras')({ db, all, get, run, log, fail, stamp, localDate, currentShift, recipeOf, tx, asUser, hashPin, photos });
   Object.assign(handlers, extras.handlers);
+  const inventory = require('./inventory')({ db, all, get, run, log, fail, money, amountOf, stamp, tx, user: () => user, setCost, photos });
+  Object.assign(handlers, inventory.handlers);
   const pricing = require('./pricing')({ all, get, run, log, fail, money, extras });
   Object.assign(handlers, pricing.handlers);
   const hr = require('./hr')({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, hashPin, photos, user: () => user, policy });

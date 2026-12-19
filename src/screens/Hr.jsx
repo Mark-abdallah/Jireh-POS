@@ -28,6 +28,7 @@ function Employees() {
   const { run, toast, prompt } = useUi();
   const [list, setList] = useState(null);
   const [form, setForm] = useState(null);
+  const [search, setSearch] = useState('');
   const load = () => run(async () => setList(await call('employeesList')));
   useEffect(() => { load(); }, []);
   if (!list) return <Loader />;
@@ -51,11 +52,11 @@ function Employees() {
           {!list.length && <p>ضيف أول موظف</p>}
         </div>
         <div className="card">
-          <div className="row"><button className="primary" onClick={() => edit(null)}>+ موظف جديد</button></div>
+          <div className="row"><button className="primary" onClick={() => edit(null)}>+ موظف جديد</button><input placeholder="بحث بالاسم أو الوظيفة" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
           <table className="data">
             <thead><tr><th>الاسم</th><th>الوظيفة</th><th>المدير المباشر</th><th>الميعاد</th><th>المرتب</th><th>ضيافة شهرية</th><th /></tr></thead>
             <tbody>
-              {list.map((e) => (
+              {list.filter((e) => `${e.name} ${e.job || ''}`.includes(search)).map((e) => (
                 <tr key={e.id}>
                   <td>{e.name} {!e.hasPin && <small className="warn">(من غير رقم سري)</small>}</td><td>{e.job}</td><td>{e.manager || '—'}</td>
                   <td dir="ltr">{e.work_from} - {e.work_to}</td><td>{fmt(e.base_salary)}</td><td>{fmt(e.meal_allowance)}</td>

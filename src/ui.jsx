@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useState } from 'react';
 
 // toast / ask (بديل prompt اللي مش شغال في Electron)
 export const Ui = createContext(null);
@@ -10,7 +10,7 @@ export const today = () => new Date().toLocaleDateString('en-CA');
 export const can = (user, feature) => user?.role === 'owner' || !!user?.features?.includes(feature);
 
 // بنصغّر الصورة قبل ما تتبعت (صورة الحضور أو الكشف الطبي)
-export function shrinkImage(file, size = 900) {
+export function shrinkImage(file, size = 900, stamp = '') {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => {
@@ -18,7 +18,19 @@ export function shrinkImage(file, size = 900) {
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(image.width * scale);
       canvas.height = Math.round(image.height * scale);
-      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      // الاسم والتاريخ مكتوبين على الصورة نفسها
+      if (stamp) {
+        const h = Math.max(22, Math.round(canvas.height * 0.07));
+        ctx.fillStyle = 'rgba(0,0,0,.6)';
+        ctx.fillRect(0, canvas.height - h, canvas.width, h);
+        ctx.fillStyle = '#fff';
+        ctx.font = `${Math.round(h * 0.6)}px sans-serif`;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'center';
+        ctx.fillText(stamp, canvas.width / 2, canvas.height - h / 2, canvas.width - 10);
+      }
       URL.revokeObjectURL(image.src);
       resolve(canvas.toDataURL('image/jpeg', 0.7));
     };
@@ -74,4 +86,41 @@ export const dueClass = (days, soon = 3) => (days === null || days === undefined
 
 export function Field({ label, ...props }) {
   return <label className="field"><span>{label}</span><input {...props} /></label>;
+}
+
+// صورة إثبات (فاتورة أو إيصال دفع): بتتصور أو بتتاخد من المعرض وبتتصغّر قبل الحفظ
+export function ProofPhoto({ value, onChange, label = 'صورة الفاتورة / الإيصال', required = false }) {
+  const [busy, setBusy] = useState(false);
+  const pick = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setBusy(true);
+    try { onChange(await shrinkImage(file, 1100)); } catch { onChange(''); }
+    setBusy(false);
+  };
+  return (
+    <div className="proof">
+      <label className="field"><span>{label}{required ? ' *' : ''}</span>
+        <input type="file" accept="image/*" capture="environment" onChange={pick} />
+      </label>
+      {busy && <small>بتتجهز…</small>}
+      {value && <img className="proof-thumb" src={value} alt="" onClick={() => onChange('')} title="اضغط لمسح الصورة" />}
+    </div>
+  );
+}
+
+// عرض صورة إثبات محفوظة على الجهاز
+export function ProofView({ file, label = 'الصورة' }) {
+  const [src, setSrc] = useState(null);
+  if (!file) return null;
+  return (
+    <>
+      <button onClick={async (e) => { e.stopPropagation(); setSrc(await call('proofPhoto', { file }) || 'none'); }}>{label}</button>
+      {src && (
+        <Modal title={label} onClose={() => setSrc(null)}>
+          {src === 'none' ? <p>الصورة مش موجودة على الجهاز ده</p> : <img className="proof-full" src={src} alt="" />}
+        </Modal>
+      )}
+    </>
+  );
 }

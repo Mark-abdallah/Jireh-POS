@@ -19,7 +19,10 @@ module.exports = ({ all, get, run, log, fail, money, extras }) => {
     return { min, rows };
   }
 
-  const history = () => all("SELECT at, user, action, details FROM audit_log WHERE action IN ('رفع أسعار','إيقاف رفع الأسعار','تشغيل رفع الأسعار') ORDER BY id DESC LIMIT 30");
+  const history = () => all("SELECT at, user, action, details FROM audit_log WHERE action IN ('تسعير جديد','رجوع للتسعير الأصلي') ORDER BY id DESC LIMIT 30");
+  const today = () => new Date().toLocaleDateString('en-CA');
+  // منتجات من غير سعر: مخفية عن منيو الزبون، وبتظهر هنا علشان المحاسب يسعرها
+  const unpriced = () => all('SELECT id, name, name_en AS nameEn, category FROM products WHERE active=1 AND (price IS NULL OR price <= 0) ORDER BY category, name');
 
   return {
     margins,
@@ -27,7 +30,7 @@ module.exports = ({ all, get, run, log, fail, money, extras }) => {
       pricingData: ['accountant', () => {
         let saved = null;
         try { saved = JSON.parse(get("SELECT value FROM settings WHERE key='priceRise'")?.value || 'null'); } catch { saved = null; }
-        return { rise: saved, live: extras.riseNow(), history: history(), ...margins() };
+        return { rise: saved, live: extras.riseNow(), history: history(), unpriced: unpriced(), ...margins() };
       }],
       saveRise: ['accountant', ({ percent, reason, active, from, to }) => {
         const p = Number(percent);
@@ -35,12 +38,21 @@ module.exports = ({ all, get, run, log, fail, money, extras }) => {
         const f = String(from || '').slice(0, 16);
         const t = String(to || '').slice(0, 16);
         if (f && t && t <= f) fail('وقت النهاية لازم يبقى بعد البداية');
-        const value = { percent: p, reason: String(reason || '').trim(), active: !!active, from: f, to: t };
         const before = get("SELECT value FROM settings WHERE key='priceRise'")?.value;
+        const old = before ? JSON.parse(before) : null;
+        // تاريخ التسعير: أول ما يتفعل أو لما النسبة تتغير
+        const since = active ? (old?.active && old.percent === p && old.since ? old.since : today()) : old?.since || '';
+        const value = { percent: p, reason: String(reason || '').trim(), active: !!active, from: f, to: t, since };
         run("INSERT INTO settings VALUES ('priceRise',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", JSON.stringify(value));
-        const wasOn = before ? JSON.parse(before).active : false;
-        const window = f || t ? ` (من ${f || 'دلوقتي'} إلى ${t || 'لحد ما أوقفها'})` : '';
-        log(value.active ? (wasOn ? 'رفع أسعار' : 'تشغيل رفع الأسعار') : 'إيقاف رفع الأسعار', `${p}%${value.reason ? ` — ${value.reason}` : ''}${window}`);
+        const window = f || t ? ` (من ${f || 'دلوقتي'} إلى ${t || 'لحد ما أوقفه'})` : '';
+        log(value.active ? 'تسعير جديد' : 'رجوع للتسعير الأصلي', value.active ? `أحدث تسعير بتاريخ ${since} — ${p}%${value.reason ? ` — ${value.reason}` : ''}${window}` : `إيقاف تسعير ${since}`);
+      }],
+      setProductPrice: ['accountant', ({ id, price }) => {
+        const p = get('SELECT name FROM products WHERE id=?', id) || fail('المنتج مش موجود');
+        const v = Number(price);
+        if (!(v > 0 && v <= 9999999)) fail('اكتب سعر صح');
+        run('UPDATE products SET price=? WHERE id=?', v, id);
+        log('تسعير منتج', `${p.name}: ${v}`);
       }],
       saveMinMargin: ['accountant', ({ value }) => {
         const v = Number(value);

@@ -5,6 +5,7 @@ const { createApi } = require('../electron/api');
 
 test('supplier credit, part payment, payment and void', () => {
   const db = openDb(':memory:');
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('requirePhotos','0')").run();
   db.exec("INSERT INTO ingredients (id, name, unit) VALUES (1, 'بن', 'جرام')");
   const api = createApi(db);
   api.call('setup', { name: 'محاسب', pin: '1234' });
@@ -29,6 +30,7 @@ test('supplier credit, part payment, payment and void', () => {
 
 test('cash purchase picked from the supplier list shows in the statement', () => {
   const db = openDb(':memory:');
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('requirePhotos','0')").run();
   db.exec("INSERT INTO ingredients (id, name, unit) VALUES (1, 'لبن', 'مل')");
   const api = createApi(db);
   api.call('setup', { name: 'محاسب', pin: '1234' });
@@ -46,6 +48,7 @@ test('cash purchase picked from the supplier list shows in the statement', () =>
 
 test('credit purchases need a due date and alert the accountant before it', () => {
   const db = openDb(':memory:');
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('requirePhotos','0')").run();
   const api = createApi(db);
   api.call('setup', { name: 'محاسب', pin: '1234' });
   api.call('login', { name: 'محاسب', pin: '1234' });
@@ -69,4 +72,21 @@ test('credit purchases need a due date and alert the accountant before it', () =
   assert.deepEqual(due(), []);
   api.call('saveSettings', { dueAlertDays: 30 });
   assert.match(due()[0], /200 ج/);
+});
+
+test('accountant edits a supplier invoice: value, due date and note; logged', () => {
+  const db = openDb(':memory:');
+  const api = createApi(db);
+  api.call('setup', { name: 'محاسب', pin: '1234' });
+  api.call('login', { name: 'محاسب', pin: '1234' });
+  api.call('saveUser', { name: 'كاشير', pin: '5555', role: 'cashier' });
+  api.call('saveSupplier', { name: 'مورد' });
+  api.call('addSupplierInvoice', { supplierId: 1, item: 'بن', total: 1000, terms: 'آجل', paid: 0, dueOn: '2099-01-01' });
+  const id = db.prepare('SELECT id FROM supplier_txns ORDER BY id DESC LIMIT 1').get().id;
+  api.call('editSupplierInvoice', { id, total: 900, dueOn: '2099-02-01', note: 'خصم من المورد' });
+  const row = db.prepare('SELECT total, due_on, note FROM supplier_txns WHERE id=?').get(id);
+  assert.deepEqual([row.total, row.due_on, row.note], [900, '2099-02-01', 'خصم من المورد']);
+  assert.ok(db.prepare("SELECT 1 FROM audit_log WHERE action='تعديل فاتورة مورد'").get());
+  api.call('login', { name: 'كاشير', pin: '5555' });
+  assert.throws(() => api.call('editSupplierInvoice', { id, total: 1 }), /مش مسموح/);
 });

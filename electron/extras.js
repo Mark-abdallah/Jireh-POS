@@ -62,7 +62,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
       return { ...p, name_en: en[p.name] || '', hasMilk, hasSugar, prices, shown: p.price ? priceFor(p, 0, 0) : 0 };
     });
     const rise = riseNow();
-    return { products, milks, sweeteners, rise: rise && { percent: rise.percent, reason: rise.reason, to: rise.to } };
+    return { products, milks, sweeteners, rise: rise && { since: rise.since || '', to: rise.to } };
   }
 
   // الخامات بكمياتها لكل صنف علشان تيكت المطبخ
@@ -97,6 +97,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
       table,
       milks: milks.map((m) => ({ ...m, nameEn: en[m.name] || '' })),
       sweeteners: sweeteners.map((s) => ({ ...s, nameEn: en[s.name] || '' })),
+      notice: ['serviceOn', 'taxOn'].some((k) => get('SELECT value FROM settings WHERE key=?', k)?.value === '1'),
       categoryEn: Object.fromEntries(products.map((p) => [p.category, en[p.category] || ''])),
       // الزبون يشوف الأسعار بس، من غير تكلفة ولا مكونات
       products: products.filter((p) => p.price > 0).map(({ id, name, name_en, category, shown, hasMilk, hasSugar, prices }) => ({ id, name, nameEn: name_en, category, price: shown, hasMilk, hasSugar, prices })),
@@ -159,7 +160,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     if (action === 'out') {
       if (!record) fail('مفيش تسجيل دخول مفتوح — سجّل دخول الأول');
       if (Date.now() - record.in_ms < 60000) fail('لسه مسجل دخول دلوقتي');
-      run('UPDATE attendance SET out_at=?, out_ms=?, out_photo=? WHERE id=?', now, Date.now(), photos.save(photo), record.id);
+      run('UPDATE attendance SET out_at=?, out_ms=?, out_photo=? WHERE id=?', now, Date.now(), photos.save(photo, { folder: 'attendance', group: e.name, label: `${e.name}_خروج` }), record.id);
       return { action: 'تسجيل خروج', name: e.name, at: now };
     }
     if (action !== 'in') fail('اختار دخول ولا خروج');
@@ -167,7 +168,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     const from = e.work_from || '09:00';
     const to = e.work_to || '17:00';
     run('INSERT INTO attendance (employee_id, day, shift, from_time, to_time, in_at, in_ms, in_photo) VALUES (?,?,?,?,?,?,?,?)',
-      e.id, localDate(), from < '15:00' ? 'صباحي' : 'مسائي', from, to, now, Date.now(), photos.save(photo));
+      e.id, localDate(), from < '15:00' ? 'صباحي' : 'مسائي', from, to, now, Date.now(), photos.save(photo, { folder: 'attendance', group: e.name, label: `${e.name}_دخول` }));
     return { action: 'تسجيل دخول', name: e.name, at: now };
   }
 

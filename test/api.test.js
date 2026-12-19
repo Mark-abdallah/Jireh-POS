@@ -5,6 +5,7 @@ const { createApi } = require('../electron/api');
 
 function setup() {
   const db = openDb(':memory:');
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('requirePhotos','0')").run();
   db.exec(`INSERT INTO products (id, name, price) VALUES (1, 'لاتيه', 100);
     INSERT INTO ingredients (id, name, unit_cost, stock, sweetener_dose) VALUES
       (1, 'لبن كامل الدسم', 0.05, 1000, 0), (2, 'لبن لوز', 0.12, 1000, 0), (3, 'سكر بني', 0.1, 100, 5), (4, 'ستيفيا', 2, 10, 1);
@@ -281,7 +282,7 @@ test('price rise: on/off with a reason and a time window, base price untouched; 
   api.call('saveRise', { percent: 10, reason: 'زحمة العيد', active: true });
   assert.equal(shown().shown, 110);
   assert.equal(shown().price, 100);
-  assert.equal(api.call('menu').rise.reason, 'زحمة العيد');
+  assert.ok(api.call('menu').rise.since);
   // خارج وقت المدة: الأسعار الأصلية
   api.call('saveRise', { percent: 10, active: true, from: '2000-01-01T10:00', to: '2000-01-02T10:00' });
   assert.equal(shown().shown, 100);
@@ -335,4 +336,42 @@ test('amounts stop at 7 digits; staff allowance covers part of the bill and the 
   assert.deepEqual([paid.hospitality, paid.total, paid.staff_id], [30, 20, emp]);
   assert.equal(api.call('staffAllowances')[0].remaining, 0);
   assert.throws(() => api.call('pay', { orderId: order(1), staffId: emp, payments: [] }), /مفيش رصيد/);
+});
+
+test('service and tax on dine-in; hospitality waits for manager approval; supplier invoice edit; payment proof', () => {
+  const { api, db } = setup();
+  const prod = Number(db.prepare("INSERT INTO products (name, category, price) VALUES ('عصير','أخرى',100)").run().lastInsertRowid);
+  api.call('login', { name: 'مدير', pin: '1234' });
+  api.call('saveSettings', { serviceOn: '1', serviceRate: '12', taxOn: '1', taxRate: '14' });
+  api.call('login', { name: 'كاشير', pin: '5555' });
+  api.call('openingCash', { amount: 0 });
+  const dine = api.call('newOrder', { type: 'صالة', tableNo: 3 });
+  api.call('addItem', { orderId: dine.id, productId: prod });
+  const open = api.call('order', { id: dine.id });
+  // 100 + خدمة 12 + ضريبة 14% على 112 = 15.68
+  assert.deepEqual([open.service, open.tax, open.due], [12, 15.68, 127.68]);
+  assert.throws(() => api.call('pay', { orderId: dine.id, payments: [{ method: 'كاش', amount: 100 }] }), /المدفوع لازم يساوي 127.68/);
+  const photo = 'data:image/jpeg;base64,/9j/4AAQ';
+  const paid = api.call('pay', { orderId: dine.id, payments: [{ method: 'إنستاباي', amount: 127.68, photo }] });
+  assert.deepEqual([paid.total, paid.service, paid.tax, paid.payments[0].photo], [127.68, 12, 15.68, 'photo.jpg']);
+  // تيك أواي: من غير خدمة، بالضريبة بس
+  const away = api.call('newOrder', { type: 'تيك أواي' });
+  api.call('addItem', { orderId: away.id, productId: prod });
+  assert.deepEqual([api.call('order', { id: away.id }).service, api.call('order', { id: away.id }).tax], [0, 14]);
+  // ضيافة الكاشير تستنى موافقة
+  assert.throws(() => api.call('pay', { orderId: away.id, hospitality: true }), /من المدير/);
+  assert.throws(() => api.call('requestHospitality', { orderId: away.id }), /سبب/);
+  api.call('requestHospitality', { orderId: away.id, reason: 'ضيف مهم' });
+  assert.equal(api.call('order', { id: away.id }).status, 'open');
+  assert.throws(() => api.call('decideHospitality', { orderId: away.id, approve: true }), /مش مسموح/);
+  api.call('login', { name: 'مدير', pin: '1234' });
+  assert.ok(api.call('alerts').some((a) => a.key.startsWith('hosp-')));
+  const done = api.call('decideHospitality', { orderId: away.id, approve: true });
+  assert.deepEqual([done.status, done.hospitality, done.total], ['paid', 100, 0]);
+  // مصروف من غير صورة: ممنوع لو الإعداد شغال
+  db.prepare("DELETE FROM settings WHERE key='requirePhotos'").run();
+  api.call('login', { name: 'كاشير', pin: '5555' });
+  assert.throws(() => api.call('addDrawerExpense', { category: 'غاز', amount: 50 }), /صورة/);
+  api.call('addDrawerExpense', { category: 'غاز', amount: 50, photo });
+  assert.equal(db.prepare("SELECT photo FROM expenses WHERE category='غاز'").get().photo, 'photo.jpg');
 });

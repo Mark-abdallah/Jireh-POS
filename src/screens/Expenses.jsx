@@ -1,8 +1,8 @@
 import { Loader } from '../Logo';
 import { useEffect, useState } from 'react';
-import { DueDate, SupplierSelect, Field, call, can, fmt, useUi } from '../ui';
+import { DueDate, SupplierSelect, Field, ProofPhoto, ProofView, call, can, fmt, useUi } from '../ui';
 
-const EMPTY = { isPurchase: false, category: '', ingredientId: '', qty: '', amount: '', method: 'كاش', supplier: '', note: '', dueOn: '' };
+const EMPTY = { isPurchase: false, category: '', ingredientId: '', qty: '', amount: '', method: 'كاش', supplier: '', note: '', dueOn: '', photo: '' };
 
 export default function Expenses() {
   const { run, toast, prompt, user } = useUi();
@@ -60,6 +60,7 @@ export default function Expenses() {
         {form.method === 'آجل' && <DueDate value={form.dueOn} onChange={(dueOn) => setForm({ ...form, dueOn })} />}
         {form.method === 'آجل' && <p><small>الآجل مبيطلعش فلوس دلوقتي — بيتسجل على حساب المورد في صفحة الموردين ويجيلك تنبيه قبل ميعاده.</small></p>}
         <Field label="ملاحظة" value={form.note} onChange={set('note')} />
+        <ProofPhoto value={form.photo} onChange={(photo) => setForm({ ...form, photo })} label="صورة الفاتورة / الإيصال" required />
         <button className="primary">تسجيل</button>
       </form>
       <div className="card">
@@ -70,7 +71,7 @@ export default function Expenses() {
             {lists.rows.map((r) => (
               <tr key={r.id}>
                 <td>{r.at.slice(11, 16)}</td><td>{r.category}{r.note && <small> — {r.note}</small>}</td><td>{fmt(r.amount)}</td><td>{r.method}</td><td>{r.by}</td>
-                <td>{can(user, 'expenses') && (
+                <td><ProofView file={r.photo} label="صورة" />{can(user, 'expenses') && (
                   <button className="danger" onClick={async () => {
                     if (await prompt(`إلغاء ${r.category} ${fmt(r.amount)} ج؟`, false)) run(async () => { await call('voidExpense', { id: r.id }); load(); });
                   }}>إلغاء</button>

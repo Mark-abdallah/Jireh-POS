@@ -34,7 +34,7 @@ export default function Attendance() {
     e.target.value = '';
     if (!photo) return;
     await safely(async () => {
-      const done = await ask('punch', { ...login, action, photo: await shrinkImage(photo, 640) });
+      const done = await ask('punch', { ...login, action, photo: await shrinkImage(photo, 640, `${me?.name || ''} — ${new Date().toLocaleString('en-GB', { hour12: false }).replace(',', '')}`) });
       setMessage(`✔ اتسجل ${done.action} — ${done.at.slice(11, 16)}`);
       await refresh();
     });

@@ -1,20 +1,21 @@
 // الصلاحيات: صاحب البيزنس بيختار لكل دور (أو لكل مستخدم لوحده) يفتح إيه ويعمل إيه
 const FEATURES = [
   { id: 'pos', label: 'البيع والأوردرات', handlers: ['menu', 'openOrders', 'order', 'newOrder', 'addItem', 'setQty', 'sendKitchen', 'setWaiter', 'waiters'] },
-  { id: 'pay', label: 'تحصيل الحساب والأوردرات السابقة وضيافة العاملين', handlers: ['pay', 'markBilled', 'recentOrders', 'staffAllowances'] },
-  { id: 'discount', label: 'الخصم والضيافة', handlers: [] },
+  { id: 'pay', label: 'تحصيل الحساب والأوردرات السابقة وضيافة العاملين', handlers: ['pay', 'markBilled', 'recentOrders', 'staffAllowances', 'requestHospitality'] },
+  { id: 'discount', label: 'الخصم والضيافة والموافقة على طلبات الضيافة', handlers: ['hospitalityRequests', 'decideHospitality'] },
   { id: 'manage', label: 'إلغاء الأوردرات والأصناف بعد المطبخ وتغيير الويتر', handlers: ['cancelOrder', 'saveWaiter', 'removeWaiter'] },
   { id: 'sales', label: 'المبيعات والفريق', handlers: ['salesReport'] },
-  { id: 'purchases', label: 'فواتير المشتريات', handlers: ['purchaseLists', 'checkPurchase', 'addPurchase', 'voidPurchase'] },
+  { id: 'purchases', label: 'فواتير المشتريات', handlers: ['purchaseLists', 'checkPurchase', 'addPurchase', 'voidPurchase', 'proofPhoto'] },
   { id: 'drawer', label: 'الدرج وتقفيل اليوم', handlers: ['drawer', 'addDrawerExpense', 'voidDrawerExpense', 'drawerSalaries', 'drawerSalary', 'payPayout', 'openingCash', 'closeShift', 'dayReport'] },
-  { id: 'expenses', label: 'المصروفات ومراجعة المشتريات والعهدة', handlers: ['expenseLists', 'addExpense', 'voidExpense', 'shift'] },
-  { id: 'suppliers', label: 'الموردين والآجل', handlers: ['suppliers', 'saveSupplier', 'addSupplierInvoice', 'paySupplier', 'voidSupplierTxn'] },
+  { id: 'expenses', label: 'المصروفات ومراجعة المشتريات والعهدة', handlers: ['expenseLists', 'addExpense', 'voidExpense', 'shift', 'reviewPriceLine'] },
+  { id: 'inventory', label: 'الجرد وأسعار الخامات', handlers: ['ingredientPrices', 'setIngredientPrice', 'priceHistory', 'stockCountData', 'applyCount'] },
+  { id: 'suppliers', label: 'الموردين والآجل', handlers: ['suppliers', 'saveSupplier', 'addSupplierInvoice', 'paySupplier', 'voidSupplierTxn', 'editSupplierInvoice'] },
   { id: 'payroll_view', label: 'عرض المرتبات والسلف', handlers: ['payroll'] },
   { id: 'payroll_pay', label: 'صرف المرتبات والسلف والإيجارات', handlers: ['addAdjustment', 'voidAdjustment', 'paySalary', 'payRent', 'payoutRequests', 'decidePayout'] },
   { id: 'employees', label: 'شؤون العاملين: الموظفين والهيكل والإجازات وتقريرهم', handlers: ['employeesList', 'saveEmployee', 'disableEmployee', 'leaves', 'decideLeaveDesk', 'addLeaveDesk', 'leaveFileDesk', 'hrReport', 'saveHrPolicy'] },
   { id: 'attendance', label: 'سجل الحضور والانصراف', handlers: ['attendance', 'attendancePhoto'] },
   { id: 'reports', label: 'التقارير والأرباح والتكلفة', handlers: ['report', 'books', 'assets', 'saveAsset', 'deleteAsset', 'audit'] },
-  { id: 'recipes', label: 'الوصفات والمخزن والمنتجات والأسعار', handlers: ['kitchenData', 'pricingData', 'saveRise', 'saveMinMargin', 'saveRecipe', 'createRecipe', 'addIngredient', 'savePrep', 'makeBatch', 'deleteBatch', 'renameIngredient', 'deleteIngredient', 'deleteProduct', 'recipe', 'stock', 'saveIngredient', 'saveProduct'] },
+  { id: 'recipes', label: 'الوصفات والمخزن والمنتجات والأسعار', handlers: ['kitchenData', 'pricingData', 'saveRise', 'saveMinMargin', 'setProductPrice', 'saveRecipe', 'createRecipe', 'addIngredient', 'savePrep', 'makeBatch', 'deleteBatch', 'renameIngredient', 'deleteIngredient', 'deleteProduct', 'recipe', 'stock', 'saveIngredient', 'saveProduct'] },
   { id: 'settings', label: 'الإعدادات والمستخدمين والطابعات والنسخ الاحتياطي', handlers: ['users', 'saveUser', 'disableUser', 'saveSettings', 'tableKeys'] },
 ];
 const ALL = FEATURES.map((f) => f.id);

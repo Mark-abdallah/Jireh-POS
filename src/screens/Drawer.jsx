@@ -1,11 +1,11 @@
 // درج الكاشير: العهدة والمصروفات وجرد الفئات والتقفيل
 import { Loader } from '../Logo';
 import { useEffect, useState } from 'react';
-import { SupplierSelect, Field, call, fmt, useUi } from '../ui';
+import { SupplierSelect, Field, ProofPhoto, ProofView, call, fmt, useUi } from '../ui';
 
 const NOTES = [200, 100, 50, 20, 10, 5, 1, 0.5];
 
-const EMPTY = { isPurchase: false, category: '', ingredientId: '', qty: '', amount: '', supplier: '', note: '', employeeId: '' };
+const EMPTY = { isPurchase: false, category: '', ingredientId: '', qty: '', amount: '', supplier: '', note: '', employeeId: '', photo: '' };
 const SALARY = 'مرتبات';
 const STATUS = { pending: 'مستني موافقة', approved: 'اتوافق عليه', rejected: 'اترفض', paid: 'اتصرف' };
 
@@ -107,7 +107,7 @@ export default function Drawer() {
               <label className="field"><span>البند</span>
                 <select value={expense.category} onChange={set('category')}>
                   <option value="">— اختار —</option>
-                  <option>{SALARY}</option>
+                  <option value={SALARY}>سلف العاملين (مرتبات)</option>
                   {drawer.types.map((t) => <option key={t}>{t}</option>)}
                 </select>
               </label>
@@ -131,6 +131,7 @@ export default function Drawer() {
             )}
             <Field label="المبلغ" type="number" min="0" step="any" value={expense.amount} onChange={set('amount')} />
             <Field label="ملاحظة" value={expense.note} onChange={set('note')} />
+            {!(expense.category === SALARY && !expense.isPurchase) && <ProofPhoto value={expense.photo} onChange={(photo) => setExpense({ ...expense, photo })} label="صورة الفاتورة / الإيصال" required />}
             <button className="primary">تسجيل</button>
           </form>
           {!!salaries?.requests.length && (
@@ -151,7 +152,7 @@ export default function Drawer() {
             <tbody>
               {drawer.expenses.map((e) => (
                 <tr key={e.id}><td>{e.at.slice(11, 16)}</td><td>{e.category}{e.category === 'سلف' && e.supplier ? ` ${e.supplier}` : ''} <small>{e.note}</small></td><td>{fmt(e.amount)}</td>
-                  <td><button className="danger" onClick={async () => { if (await prompt(`إلغاء ${e.category} ${fmt(e.amount)} ج؟`, false)) run(async () => { await call('voidDrawerExpense', { id: e.id }); load(); }); }}>إلغاء</button></td></tr>
+                  <td><ProofView file={e.photo} label="صورة" /><button className="danger" onClick={async () => { if (await prompt(`إلغاء ${e.category} ${fmt(e.amount)} ج؟`, false)) run(async () => { await call('voidDrawerExpense', { id: e.id }); load(); }); }}>إلغاء</button></td></tr>
               ))}
             </tbody>
           </table>

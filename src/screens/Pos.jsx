@@ -1,6 +1,6 @@
 import { Loader } from '../Logo';
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Field, call, can, fmt, useUi } from '../ui';
+import { Modal, Field, ProofPhoto, call, can, fmt, useUi } from '../ui';
 
 
 function OptionsModal({ product, menu, onAdd, onClose }) {
@@ -26,36 +26,48 @@ function OptionsModal({ product, menu, onAdd, onClose }) {
   );
 }
 
-function PayModal({ order, methods, canDiscount, onPay, onClose }) {
+// نفس حساب السيرفر للخدمة والضريبة
+const chargesOf = (rates, type, net) => {
+  const service = net > 0 && rates.service && (type === 'صالة' || rates.serviceTakeaway) ? Math.round(net * rates.service) / 100 : 0;
+  const tax = net > 0 && rates.tax ? Math.round((net + (rates.taxOnService ? service : 0)) * rates.tax) / 100 : 0;
+  return { service, tax };
+};
+
+function PayModal({ order, methods, rates, canDiscount, onPay, onRequestHosp, onClose }) {
   const { run } = useUi();
   const [discount, setDiscount] = useState('');
   const [amounts, setAmounts] = useState({});
+  const [proofs, setProofs] = useState({});
   // ضيافة العاملين: رصيد كل موظف على قد أيام شغله
   const [staff, setStaff] = useState(null);
   // لو اتختار موظف: رصيده يغطي من الحساب، والباقي بيتدفع عادي
   const [picked, setPicked] = useState(null);
   const covered = picked ? Math.min(order.subtotal, picked.remaining) : 0;
-  const total = Math.round((order.subtotal - covered - (picked ? 0 : Number(discount) || 0)) * 100) / 100;
+  const net = Math.round((order.subtotal - covered - (picked ? 0 : Number(discount) || 0)) * 100) / 100;
+  const { service, tax } = chargesOf(rates, order.type, net);
+  const total = Math.round((net + service + tax) * 100) / 100;
   const paid = methods.reduce((s, m) => s + (Number(amounts[m]) || 0), 0);
   const rest = Math.round((total - paid) * 100) / 100;
   // الكاش لو زاد عن المطلوب بيتسجل المطلوب بس والباقي بيرجع للعميل
   const change = rest < 0 && -rest <= (Number(amounts['كاش']) || 0) ? -rest : 0;
-  const payments = methods.map((m) => ({ method: m, amount: (Number(amounts[m]) || 0) - (m === 'كاش' ? change : 0) }));
+  const payments = methods.map((m) => ({ method: m, amount: (Number(amounts[m]) || 0) - (m === 'كاش' ? change : 0), photo: proofs[m] || undefined }));
   return (
     <Modal title={`تسجيل دفع أوردر #${order.id}`} onClose={onClose}>
       {picked && <div className="total">ضيافة {picked.name}: {fmt(covered)} ج من الحساب <button onClick={() => { setPicked(null); setAmounts({}); }}>إلغاء</button></div>}
+      {(service > 0 || tax > 0) && <div className="muted-line">الحساب {fmt(net)} + {service > 0 && `خدمة ${fmt(service)} `}{tax > 0 && `+ ضريبة ${fmt(tax)}`}</div>}
       <div className="total">المطلوب: {fmt(total)} ج</div>
       {canDiscount && !picked && <Field label="خصم (ج)" type="number" min="0" value={discount} onChange={(e) => setDiscount(e.target.value)} />}
       {methods.map((m) => (
         <div className="pay-row" key={m}>
           <button onClick={() => setAmounts({ [m]: String(total) })}>{m} (الكل)</button>
           <input type="number" min="0" value={amounts[m] ?? ''} onChange={(e) => setAmounts({ ...amounts, [m]: e.target.value })} />
+          {m !== 'كاش' && Number(amounts[m]) > 0 && <ProofPhoto value={proofs[m]} onChange={(v) => setProofs({ ...proofs, [m]: v })} label={`صورة دفع ${m}`} />}
         </div>
       ))}
       <div className="total">{change ? `الباقي للعميل: ${fmt(change)} ج` : `المتبقي: ${fmt(rest)} ج`}</div>
       <div className="row">
         <button className="primary" disabled={rest !== 0 && !change} onClick={() => onPay(picked ? { staffId: picked.id, payments } : { discount, payments })}>تم الدفع</button>
-        {canDiscount && <button onClick={() => onPay({ hospitality: true })}>ضيافة</button>}
+        {canDiscount ? <button onClick={() => onPay({ hospitality: true })}>ضيافة</button> : <button onClick={onRequestHosp}>طلب ضيافة (بموافقة المدير)</button>}
         <button onClick={() => run(async () => setStaff(await call('staffAllowances')))}>ضيافة عاملين</button>
       </div>
       {staff && (
@@ -152,6 +164,17 @@ export default function Pos() {
     toast(printError ? 'اتسجل بس التيكت متطبعش — بلّغ الكاشير' : 'اتبعت للمطبخ', printError);
   });
 
+  // الضيافة من الكاشير: طلب بيستنى موافقة المدير أو صاحب الكافيه والأوردر بيفضل معلق
+  const requestHosp = async () => {
+    const reason = await prompt(`سبب الضيافة على أوردر #${order.id}`);
+    if (!reason) return;
+    act(async () => { setOrder(await call('requestHospitality', { orderId: order.id, reason })); setPaying(false); toast('الطلب راح للمدير — الأوردر معلق لحد الموافقة'); });
+  };
+  const decideHosp = async (approve) => {
+    const note = approve ? '' : await prompt('سبب الرفض');
+    if (!approve && !note) return;
+    act(async () => { const r = await call('decideHospitality', { orderId: order.id, approve, note }); setOrder(approve ? null : r); toast(approve ? 'اتعملت ضيافة' : 'اترفضت'); });
+  };
   const pay = (data) => act(async () => {
     // الأصناف اللي لسه متبعتتش (تيك أواي) تتطبع للمطبخ مع الدفع
     const unsent = order.items.filter((i) => !i.sent);
@@ -212,17 +235,18 @@ export default function Pos() {
               <button onClick={() => { setOrder(null); setSearch(''); }}>→ الترابيزات</button>
               <input placeholder="بحث عن صنف" value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
-            {menu.rise && <p className="warn-line">الأسعار مرفوعة {menu.rise.percent}%{menu.rise.reason ? ` — ${menu.rise.reason}` : ''}</p>}
+            {menu.rise?.since && <p className="muted-line">أحدث تسعير بتاريخ {menu.rise.since}</p>}
             <div className="chips">
               {categories.map((c) => <button key={c} className={c === current && !search ? 'on' : ''} onClick={() => { setCategory(c); setSearch(''); }}>{c}</button>)}
             </div>
             <div className="products">
               {shown.map((p) => (
                 <button key={p.id} disabled={!p.price} onClick={() => pick(p)}>
-                  <b>{p.name}</b>{p.name_en && <small dir="ltr" data-keep="1">{p.name_en}</small>}<small>{p.price ? `${fmt(p.shown ?? p.price)} ج` : 'من غير سعر'}</small>
+                  <b>{p.name}</b>{p.name_en && <small dir="ltr" data-keep="1">{p.name_en}</small>}{search && <small className="tag">{p.category}</small>}<small>{p.price ? `${fmt(p.shown ?? p.price)} ج` : 'من غير سعر'}</small>
                 </button>
               ))}
             </div>
+            {(menu.rates.service > 0 || menu.rates.tax > 0) && <p className="muted-line">الأسعار غير شاملة الضريبة والخدمة</p>}
             {!active.length && <p>المنيو فاضي — المدير يستورده من الإعدادات.</p>}
           </>
         )}
@@ -247,7 +271,14 @@ export default function Pos() {
                 </li>
               ))}
             </ul>
-            <div className="total">الإجمالي: {fmt(order.subtotal)} ج</div>
+            {(order.service > 0 || order.tax > 0) && <div className="muted-line">خدمة {fmt(order.service)} · ضريبة {fmt(order.tax)}</div>}
+            {order.hosp_status === 'pending' && (
+              <div className="warn-line">ضيافة معلقة ({order.hosp_reason}) — طلبها {order.hosp_by}
+                {canDiscount && <> <button className="primary" onClick={() => decideHosp(true)}>موافقة</button> <button className="danger" onClick={() => decideHosp(false)}>رفض</button></>}
+              </div>
+            )}
+            {order.hosp_status === 'rejected' && <div className="warn-line">{order.hosp_reason}</div>}
+            <div className="total">الإجمالي: {fmt(order.due ?? order.subtotal)} ج</div>
             <button disabled={!order.items.some((i) => !i.sent)} onClick={sendKitchen}>إرسال للمطبخ</button>
             {!isWaiter && order.items.some((i) => i.sent) && (
               <button onClick={() => run(() => call('print', { kind: 'kitchen', orderId: order.id, items: order.items.filter((i) => i.sent) }))}>إعادة طباعة تيكت المطبخ</button>
@@ -265,7 +296,7 @@ export default function Pos() {
         </Modal>
       )}
       {picking && <OptionsModal product={picking} menu={menu} onClose={() => setPicking(null)} onAdd={(o) => add(picking.id, o)} />}
-      {paying && <PayModal order={order} methods={menu.methods} canDiscount={canDiscount} onClose={() => setPaying(false)} onPay={pay} />}
+      {paying && <PayModal order={order} methods={menu.methods} rates={menu.rates} canDiscount={canDiscount} onClose={() => setPaying(false)} onPay={pay} onRequestHosp={requestHosp} />}
       {history && (
         <Modal title="الأوردرات السابقة" wide onClose={() => setHistory(null)}>
           <table>

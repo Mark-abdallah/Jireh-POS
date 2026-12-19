@@ -60,11 +60,12 @@ export default function Guest({ table, tableKey }) {
       {message && <div className="notice">{message}</div>}
       <input className="guest-search" type="search" placeholder="ابحث / Search" value={search} onChange={(e) => setSearch(e.target.value)} />
       {!q && <div className="chips">{categories.map((c) => <button key={c} className={c === current ? 'on' : ''} onClick={() => setCategory(c)}><Bi ar={c} en={menu.categoryEn[c]} /></button>)}</div>}
+      {menu.notice && <p className="notice-line">الأسعار غير شاملة الضريبة والخدمة / Prices exclude tax &amp; service</p>}
       <div className="menu-list">
         {!shown.length && <p>مفيش نتيجة / No results</p>}
         {shown.map((p) => (
           <button key={p.id} onClick={() => setPicking({ product: p, milkId: null, sweetenerId: null, note: '', qty: 1 })}>
-            <b><Bi ar={p.name} en={p.nameEn} /></b><span>{fmt(p.price)} ج / EGP</span>
+            <b><Bi ar={p.name} en={p.nameEn} /></b>{q && <small className="en">{p.category}{menu.categoryEn[p.category] ? ` / ${menu.categoryEn[p.category]}` : ''}</small>}<span>{fmt(p.price)} ج / EGP</span>
           </button>
         ))}
       </div>

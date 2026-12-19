@@ -1,13 +1,16 @@
 // فاتورة مشتريات بأكتر من صنف: كل خامة بوحدتها زي ما متكودة، ومراجعة الإجمالي، والدفع كاش أو إلكتروني أو آجل أو جزء وجزء
 import { Loader } from '../Logo';
 import { Fragment, useEffect, useState } from 'react';
-import { DueDate, Field, call, fmt, useUi } from '../ui';
+import { DueDate, Field, ProofPhoto, ProofView, call, can, fmt, useUi } from '../ui';
 
 const LINE = { ingredientId: '', item: '', unit: '', qty: '', total: '' };
 const round = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 export default function Purchases() {
-  const { run, toast, prompt } = useUi();
+  const { run, toast, prompt, user } = useUi();
+  const reviewer = can(user, 'expenses');
+  const [discount, setDiscount] = useState('');
+  const [photo, setPhoto] = useState('');
   const [data, setData] = useState(null);
   const [supplierId, setSupplierId] = useState('');
   const [storeName, setStoreName] = useState('');
@@ -25,7 +28,8 @@ export default function Purchases() {
 
   const ingredient = (line) => data.ingredients.find((i) => i.id === Number(line.ingredientId));
   const setLine = (i, key, value) => setLines(lines.map((l, j) => (j === i ? { ...l, [key]: value } : l)));
-  const total = round(lines.reduce((s, l) => s + (Number(l.total) || 0), 0));
+  const gross = round(lines.reduce((s, l) => s + (Number(l.total) || 0), 0));
+  const total = round(gross - (Number(discount) || 0));
   const paid = round(data.methods.reduce((s, m) => s + (Number(amounts[m]) || 0), 0));
   const credit = round(total - paid);
   const general = !supplierId;
@@ -35,12 +39,13 @@ export default function Purchases() {
     if (!ing || !(Number(line.qty) > 0) || !(Number(line.total) > 0)) return null;
     const price = Number(line.total) / Number(line.qty);
     const odd = ing.unit_cost > 0 && Math.abs(price - ing.unit_cost) > ing.unit_cost * (data.tolerance / 100);
-    return { price, odd, last: ing.unit_cost };
+    const pct = ing.unit_cost > 0 ? Math.round(((price - ing.unit_cost) / ing.unit_cost) * 1000) / 10 : 0;
+    return { price, odd, last: ing.unit_cost, pct, changed: ing.unit_cost > 0 && Math.abs(pct) >= 0.5 };
   };
   const odd = lines.map(check).filter((c) => c?.odd).length;
 
   const reset = () => {
-    setSupplierId(''); setStoreName(''); setLines([{ ...LINE }]); setStep('items'); setPaper(''); setAmounts({}); setDueOn(''); setNote(''); setFromDrawer(true);
+    setSupplierId(''); setStoreName(''); setLines([{ ...LINE }]); setStep('items'); setPaper(''); setAmounts({}); setDueOn(''); setNote(''); setFromDrawer(true); setDiscount(''); setPhoto('');
   };
   const toReview = () => {
     const filled = lines.filter((l) => l.ingredientId || l.item || l.total);
@@ -51,21 +56,28 @@ export default function Purchases() {
       if (!(Number(l.total) > 0)) return toast('اكتب سعر كل صنف', true);
     }
     setLines(filled);
-    setAmounts(general ? { 'كاش': String(round(filled.reduce((s, l) => s + Number(l.total), 0))) } : {});
+    setAmounts(general ? { 'كاش': String(round(filled.reduce((s, l) => s + Number(l.total), 0) - (Number(discount) || 0))) } : {});
     return setStep('review');
   };
   const save = () => run(async () => {
     const payload = {
-      supplierId: Number(supplierId) || null, storeName, note, invoiceTotal: paper, dueOn, fromDrawer,
+      supplierId: Number(supplierId) || null, storeName, note, invoiceTotal: paper, dueOn, fromDrawer, discount: Number(discount) || 0, photo,
       payments: amounts,
       lines: lines.map((l) => ({ ingredientId: Number(l.ingredientId) || null, item: l.item, unit: l.unit, qty: l.qty, total: l.total })),
     };
     const done = await call('addPurchase', payload);
     toast(`اتسجلت فاتورة #${done.id}${done.credit ? ` — آجل ${fmt(done.credit)} ج` : ''}`);
     if (done.unusual.length) toast(`سعر غير معتاد: ${done.unusual.join('، ')} — المحاسب هيراجعه`, true);
+    else if (done.changed && !reviewer) toast('في أسعار اتغيرت — المحاسب هيراجعها مع المورد', true);
     reset();
     load();
   });
+  // المحاسب أو صاحب الكافيه بيراجع السعر بعد الرجوع للمورد
+  const decide = async (l, approve) => {
+    const note = await prompt(approve ? `اعتماد ${l.item} بسعر الوحدة الجديد؟ اكتب ملاحظة (مثلاً: اتكلمنا مع المورد)` : `إبقاء سعر ${l.item} القديم؟ اكتب السبب`);
+    if (note === null || note === undefined || note === false) return;
+    run(async () => { await call('reviewPriceLine', { lineId: l.id, approve, note }); toast(approve ? 'اتضاف السعر الجديد لتسعيرنا' : 'فضل السعر القديم'); load(); });
+  };
   const voidOne = async (p) => {
     const reason = await prompt(`سبب إلغاء فاتورة #${p.id} (${fmt(p.total)} ج)`);
     if (reason) run(async () => { await call('voidPurchase', { id: p.id, reason }); toast('الفاتورة اتلغت والمخزن رجع'); load(); });
@@ -87,7 +99,7 @@ export default function Purchases() {
               {general && <Field label="اسم المحل (اختياري)" value={storeName} onChange={(e) => setStoreName(e.target.value)} />}
             </div>
             <table className="data">
-              <thead><tr><th>الصنف</th><th>الكمية</th><th>الوحدة</th><th>السعر الإجمالي</th><th>سعر الوحدة</th><th /></tr></thead>
+              <thead><tr><th>الصنف</th><th>الكمية</th><th>الوحدة</th><th>السعر الإجمالي</th><th>سعر الوحدة</th><th>عن آخر توريد</th><th /></tr></thead>
               <tbody>
                 {lines.map((l, i) => {
                   const ing = ingredient(l);
@@ -109,6 +121,7 @@ export default function Purchases() {
                       <td>{ing ? <b>{ing.unit}</b> : <input placeholder="الوحدة" value={l.unit} onChange={(e) => setLine(i, 'unit', e.target.value)} />}</td>
                       <td><input type="number" min="0" step="any" value={l.total} onChange={(e) => setLine(i, 'total', e.target.value)} /></td>
                       <td className={c?.odd ? 'warn' : ''}>{c ? <>{fmt(c.price)} ج/{ing.unit}{c.odd && <small><br />آخر سعر {fmt(c.last)} — راجع الكمية</small>}</> : '—'}</td>
+                      <td className={c?.changed ? (c.pct > 0 ? 'warn' : 'good') : ''}>{c?.changed ? `${c.pct > 0 ? '▲ زاد' : '▼ قل'} ${Math.abs(c.pct)}%` : c ? 'زي ما هو' : '—'}</td>
                       <td>{lines.length > 1 && <button className="danger" onClick={() => setLines(lines.filter((_, j) => j !== i))}>✕</button>}</td>
                     </tr>
                   );
@@ -117,7 +130,7 @@ export default function Purchases() {
             </table>
             <div className="row">
               <button onClick={() => setLines([...lines, { ...LINE }])}>+ صنف</button>
-              <b>مجموع الأصناف: {fmt(total)} ج</b>
+              <b>مجموع الأصناف: {fmt(gross)} ج</b>
               {odd > 0 && <span className="warn">⚠️ {odd} صنف سعره غريب</span>}
             </div>
             <button className="primary big" onClick={toReview}>مراجعة الفاتورة والدفع ←</button>
@@ -130,8 +143,10 @@ export default function Purchases() {
                 {lines.map((l, i) => <tr key={i}><td>{ingredient(l)?.name || l.item}</td><td>{l.qty} {ingredient(l)?.unit || l.unit}</td><td>{fmt(l.total)} ج</td></tr>)}
               </tbody>
             </table>
-            <div className="total">مجموع الأصناف: {fmt(total)} ج</div>
-            <Field label="الإجمالي المكتوب على الفاتورة (للمراجعة)" type="number" min="0" step="any" value={paper} onChange={(e) => setPaper(e.target.value)} />
+            <div className="total">مجموع الأصناف: {fmt(gross)} ج</div>
+            <Field label="خصم المورد على إجمالي الفاتورة (لو فيه)" type="number" min="0" step="any" value={discount} onChange={(e) => { setDiscount(e.target.value); setAmounts({}); }} />
+            {Number(discount) > 0 && <div className="total">بعد الخصم: {fmt(total)} ج</div>}
+            <Field label="الإجمالي المكتوب على الفاتورة بعد الخصم (للمراجعة)" type="number" min="0" step="any" value={paper} onChange={(e) => setPaper(e.target.value)} />
             {paper !== '' && round(paper) !== total && <p className="warn">الإجمالي مش زي مجموع الأصناف — الفرق {fmt(round(paper) - total)} ج. ارجع راجع الأسعار.</p>}
             {paper !== '' && round(paper) === total && <p>✔ الإجمالي مظبوط</p>}
 
@@ -152,9 +167,10 @@ export default function Purchases() {
               <label className="check"><input type="checkbox" checked={fromDrawer} onChange={(e) => setFromDrawer(e.target.checked)} /> الكاش خرج من درج الكاشير</label>
             )}
             <Field label="ملاحظة" value={note} onChange={(e) => setNote(e.target.value)} />
+            <ProofPhoto value={photo} onChange={setPhoto} label="صورة الفاتورة" required={data.requirePhotos} />
             <div className="row">
               <button onClick={() => setStep('items')}>→ رجوع للأصناف</button>
-              <button className="primary big" disabled={credit < 0 || round(paper) !== total || paper === ''} onClick={save}>حفظ الفاتورة</button>
+              <button className="primary big" disabled={credit < 0 || round(paper) !== total || paper === '' || (data.requirePhotos && !photo)} onClick={save}>حفظ الفاتورة</button>
             </div>
           </>
         )}
@@ -175,7 +191,21 @@ export default function Purchases() {
                 </tr>
                 {open === p.id && (
                   <tr><td colSpan={8}>
-                    {p.lines.map((l, i) => <div key={i} className={l.unusual ? 'warn' : ''}>• {l.item}: {l.qty ?? ''} {l.unit || ''} — {fmt(l.total)} ج{l.unusual ? ' (سعر غير معتاد)' : ''}</div>)}
+                    {p.discount > 0 && <div>خصم المورد: {fmt(p.discount)} ج (الإجمالي بعد الخصم {fmt(p.total)} ج)</div>}
+                    {p.lines.map((l, i) => (
+                      <div key={i} className={l.unusual ? 'warn' : ''}>• {l.item}: {l.qty ?? ''} {l.unit || ''} — {fmt(l.total)} ج{l.unusual ? ' (سعر غير معتاد)' : ''}
+                        {!!l.changed && (
+                          <span className={l.review === 'pending' ? 'warn' : ''}> — سعر الوحدة {l.prev_cost.toFixed(3)} ← {l.unit_price.toFixed(3)} ({l.unit_price > l.prev_cost ? '▲' : '▼'}{Math.abs(Math.round(((l.unit_price - l.prev_cost) / l.prev_cost) * 1000) / 10)}%)
+                            {l.review === 'pending' && (reviewer
+                              ? <> <button className="primary" onClick={(e) => { e.stopPropagation(); decide(l, true); }}>اعتمد السعر الجديد</button> <button onClick={(e) => { e.stopPropagation(); decide(l, false); }}>سيب القديم</button></>
+                              : ' — مستني مراجعة المحاسب')}
+                            {l.review === 'approved' && ` — اتعتمد ${l.reviewed_by || ''}${l.review_note ? `: ${l.review_note}` : ''}`}
+                            {l.review === 'rejected' && ` — اتسيب السعر القديم ${l.reviewed_by || ''}${l.review_note ? `: ${l.review_note}` : ''}`}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                    <ProofView file={p.photo} label="صورة الفاتورة" />
                     {p.note && <small>{p.note}</small>}
                   </td></tr>
                 )}

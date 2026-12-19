@@ -35,8 +35,10 @@ ${order.waiter ? `<div class="c">الويتر: ${esc(order.waiter)}</div>` : ''}
 ${line('الإجمالي', n(order.subtotal))}
 ${order.discount ? line('الخصم', n(order.discount)) : ''}
 ${order.hospitality ? line('ضيافة', n(order.hospitality)) : ''}
-${line('<b>المطلوب</b>', `<b>${n(order.status === 'paid' ? order.total : order.subtotal)} ج</b>`, 'big')}
-</table><hr><div class="c">${esc(settings.footer || 'شكراً لزيارتكم')}</div>`, settings);
+${order.service ? line(`خدمة ${esc(settings.serviceRate)}%`, n(order.service)) : ''}
+${order.tax ? line(`ضريبة ${esc(settings.taxRate)}%`, n(order.tax)) : ''}
+${line('<b>المطلوب</b>', `<b>${n(order.due ?? (order.status === 'paid' ? order.total : order.subtotal))} ج</b>`, 'big')}
+</table>${settings.serviceOn === '1' || settings.taxOn === '1' ? '<div class="c"><small>الأسعار غير شاملة الضريبة والخدمة</small></div>' : ''}<hr><div class="c">${esc(settings.footer || 'شكراً لزيارتكم')}</div>`, settings);
 }
 
 function shift(s, settings) {

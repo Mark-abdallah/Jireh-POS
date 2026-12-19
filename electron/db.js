@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS attendance (id INTEGER PRIMARY KEY, employee_id INTEG
 CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY, at TEXT NOT NULL, user TEXT, action TEXT NOT NULL, details TEXT);
 CREATE TABLE IF NOT EXISTS purchases (id INTEGER PRIMARY KEY, supplier_id INTEGER, supplier_name TEXT NOT NULL, total REAL NOT NULL, paid REAL NOT NULL, payments TEXT, due_on TEXT, note TEXT, shift_id INTEGER NOT NULL, at TEXT NOT NULL, by TEXT, voided INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS purchase_lines (id INTEGER PRIMARY KEY, purchase_id INTEGER NOT NULL, ingredient_id INTEGER, item TEXT NOT NULL, unit TEXT, qty REAL, total REAL NOT NULL, unusual INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS price_history (id INTEGER PRIMARY KEY, ingredient_id INTEGER NOT NULL, price REAL NOT NULL, prev_price REAL, at TEXT NOT NULL, by TEXT, source TEXT NOT NULL, ref INTEGER, note TEXT);
+CREATE TABLE IF NOT EXISTS stock_counts (id INTEGER PRIMARY KEY, at TEXT NOT NULL, by TEXT, ingredient_id INTEGER NOT NULL, system_qty REAL NOT NULL, actual_qty REAL NOT NULL, unit_cost REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS payout_requests (id INTEGER PRIMARY KEY, employee_id INTEGER NOT NULL, month TEXT NOT NULL, amount REAL NOT NULL, available REAL NOT NULL, note TEXT, status TEXT NOT NULL DEFAULT 'pending', requested_by TEXT NOT NULL, requested_at TEXT NOT NULL, decided_by TEXT, decided_at TEXT, decision_note TEXT, adjustment_id INTEGER);
 CREATE TABLE IF NOT EXISTS leaves (id INTEGER PRIMARY KEY, employee_id INTEGER NOT NULL, type TEXT NOT NULL, from_day TEXT NOT NULL, to_day TEXT NOT NULL, days INTEGER NOT NULL, reason TEXT, attachment TEXT, status TEXT NOT NULL DEFAULT 'pending', requested_at TEXT NOT NULL, requested_by TEXT, decided_by TEXT, decided_at TEXT, decision_note TEXT);
 `;
@@ -50,7 +52,9 @@ function openDb(file) {
     if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
   }
   // فواتير المشتريات والهيكل ومواعيد الموظفين
-  for (const [table, column, type] of [['expenses', 'purchase_ref', 'INTEGER'], ['supplier_txns', 'purchase_id', 'INTEGER'], ['stock_moves', 'invoice_id', 'INTEGER'], ['stock_moves', 'batch_id', 'INTEGER'],
+  for (const [table, column, type] of [['expenses', 'purchase_ref', 'INTEGER'], ['supplier_txns', 'purchase_id', 'INTEGER'], ['stock_moves', 'invoice_id', 'INTEGER'], ['stock_moves', 'batch_id', 'INTEGER'], ['orders', 'service', 'REAL NOT NULL DEFAULT 0'], ['purchases', 'discount', 'REAL NOT NULL DEFAULT 0'], ['purchases', 'photo', 'TEXT'], ['expenses', 'photo', 'TEXT'], ['payments', 'photo', 'TEXT'],
+    ['purchase_lines', 'prev_cost', 'REAL'], ['purchase_lines', 'unit_price', 'REAL'], ['purchase_lines', 'changed', 'INTEGER NOT NULL DEFAULT 0'], ['purchase_lines', 'review', 'TEXT'], ['purchase_lines', 'reviewed_by', 'TEXT'], ['purchase_lines', 'reviewed_at', 'TEXT'], ['purchase_lines', 'review_note', 'TEXT'],
+    ['orders', 'hosp_status', 'TEXT'], ['orders', 'hosp_by', 'TEXT'], ['orders', 'hosp_reason', 'TEXT'], ['orders', 'tax', 'REAL NOT NULL DEFAULT 0'],
     ['employees', 'manager_id', 'INTEGER'], ['employees', 'meal_allowance', 'REAL NOT NULL DEFAULT 0'], ['orders', 'staff_id', 'INTEGER'], ['employees', 'work_from', "TEXT NOT NULL DEFAULT '09:00'"], ['employees', 'work_to', "TEXT NOT NULL DEFAULT '17:00'"]]) {
     if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   }
@@ -64,15 +68,22 @@ function openDb(file) {
   return db;
 }
 
+// المعاملة جوه معاملة بتبقى نقطة حفظ، فلو فشلت بترجع لوحدها
+const depths = new WeakMap();
 function tx(db, fn) {
-  db.exec('BEGIN IMMEDIATE');
+  const depth = depths.get(db) || 0;
+  const point = `sp${depth}`;
+  db.exec(depth ? `SAVEPOINT ${point}` : 'BEGIN IMMEDIATE');
+  depths.set(db, depth + 1);
   try {
     const result = fn();
-    db.exec('COMMIT');
+    db.exec(depth ? `RELEASE ${point}` : 'COMMIT');
     return result;
   } catch (e) {
-    db.exec('ROLLBACK');
+    db.exec(depth ? `ROLLBACK TO ${point}; RELEASE ${point}` : 'ROLLBACK');
     throw e;
+  } finally {
+    depths.set(db, depth);
   }
 }
 
