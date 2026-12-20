@@ -75,7 +75,7 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
   // المدير المباشر (من الهيكل) هو اللي بيوافق. اللي ملوش مدير بتوافق عليه شؤون العاملين
   const subordinates = (employeeId) => all('SELECT id, name, job FROM employees WHERE manager_id=? AND active=1 ORDER BY name', employeeId);
   const pendingForManager = (employeeId) => all(`${LEAVES} WHERE l.status='pending' AND e.manager_id=? ORDER BY l.from_day`, employeeId).map(leaveRow);
-  const canDesk = (role) => ['hr', 'accountant', 'owner'].includes(role);
+  const canDesk = (role) => ['hr', 'accountant', 'owner', 'programmer'].includes(role);
 
   // ---- ضيافة العاملين أثناء أيام العمل ----
   // القيمة الشهرية ÷ 30 × الأيام اللي اشتغلها فعلاً في الشهر، ناقص اللي استهلكه

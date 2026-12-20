@@ -131,7 +131,7 @@ function Stock() {
   );
 }
 
-const ROLE_NAMES = { owner: 'صاحب البيزنس', accountant: 'محاسب', manager: 'مدير', cashier: 'كاشير', waiter: 'ويتر', hr: 'شؤون العاملين' };
+const ROLE_NAMES = { programmer: 'مبرمج', owner: 'صاحب البيزنس', accountant: 'محاسب', manager: 'مدير', cashier: 'كاشير', waiter: 'ويتر', hr: 'شؤون العاملين' };
 
 function WasteRules() {
   const { run, toast } = useUi();
@@ -186,7 +186,7 @@ function Users() {
       <label className="field"><span>الصلاحية</span>
         <select value={form.role} onChange={set('role')}>
           <option value="waiter">ويتر — طلبات من التابلت</option><option value="cashier">كاشير — بيع ومشتريات ودرج</option><option value="manager">مدير — مبيعات وإلغاء وخصم</option>
-          <option value="hr">شؤون العاملين — الموظفين والحضور والإجازات والمرتبات</option><option value="accountant">محاسب — كل الحسابات</option><option value="owner">صاحب البيزنس — كل حاجة ويحدد الصلاحيات</option>
+          <option value="hr">شؤون العاملين — الموظفين والحضور والإجازات والمرتبات</option><option value="accountant">محاسب — كل الحسابات</option><option value="owner">صاحب البيزنس — كل حاجة ويحدد الصلاحيات</option><option value="programmer">مبرمج — كل الصلاحيات وكل التعديلات والإعدادات</option>
         </select>
       </label>
       <button className="primary" onClick={() => run(async () => { await call('saveUser', form); setForm({ name: '', pin: '', role: 'cashier' }); toast('اتحفظ'); load(); })}>حفظ</button>

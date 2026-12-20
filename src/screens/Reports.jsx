@@ -429,6 +429,7 @@ export default function Reports({ sub }) {
           <button disabled={!state} onClick={() => print('a4')}>🖨️ طباعة A4</button>
           <button disabled={!state} onClick={() => print('slip')}>🧾 طباعة ريسيت</button>
           <button className="primary" onClick={() => run(async () => { if (await call('exportReport', range)) toast('اتحفظ'); })}>تصدير Excel</button>
+          <button className="primary" onClick={() => run(async () => { const f = await call('exportSales', range); if (f) toast(`اتحفظ شيت المبيعات: ${f}`); })}>📊 شيت المبيعات بالصور</button>
         </div>
       </div>
       {state ? <View data={state.data} books={state.books} range={range} /> : <Loader />}

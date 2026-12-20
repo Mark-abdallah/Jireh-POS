@@ -20,7 +20,7 @@ export default function Permissions() {
   if (!data) return <Loader />;
 
   const toggle = (list, id) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
-  const people = data.users.filter((u) => u.role !== 'owner');
+  const people = data.users.filter((u) => !['owner', 'programmer'].includes(u.role));
   const save = () => run(async () => { await call('savePermissions', { roles, users: custom }); toast('اتحفظت الصلاحيات — بتتطبق من أول عملية جاية'); load(); });
 
   return (

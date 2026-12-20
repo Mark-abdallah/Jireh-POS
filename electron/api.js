@@ -5,7 +5,7 @@ const { tx } = require('./db');
 const BASE_MILK = 'لبن كامل الدسم';
 const BASE_SUGAR = 'سكر بني';
 // الأدوار مترتبة: كل دور فيه صلاحيات اللي تحته، وصاحب البيزنس فوق الكل
-const ROLES = ['waiter', 'cashier', 'manager', 'accountant', 'owner'];
+const ROLES = ['waiter', 'cashier', 'manager', 'accountant', 'owner', 'programmer'];
 // شؤون العاملين دور جانبي: الموظفين والحضور والإجازات والمرتبات بس
 const SIDE_ROLES = ['hr'];
 const METHODS = ['كاش', 'فيزا', 'إنستاباي', 'فودافون كاش'];
@@ -69,7 +69,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     return { ok: true };
   };
   const OPS_SKIP = ['دخول', 'خروج', 'دفع', 'إرسال للمطبخ', 'ويتر', 'طلب من الزبون', 'حذف صنف', 'قفل ترابيزة فاضية'];
-  const OPS_WHERE = `WHERE a.action NOT IN (${OPS_SKIP.map((x) => `'${x}'`).join(',')}) AND a.user IN (SELECT name FROM users WHERE role NOT IN ('accountant','owner'))`;
+  const OPS_WHERE = `WHERE a.action NOT IN (${OPS_SKIP.map((x) => `'${x}'`).join(',')}) AND a.user IN (SELECT name FROM users WHERE role NOT IN ('accountant','owner','programmer'))`;
   const log = (action, details) =>
     run('INSERT INTO audit_log (at, user, action, details) VALUES (?,?,?,?)', stamp(), user?.name ?? '', action, details ?? '');
 
@@ -77,8 +77,8 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     if (!String(name || '').trim()) fail('اكتب اسم المستخدم');
     passwords.check(pin, { get, fail }, name);
     if (!ROLES.includes(role) && !SIDE_ROLES.includes(role)) fail('اختار الصلاحية');
-    const only = all("SELECT name FROM users WHERE role IN ('accountant','owner') AND active=1");
-    if (!['accountant', 'owner'].includes(role) && only.length === 1 && only[0].name === name.trim()) fail('لازم يفضل محاسب أو صاحب البيزنس واحد على الأقل');
+    const only = all("SELECT name FROM users WHERE role IN ('accountant','owner','programmer') AND active=1");
+    if (!['accountant', 'owner', 'programmer'].includes(role) && only.length === 1 && only[0].name === name.trim()) fail('لازم يفضل محاسب أو صاحب البيزنس واحد على الأقل');
     const salt = crypto.randomBytes(16).toString('hex');
     run('INSERT INTO users (name, role, salt, hash, pw_changed_at, pw_changed_by, pw_strength) VALUES (?,?,?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET role=excluded.role, salt=excluded.salt, hash=excluded.hash, active=1, pw_changed_at=excluded.pw_changed_at, pw_changed_by=excluded.pw_changed_by, pw_strength=excluded.pw_strength',
       name.trim(), role, salt, hashPin(pin, salt), stamp(), user?.name ?? 'أول تشغيل', passwords.strength(pin));
@@ -870,6 +870,19 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       return orderFull(orderId);
     }],
     audit: ['accountant', () => all('SELECT * FROM audit_log ORDER BY id DESC LIMIT 500')],
+    // شيت المبيعات: كل أوردر بطرق دفعه وصورها، والأصناف، والمصروفات والمشتريات بصورها
+    salesSheet: ['accountant', ({ from, to }) => {
+      const orders = all("SELECT o.*, s.business_date FROM orders o JOIN shifts s ON s.id=o.shift_id WHERE o.status='paid' AND s.business_date BETWEEN ? AND ? ORDER BY o.paid_at, o.id", from, to).map((o) => {
+        const items = all('SELECT name, qty, price FROM order_items WHERE order_id=? ORDER BY id', o.id);
+        const payments = all('SELECT method, amount, photo FROM payments WHERE order_id=? ORDER BY id', o.id);
+        return { ...o, items: items.map((i) => `${i.name} × ${i.qty}`).join('، '), payments };
+      });
+      const expenses = all(`SELECT e.at, e.category, e.amount, e.method, e.supplier, e.note, e.is_purchase, e.by, e.from_drawer, COALESCE(e.photo, p.photo) AS photo
+        FROM expenses e JOIN shifts s ON s.id=e.shift_id LEFT JOIN purchases p ON p.id=e.purchase_ref WHERE e.voided=0 AND s.business_date BETWEEN ? AND ? ORDER BY e.at`, from, to);
+      const products = all(`SELECT i.name, SUM(i.qty) AS qty, SUM(i.price*i.qty) AS sales FROM order_items i JOIN orders o ON o.id=i.order_id JOIN shifts s ON s.id=o.shift_id
+        WHERE o.status='paid' AND s.business_date BETWEEN ? AND ? GROUP BY i.name ORDER BY qty DESC`, from, to);
+      return { from, to, methods: METHODS, orders, expenses, products };
+    }],
     // صورة من الموبايل: الكاشير بيفتح كود، والموبايل بيصوّر ويبعت الصورة على نفس الكود
     photoSlot: ['cashier', () => {
       for (const [k, v] of slots) if (Date.now() - v.at > SLOT_LIFE) slots.delete(k);
@@ -1074,7 +1087,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   }];
 
   // الصلاحية: دور واحد (وكل اللي فوقه) أو قايمة أدوار. صاحب البيزنس مسموح له كل حاجة
-  const allowed = (need, role) => role === 'owner' || [].concat(need).some((r) => r === role || (ROLES.includes(r) && ROLES.indexOf(role) >= ROLES.indexOf(r)));
+  const allowed = (need, role) => role === 'owner' || role === 'programmer' || [].concat(need).some((r) => r === role || (ROLES.includes(r) && ROLES.indexOf(role) >= ROLES.indexOf(r)));
 
   function call(name, args = {}) {
     const entry = Object.hasOwn(handlers, name) ? handlers[name] : fail('عملية غير معروفة');

@@ -36,3 +36,38 @@ test('stock count sheet: export, fill the actual column, read it back', async ()
   await wb.xlsx.writeFile(file);
   assert.deepEqual(await readCount(file), [{ id: 1, name: 'بن', actual: 950 }]);
 });
+
+test('sales sheet: a row per order, a column per payment method, receipt photos embedded, totals', async () => {
+  const { exportSales } = require('../electron/excel');
+  const { createApi } = require('../electron/api');
+  const db = openDb(':memory:');
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('requirePhotos','0')").run();
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')").run();
+  db.exec("INSERT INTO products (id, name, price) VALUES (1, 'لاتيه', 100)");
+  // صورة jpeg صغيرة حقيقية علشان تتحط جوه الشيت
+  const jpeg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
+  const api = createApi(db, { save: () => 'proofs/x.jpg', read: () => jpeg });
+  api.call('setup', { name: 'م', pin: '1234' });
+  api.call('login', { name: 'م', pin: '1234' });
+  for (const pay of [[{ method: 'كاش', amount: 100 }], [{ method: 'إنستاباي', amount: 60, photo: jpeg }, { method: 'فيزا', amount: 40 }]]) {
+    const o = api.call('newOrder', { type: 'تيك أواي' });
+    api.call('addItem', { orderId: o.id, productId: 1 });
+    api.call('pay', { orderId: o.id, payments: pay });
+  }
+  const day = db.prepare('SELECT business_date AS d FROM shifts').get().d;
+  const data = api.call('salesSheet', { from: day, to: day });
+  assert.equal(data.orders.length, 2);
+  const file = path.join(os.tmpdir(), `jireh-sales-${process.pid}.xlsx`);
+  await exportSales(data, file, () => jpeg);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.readFile(file);
+  assert.deepEqual(wb.worksheets.map((w) => w.name), ['المبيعات', 'طرق الدفع', 'الأصناف', 'المصروفات والمشتريات']);
+  const ws = wb.getWorksheet('المبيعات');
+  const head = ws.getRow(1).values.slice(1);
+  for (const m of ['كاش', 'فيزا', 'إنستاباي', 'فودافون كاش', 'صور الدفع']) assert.ok(head.includes(m), m);
+  const col = (name) => head.indexOf(name) + 1;
+  assert.equal(ws.getRow(3).getCell(col('إنستاباي')).value, 60);
+  assert.equal(ws.getRow(2).getCell(col('كاش')).value, 100);
+  assert.match(ws.getRow(4).getCell(col('المدفوع')).value.formula, /^SUM/);
+  assert.equal(ws.getImages().length, 1);
+});

@@ -372,3 +372,5 @@ tr.checked td { background: #eef7ee; }
 .snap .big-camera { display: block; padding: 28px; margin: 16px 0; border-radius: 14px; background: #97432a; color: #fff; font-size: 22px; font-weight: bold; cursor: pointer; }
 .snap .proof-full { max-width: 100%; margin: 10px 0; }
 .snap .ok { font-size: 18px; color: #2d7a3a; }
+/* طباعة أي صفحة A4 */
+.topbar .print-page { margin-inline-start: auto; font-size: 14px; padding: 6px 12px; }

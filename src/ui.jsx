@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { createContext, useContext, useEffect, useState } from 'react';
 
 // toast / ask (بديل prompt اللي مش شغال في Electron)
@@ -7,7 +8,7 @@ export const call = (name, args) => window.pos.call(name, args);
 export const fmt = (v) => (Math.round((Number(v) || 0) * 100) / 100).toLocaleString('en-US');
 export const today = () => new Date().toLocaleDateString('en-CA');
 // المستخدم يقدر يعمل الحاجة دي؟ (من شاشة الصلاحيات)
-export const can = (user, feature) => user?.role === 'owner' || !!user?.features?.includes(feature);
+export const can = (user, feature) => user?.role === 'owner' || user?.role === 'programmer' || !!user?.features?.includes(feature);
 
 // بنصغّر الصورة قبل ما تتبعت (صورة الحضور أو الكشف الطبي)
 export function shrinkImage(file, size = 900, stamp = '') {
@@ -39,14 +40,16 @@ export function shrinkImage(file, size = 900, stamp = '') {
   });
 }
 
+// كل نافذة بتتحط في آخر الصفحة لحظة فتحها: اللي يتفتح من جوه نافذة (زي فاتورة من الأوردرات السابقة) يظهر فوقها مش تحتها
 export function Modal({ title, onClose, children, wide }) {
-  return (
+  return createPortal(
     <div className="overlay">
       <div className={`modal${wide ? ' wide' : ''}`}>
         <header><h2>{title}</h2><button className="ghost" onClick={onClose}>✕</button></header>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

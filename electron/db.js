@@ -61,7 +61,7 @@ function openDb(file) {
     ['employees', 'manager_id', 'INTEGER'], ['employees', 'meal_allowance', 'REAL NOT NULL DEFAULT 0'], ['orders', 'staff_id', 'INTEGER'], ['employees', 'work_from', "TEXT NOT NULL DEFAULT '09:00'"], ['employees', 'work_to', "TEXT NOT NULL DEFAULT '17:00'"]]) {
     if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   }
-  if (!db.prepare("SELECT 1 FROM users WHERE role IN ('accountant','owner')").get()) {
+  if (!db.prepare("SELECT 1 FROM users WHERE role IN ('accountant','owner','programmer')").get()) {
     db.exec("UPDATE users SET role='accountant' WHERE id=(SELECT MIN(id) FROM users WHERE role='manager' AND active=1)");
   }
   if (!db.prepare('SELECT 1 FROM expense_types LIMIT 1').get()) {

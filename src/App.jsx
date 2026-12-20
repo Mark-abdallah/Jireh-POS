@@ -9,6 +9,7 @@ import Expenses from './screens/Expenses';
 import Drawer from './screens/Drawer';
 import Waste from './screens/Waste';
 import CashierReview from './screens/CashierReview';
+import { pageDoc } from './printPage';
 import { WasteErrors } from './screens/Inventory';
 import Reports, { SUBS as reportSubs } from './screens/Reports';
 import Settings, { SUBS as settingsSubs } from './screens/Settings';
@@ -114,7 +115,7 @@ const TABS = [
   { id: 'settings', label: 'الإعدادات', Screen: Settings, subs: settingsSubs, feature: 'settings' },
   { id: 'permissions', label: 'الصلاحيات', Screen: Permissions, owner: true },
 ];
-const visible = (tab, user) => (tab.owner ? user?.role === 'owner' : can(user, tab.feature));
+const visible = (tab, user) => (tab.owner ? ['owner', 'programmer'].includes(user?.role) : can(user, tab.feature));
 // الإيجارات لمين يقدر يصرف بس
 const subsOf = (tab, user) => (tab.id === 'payroll' && !can(user, 'payroll_pay') ? tab.subs.filter((s) => s !== 'الإيجارات') : tab.subs);
 
@@ -260,6 +261,11 @@ export default function App() {
           <section className="content">
             <header className="topbar">
               <h1>{current.label}{nav.tab === current.id && nav.sub && <small> / {nav.sub}</small>}</h1>
+              {!isTablet && <button className="ghost print-page" title="طباعة الصفحة A4" onClick={() => run(async () => {
+                const doc = pageDoc(document.querySelector('.content main'), `${current.label}${nav.tab === current.id && nav.sub ? ` — ${nav.sub}` : ''}`);
+                if (!doc.tables.length && !doc.kpis.length) throw new Error('مفيش بيانات في الصفحة دي تتطبع');
+                await call('printReport', { paper: 'a4', doc });
+              })}>🖨️ A4</button>}
               {status.user.role !== 'waiter' && <Alerts key={status.user.name} run={run} onGo={([id, sub]) => { const t = tabs.find((x) => x.id === id); if (t) { go(t, sub || null); setExpanded(t.subs ? t.id : null); } }} />}
             </header>
             <main><Screen key={current.id} sub={nav.tab === current.id ? nav.sub : null} /></main>

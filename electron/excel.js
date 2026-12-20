@@ -187,4 +187,70 @@ async function readCount(file) {
   return out;
 }
 
-module.exports = { importWorkbook, importPreps, exportReport, exportCount, readCount };
+// شيت المبيعات: كل أوردر في سطر، وعمود لكل طريقة دفع، وصورة الدفع جنبه. والمصروفات والمشتريات بصورها
+async function exportSales(data, file, readPhoto) {
+  const wb = new ExcelJS.Workbook();
+  const sheet = (name, headers, widths) => {
+    const ws = wb.addWorksheet(name, { views: [{ rightToLeft: true, state: 'frozen', ySplit: 1 }] });
+    const head = ws.addRow(headers);
+    head.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF97432A' } };
+    widths.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+    return ws;
+  };
+  const picture = (ws, file, row, col) => {
+    const src = file && readPhoto(file);
+    if (!src) return false;
+    const id = wb.addImage({ base64: src.split(',')[1], extension: 'jpeg' });
+    ws.addImage(id, { tl: { col: col - 1 + 0.1, row: row - 1 + 0.1 }, ext: { width: 110, height: 80 }, editAs: 'oneCell' });
+    ws.getRow(row).height = 66;
+    return true;
+  };
+  const sum = (ws, from, to, cols, label) => {
+    const row = ws.addRow([]);
+    row.getCell(1).value = label;
+    for (const c of cols) {
+      const letter = ws.getColumn(c).letter;
+      row.getCell(c).value = { formula: `SUM(${letter}${from}:${letter}${to})` };
+    }
+    row.font = { bold: true };
+    row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF3E6D8' } };
+  };
+  const methods = data.methods;
+  const base = ['رقم الأوردر', 'اليوم', 'الوقت', 'النوع', 'الترابيزة', 'الويتر', 'الكاشير', 'الأصناف', 'الإجمالي', 'خصم', 'ضيافة', 'خدمة', 'ضريبة', 'المدفوع'];
+  const ws = sheet('المبيعات', [...base, ...methods, 'صور الدفع'], [10, 12, 8, 10, 9, 12, 12, 40, 11, 9, 9, 9, 9, 11, ...methods.map(() => 12), 18]);
+  const photoCol = base.length + methods.length + 1;
+  data.orders.forEach((o) => {
+    const by = (m) => o.payments.filter((p) => p.method === m).reduce((s, p) => s + p.amount, 0) || null;
+    const row = ws.addRow([o.id, o.business_date, String(o.paid_at || '').slice(11, 16), o.type, o.table_no || '', o.waiter || '', o.paid_by || '', o.items,
+      o.subtotal, o.discount || null, o.hospitality || null, o.service || null, o.tax || null, o.total, ...methods.map(by)]);
+    // أكتر من صورة: الأولى جوه الخلية والباقي في الأعمدة اللي بعدها
+    o.payments.filter((p) => p.photo).forEach((p, i) => picture(ws, p.photo, row.number, photoCol + i));
+  });
+  if (data.orders.length) sum(ws, 2, data.orders.length + 1, Array.from({ length: 6 + methods.length }, (_, i) => 9 + i), 'الإجمالي');
+
+  // طرق الدفع لكل يوم
+  const days = [...new Set(data.orders.map((o) => o.business_date))];
+  const wm = sheet('طرق الدفع', ['اليوم', 'عدد الأوردرات', ...methods, 'الإجمالي'], [12, 14, ...methods.map(() => 14), 14]);
+  days.forEach((d) => {
+    const list = data.orders.filter((o) => o.business_date === d);
+    const per = methods.map((m) => list.reduce((s, o) => s + o.payments.filter((p) => p.method === m).reduce((t, p) => t + p.amount, 0), 0));
+    wm.addRow([d, list.length, ...per, per.reduce((s, v) => s + v, 0)]);
+  });
+  if (days.length) sum(wm, 2, days.length + 1, Array.from({ length: methods.length + 2 }, (_, i) => 2 + i), 'الإجمالي');
+
+  const wp = sheet('الأصناف', ['الصنف', 'الكمية', 'المبيعات'], [30, 10, 14]);
+  data.products.forEach((p) => wp.addRow([p.name, p.qty, p.sales]));
+  if (data.products.length) sum(wp, 2, data.products.length + 1, [2, 3], 'الإجمالي');
+
+  const we = sheet('المصروفات والمشتريات', ['الوقت', 'النوع', 'البند', 'المبلغ', 'الدفع', 'من الدرج', 'المورد', 'ملاحظة', 'بواسطة', 'الصورة'], [17, 10, 22, 11, 11, 9, 16, 24, 12, 18]);
+  data.expenses.forEach((e) => {
+    const row = we.addRow([e.at, e.is_purchase ? 'مشتريات' : 'مصروف', e.category, e.amount, e.method, e.from_drawer ? 'أيوه' : '', e.supplier || '', e.note || '', e.by || '']);
+    picture(we, e.photo, row.number, 10);
+  });
+  if (data.expenses.length) sum(we, 2, data.expenses.length + 1, [4], 'الإجمالي');
+  for (const w of [ws, wm, wp, we]) w.eachRow((r) => { r.alignment = { vertical: 'middle', wrapText: true }; });
+  await wb.xlsx.writeFile(file);
+}
+
+module.exports = { importWorkbook, importPreps, exportReport, exportCount, readCount, exportSales };

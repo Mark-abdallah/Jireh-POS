@@ -485,3 +485,19 @@ test('receipt photo from the phone through a QR slot; wallet payments need a pho
   const w = api.call('walletPayments', { from: day, to: day });
   assert.deepEqual([w.length, w[0].method, w[0].amount, !!w[0].photo], [1, 'إنستاباي', 100, true]);
 });
+
+test('programmer account: every permission, including permissions and settings', () => {
+  const { api } = setup();
+  api.call('saveUser', { name: 'مبرمج', pin: '9999', role: 'programmer' });
+  api.call('login', { name: 'مبرمج', pin: '9999' });
+  const me = api.call('status').user;
+  assert.equal(me.role, 'programmer');
+  for (const h of ['permissions', 'saveSettings', 'report', 'payroll', 'cashierOps', 'saveHrPolicy', 'applyCount']) assert.ok(api.has(h));
+  api.call('permissions');
+  api.call('saveSettings', { serviceOn: '1', serviceRate: '10' });
+  api.call('saveHrPolicy', { jobs: ['باريستا بس', 'ويتر بس'] });
+  assert.deepEqual(api.call('hrPolicy').jobs, ['باريستا بس', 'ويتر بس']);
+  api.call('report', { from: '2026-01-01', to: '2030-01-01' });
+  api.call('savePermissions', { roles: { cashier: ['pos'] } });
+  assert.ok(me.features.includes('settings') && me.features.includes('reports'));
+});

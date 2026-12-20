@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { openDb } = require('./db');
 const { createApi, localDate } = require('./api');
-const { importWorkbook, importPreps, exportReport, exportCount, readCount } = require('./excel');
+const { importWorkbook, importPreps, exportReport, exportCount, readCount, exportSales } = require('./excel');
 const receipts = require('./receipts');
 const QRCode = require('qrcode');
 const crypto = require('node:crypto');
@@ -13,6 +13,7 @@ const { createServer } = require('./server');
 let win;
 let db;
 let api;
+let photos;
 
 // JIREH_DATA_DIR للتجربة من غير ما نلمس بيانات المحل
 app.setPath('userData', process.env.JIREH_DATA_DIR || path.join(app.getPath('appData'), 'JirehPOS'));
@@ -182,7 +183,7 @@ const native = {
   },
   // تقرير الفترة: A4 (بالعرض لو الجدول عريض) أو على ورق الريسيت
   async printReport({ paper, doc }) {
-    requireUser('reports', 'employees', 'inventory');
+    requireUser();
     const settings = api.call('settings');
     if (paper === 'slip') return printHtml(receipts.reportSlip(doc, settings), settings.cashierPrinter);
     const landscape = doc.tables.some((t) => t.headers.length + (t.bars ? 1 : 0) > 8);
@@ -243,6 +244,13 @@ const native = {
     }
     return { actual: found, unknown };
   },
+  async exportSales({ from, to }) {
+    const data = api.call('salesSheet', { from, to });
+    const picked = await dialog.showSaveDialog(win, { defaultPath: `شيت-المبيعات-${from}-${to}.xlsx`, filters: [{ name: 'Excel', extensions: ['xlsx'] }] });
+    if (picked.canceled) return null;
+    await exportSales(data, picked.filePath, (file) => photos.read(file));
+    return picked.filePath;
+  },
   async backup() {
     requireUser('settings');
     const picked = await dialog.showSaveDialog(win, { defaultPath: `jireh-backup-${localDate()}.db`, filters: [{ name: 'Backup', extensions: ['db'] }] });
@@ -270,7 +278,7 @@ app.whenReady().then(async () => {
   const userRoot = app.getPath('userData');
   const photoDir = path.join(userRoot, 'attendance');
   fs.mkdirSync(photoDir, { recursive: true });
-  api = createApi(db, {
+  photos = {
     // الصور بتتحفظ في فولدرات: الحضور لكل شهر ولكل موظف، وإثباتات المصروفات لكل شهر. الاسم فيه التاريخ والوقت
     save: (dataUrl, { folder = 'attendance', group = '', label = '' } = {}) => {
       const clean = (v) => String(v).replace(/[\\/:*?"<>|]/g, ' ').trim();
@@ -292,7 +300,8 @@ app.whenReady().then(async () => {
         return null;
       }
     },
-  });
+  };
+  api = createApi(db, photos);
   // أول تشغيل: المنيو والوصفات والخامات جاهزين جوه البرنامج
   if (!db.prepare('SELECT 1 FROM products LIMIT 1').get()) {
     await importWorkbook(db, path.join(__dirname, '..', 'seed', 'data.xlsx'))
