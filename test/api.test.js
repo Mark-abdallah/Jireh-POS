@@ -427,6 +427,10 @@ test('waste: errors charged by repetition, expiry lots, stock goes down, void re
   const t = api.call('newOrder', { type: 'تيك أواي' });
   api.call('closeEmptyOrder', { orderId: t.id });
   assert.equal(api.call('order', { id: t.id }).status, 'cancelled');
+  const t2 = api.call('newOrder', { type: 'تيك أواي' });
+  assert.equal(api.call('drawer').openOrders, 0);
+  api.call('closeShift', { actualCash: 0, actualElectronic: 0 });
+  assert.equal(api.call('order', { id: t2.id }).status, 'cancelled');
   assert.equal(db.prepare('SELECT stock FROM ingredients WHERE id=?').get(ing).stock, 700);
   api.call('login', { name: 'محاسب', pin: '1234' });
   const rep = api.call('wasteReport', { from: '2000-01-01', to: '2999-01-01' });

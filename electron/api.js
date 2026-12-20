@@ -241,7 +241,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       cashSpent,
       expectedCash: money(shift.opening_cash + cashSales - cashSpent - ownerCash),
       expectedElectronic: sum(paid, (m) => m !== 'كاش'),
-      openOrders: get("SELECT COUNT(*) AS n FROM orders WHERE status='open'").n,
+      openOrders: get("SELECT COUNT(*) AS n FROM orders WHERE status='open' AND EXISTS (SELECT 1 FROM order_items WHERE order_id=orders.id)").n,
     };
   }
 
@@ -715,6 +715,11 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       log('عهدة أول الوردية', String(value));
     }],
     closeShift: ['cashier', ({ actualCash, actualElectronic, note, count }) => tx(db, () => {
+      // ترابيزات اتفتحت ومطلبوش حاجة: بتتقفل لوحدها وقت التقفيل
+      for (const o of all("SELECT id, table_no FROM orders WHERE status='open' AND NOT EXISTS (SELECT 1 FROM order_items WHERE order_id=orders.id)")) {
+        run("UPDATE orders SET status='cancelled', note='اتقفلت من غير طلب' WHERE id=?", o.id);
+        log('قفل ترابيزة فاضية', `أوردر ${o.id}${o.table_no ? ` (ترابيزة ${o.table_no})` : ''} وقت التقفيل`);
+      }
       const s = shiftSummary(currentShift().id);
       if (s.openOrders) fail(`في ${s.openOrders} أوردر لسه مفتوح`);
       // جرد الدرج بالفئات: لو اتكتب هو اللي بيتحسب

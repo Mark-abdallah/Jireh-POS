@@ -213,7 +213,7 @@ export default function Drawer() {
           {drawer.heldTotal > 0 && (
             <div className="warn-line">ضيافة معلقة على الكاشير بمبلغ {fmt(drawer.heldTotal)} ج (مستنية قرار المحاسب أو صاحب الكافيه): {drawer.held.map((h) => `#${h.id}${h.table_no ? ` ترابيزة ${h.table_no}` : ''} ${fmt(h.due)}`).join('، ')}. لو اترفضت المبلغ ده بيبقى عليك.</div>
           )}
-          {drawer.openOrders > 0 && <p className="warn">{`في ${drawer.openOrders} أوردر مفتوح — لازم يتدفعوا الأول`}</p>}
+          {drawer.openOrders > 0 && <p className="warn">{`في ${drawer.openOrders} أوردر مفتوح — لازم يتدفعوا الأول (الترابيزات الفاضية بتتقفل لوحدها)`}</p>}
           <button className="primary big" disabled={drawer.openOrders > 0} onClick={close}>تقفيل اليوم وطباعة</button>
         </div>
       </div>
