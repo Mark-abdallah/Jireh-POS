@@ -139,7 +139,7 @@ function WasteRules() {
   useEffect(() => { run(async () => setS(await call('settings'))); }, []);
   if (!s) return null;
   const set = (key) => (e) => setS({ ...s, [key]: e.target.type === 'checkbox' ? (e.target.checked ? '1' : '0') : e.target.value });
-  const save = () => run(async () => { await call('saveSettings', { wasteCharge: s.wasteCharge || '0', wasteBasis: s.wasteBasis || 'price', wasteFirstPct: s.wasteFirstPct ?? '0', wasteSecondPct: s.wasteSecondPct ?? '50', wasteThirdPct: s.wasteThirdPct ?? '100', expiryAlertDays: s.expiryAlertDays ?? '7' }); toast('اتحفظ'); });
+  const save = () => run(async () => { await call('saveSettings', { wasteCharge: s.wasteCharge || '0', wasteBasis: s.wasteBasis || 'price', wasteFirstPct: s.wasteFirstPct ?? '0', wasteSecondPct: s.wasteSecondPct ?? '50', wasteThirdPct: s.wasteThirdPct ?? '100', expiryAlertDays: s.expiryAlertDays ?? '7', countCharge: s.countCharge ?? '1' }); toast('اتحفظ'); });
   return (
     <div className="card narrow">
       <label className="check"><input type="checkbox" checked={s.wasteCharge === '1'} onChange={set('wasteCharge')} /> تحميل الهالك على الموظف</label>
@@ -151,6 +151,8 @@ function WasteRules() {
       <Field label="أول مرة (% من الأساس)" type="number" min="0" max="100" value={s.wasteFirstPct ?? '0'} onChange={set('wasteFirstPct')} />
       <Field label="تاني مرة (%)" type="number" min="0" max="100" value={s.wasteSecondPct ?? '50'} onChange={set('wasteSecondPct')} />
       <Field label="تالت مرة وأكتر (%)" type="number" min="0" max="100" value={s.wasteThirdPct ?? '100'} onChange={set('wasteThirdPct')} />
+      <label className="check"><input type="checkbox" checked={(s.countCharge ?? '1') === '1'} onChange={set('countCharge')} /> عجز الجرد يتحمّل على الباريستا</label>
+      <p className="muted-line">العجز (بالتكلفة) بيتقسم بالتساوي على الباريستا اللي حضروا يوم الجرد، وبيتسجل خصم على مرتبهم.</p>
       <Field label="تنبيه الصلاحية قبلها بكام يوم" type="number" min="0" value={s.expiryAlertDays ?? '7'} onChange={set('expiryAlertDays')} />
       <button className="primary" onClick={save}>حفظ</button>
     </div>

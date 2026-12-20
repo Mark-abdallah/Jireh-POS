@@ -29,7 +29,8 @@ function Employees() {
   const [list, setList] = useState(null);
   const [form, setForm] = useState(null);
   const [search, setSearch] = useState('');
-  const load = () => run(async () => setList(await call('employeesList')));
+  const [jobs, setJobs] = useState([]);
+  const load = () => run(async () => { setList(await call('employeesList')); setJobs((await call('hrPolicy')).jobs || []); });
   useEffect(() => { load(); }, []);
   if (!list) return <Loader />;
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
@@ -74,7 +75,12 @@ function Employees() {
         <Modal title={form.id ? `تعديل ${form.name}` : 'موظف جديد'} onClose={() => setForm(null)}>
           <form onSubmit={save}>
             <Field label="الاسم" value={form.name} onChange={set('name')} />
-            <Field label="الوظيفة" value={form.job} onChange={set('job')} />
+            <label className="field"><span>الوظيفة</span>
+              <select value={form.job || ''} onChange={set('job')}>
+                <option value="">— اختار —</option>
+                {[...new Set([...jobs, form.job].filter(Boolean))].map((j) => <option key={j} value={j}>{j}</option>)}
+              </select>
+            </label>
             <label className="field"><span>المدير المباشر (اللي بيوافق على إجازاته)</span>
               <select value={form.managerId} onChange={set('managerId')}>
                 <option value="">— ملوش (شؤون العاملين بتوافق) —</option>
@@ -245,6 +251,9 @@ function Rules() {
         </tbody>
       </table>
       <button onClick={() => setForm({ ...form, leaveTypes: [...form.leaveTypes, { name: '', maxDays: 1, noticeDays: 0, retroDays: 0, fileAfterDays: '', active: true }] })}>+ نوع إجازة</button>
+      <h2>تصنيف الموظفين (الوظايف)</h2>
+      <p className="muted-line">وظيفة في كل سطر. أي وظيفة فيها كلمة «باريستا» بيتحمّل عجز الجرد.</p>
+      <textarea rows={6} value={(form.jobs || []).join('\n')} onChange={(e) => setForm({ ...form, jobs: e.target.value.split('\n') })} />
       <h2>المرتبات والسلف والمشتريات</h2>
       <div className="grid">
         <Field label="أيام راحة مدفوعة في الشهر (الغياب بعدها بيتخصم)" type="number" min="0" value={form.offDays} onChange={(e) => setForm({ ...form, offDays: e.target.value })} />

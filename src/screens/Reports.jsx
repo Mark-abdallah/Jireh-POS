@@ -80,6 +80,8 @@ const incomeRows = (data) => [
   { label: 'تكلفة الخامات (من الوصفات)', value: -data.cost },
   { label: 'مجمل الربح', value: data.grossProfit, strong: true },
   { label: 'المصروفات', value: -data.expenses },
+  ...(data.waste ? [{ label: 'الهالك (بالتكلفة)', value: -data.waste }] : []),
+  ...(data.countDiff ? [{ label: 'فرق الجرد', value: data.countDiff }] : []),
   { label: 'صافي الربح', value: data.profit, strong: true, final: true },
 ].map((r) => ({ ...r, pct: pct(r.value, data.net) }));
 

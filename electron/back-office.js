@@ -245,11 +245,11 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
         const work = get(`SELECT COUNT(out_ms) AS shifts, COUNT(DISTINCT day) AS days, COALESCE(SUM(out_ms - in_ms), 0) AS ms,
           COUNT(*) - COUNT(out_ms) AS missingOut FROM attendance WHERE employee_id=? AND day LIKE ?`, e.id, `${period}-%`);
         const base = paid ? paid.base : e.base_salary;
-        const bonus = paid ? paid.bonus : sums['مكافأة'];
+        const bonus = paid ? paid.bonus : money(sums['مكافأة']);
         const { absent, absenceCut } = absence(e, period, base);
         const deductions = paid ? paid.deductions : money(sums['خصم'] + absenceCut);
-        const advance = paid ? paid.advance : sums['سلفة'];
-        return { id: e.id, name: e.name, base, bonus, deductions, advance, raise: sums['زيادة'], absent, absenceCut, otherCuts: sums['خصم'], net: money(base + bonus - deductions - advance),
+        const advance = paid ? paid.advance : money(sums['سلفة']);
+        return { id: e.id, name: e.name, base, bonus, deductions, advance, raise: money(sums['زيادة']), absent, absenceCut, otherCuts: money(sums['خصم']), net: money(base + bonus - deductions - advance),
           paid: !!paid, shifts: work.shifts, days: work.days, minutes: Math.round(work.ms / 60000), missingOut: work.missingOut };
       });
       return {
@@ -312,7 +312,10 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
           if (at === Number(id) || guard > 100) fail('الهيكل كده هيلف على نفسه — اختار مدير تاني');
         }
       }
-      const row = [required(name, 'اكتب اسم الموظف'), job || '', phone || '', amountOf(baseSalary || 0, 'المرتب'), hiredOn || '', boss, from, to, amountOf(mealAllowance || 0, 'ضيافة أيام العمل')];
+      // الوظيفة من التصنيف اللي في القواعد (القديمة المتسجلة بتفضل زي ما هي)
+      const clean = String(job || '').trim();
+      if (clean && !policy.read().jobs.includes(clean) && clean !== (id ? get('SELECT job FROM employees WHERE id=?', id)?.job : null)) fail(`اختار الوظيفة: ${policy.read().jobs.join('، ')}`);
+      const row = [required(name, 'اكتب اسم الموظف'), clean, phone || '', amountOf(baseSalary || 0, 'المرتب'), hiredOn || '', boss, from, to, amountOf(mealAllowance || 0, 'ضيافة أيام العمل')];
       if (get('SELECT 1 FROM employees WHERE name=? AND id<>?', row[0], id || 0)) fail('الاسم موجود بالفعل');
       if (id) run('UPDATE employees SET name=?, job=?, phone=?, base_salary=?, hired_on=?, manager_id=?, work_from=?, work_to=?, meal_allowance=? WHERE id=?', ...row, id);
       else run('INSERT INTO employees (name, job, phone, base_salary, hired_on, manager_id, work_from, work_to, meal_allowance) VALUES (?,?,?,?,?,?,?,?,?)', ...row);
@@ -334,7 +337,7 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
       const sums = adjustmentSums(employee.id, period);
       const { absent, absenceCut } = absence(employee, period, employee.base_salary);
       if (absenceCut) note = `غياب ${absent} يوم: خصم ${absenceCut}. ${note || ''}`.trim();
-      const [b, plus, minus, adv] = [base ?? employee.base_salary, bonus ?? sums['مكافأة'], deductions ?? money(sums['خصم'] + absenceCut), advance ?? sums['سلفة']].map((v) => amountOf(v, 'المبلغ'));
+      const [b, plus, minus, adv] = [base ?? employee.base_salary, bonus ?? money(sums['مكافأة']), deductions ?? money(sums['خصم'] + absenceCut), advance ?? money(sums['سلفة'])].map((v) => amountOf(v, 'المبلغ'));
       const net = money(b + plus - minus - adv);
       if (net <= 0) fail('صافي المرتب لازم يكون أكبر من صفر');
       const expenseId = payExpense({ category: 'مرتبات', amount: net, method, supplier: employee.name, note: `${period} ${note || ''}`.trim(), fromDrawer });

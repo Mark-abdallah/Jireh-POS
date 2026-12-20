@@ -55,6 +55,8 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     return photos.save(data, { folder: 'proofs', label: kind }) || 'photo.jpg';
   };
 
+  const OPS_SKIP = ['دخول', 'خروج', 'دفع', 'إرسال للمطبخ', 'ويتر', 'طلب من الزبون', 'حذف صنف', 'قفل ترابيزة فاضية'];
+  const OPS_WHERE = `WHERE a.action NOT IN (${OPS_SKIP.map((x) => `'${x}'`).join(',')}) AND a.user IN (SELECT name FROM users WHERE role NOT IN ('accountant','owner'))`;
   const log = (action, details) =>
     run('INSERT INTO audit_log (at, user, action, details) VALUES (?,?,?,?)', stamp(), user?.name ?? '', action, details ?? '');
 
@@ -253,11 +255,16 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       COALESCE(SUM(o.hospitality),0) AS hospitality, COALESCE(SUM(o.service),0) AS service, COALESCE(SUM(o.tax),0) AS tax, COALESCE(SUM(o.total - o.service - o.tax),0) AS net, COALESCE(SUM(o.cost),0) AS cost FROM ${join} WHERE ${paidWhere}`, ...range);
     const spend = get(`SELECT COALESCE(SUM(CASE WHEN e.is_purchase=0 THEN e.amount END),0) AS expenses, COALESCE(SUM(CASE WHEN e.is_purchase=1 THEN e.amount END),0) AS purchases
       FROM expenses e JOIN shifts s ON s.id=e.shift_id WHERE e.voided=0 AND s.business_date BETWEEN ? AND ?`, ...range);
+    // الهالك وفرق الجرد خسارة في المخزن من غير بيع، فبيتخصموا من الربح
+    const waste = money(get('SELECT COALESCE(SUM(w.cost),0) AS v FROM waste w JOIN shifts s ON s.id=w.shift_id WHERE w.voided=0 AND s.business_date BETWEEN ? AND ?', ...range).v);
+    const countDiff = money(get('SELECT COALESCE(SUM((actual_qty - system_qty) * unit_cost),0) AS v FROM stock_counts WHERE substr(at,1,10) BETWEEN ? AND ?', ...range).v);
     const shortage = get('SELECT COALESCE(SUM(actual_cash - expected_cash),0) AS cash, COALESCE(SUM(actual_electronic - expected_electronic),0) AS electronic FROM shifts WHERE closed_at IS NOT NULL AND business_date BETWEEN ? AND ?', ...range);
     return {
       from, to, ...totals, ...spend,
       grossProfit: money(totals.net - totals.cost),
-      profit: money(totals.net - totals.cost - spend.expenses),
+      waste,
+      countDiff,
+      profit: money(totals.net - totals.cost - spend.expenses - waste + countDiff),
       cashDiff: money(shortage.cash),
       electronicDiff: money(shortage.electronic),
       owed: money(openDues().reduce((s, d) => s + d.remaining, 0)),
@@ -850,6 +857,14 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       return orderFull(orderId);
     }],
     audit: ['accountant', () => all('SELECT * FROM audit_log ORDER BY id DESC LIMIT 500')],
+    // الكاشير بيعمل العمليات كلها، والمحاسب أو صاحب الكافيه بيراجعها (البيع العادي والدخول مش محتاجين مراجعة)
+    cashierOps: ['accountant', ({ from, to, pending = true } = {}) => all(`SELECT a.* FROM audit_log a ${OPS_WHERE} AND substr(a.at,1,10) BETWEEN ? AND ? AND (? = 0 OR a.reviewed_at IS NULL) ORDER BY a.id DESC LIMIT 1000`, from || '2000-01-01', to || '2999-12-31', pending ? 1 : 0)],
+    reviewOps: ['accountant', ({ ids }) => tx(db, () => {
+      const list = (Array.isArray(ids) ? ids : []).map(Number).filter(Boolean);
+      if (!list.length) fail('اختار العمليات اللي راجعتها');
+      for (const id of list) run('UPDATE audit_log SET reviewed_by=?, reviewed_at=? WHERE id=? AND reviewed_at IS NULL', user.name, stamp(), id);
+      return { reviewed: list.length };
+    })],
     stock: ['accountant', () => all('SELECT * FROM ingredients ORDER BY name')],
     saveIngredient: ['accountant', ({ id, stock, reorder_level, unit_cost }) => {
       const value = Number(stock);
@@ -889,7 +904,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       if ('expiryAlertDays' in values && !(Number.isInteger(Number(values.expiryAlertDays)) && Number(values.expiryAlertDays) >= 0 && Number(values.expiryAlertDays) <= 365)) fail('أيام تنبيه الصلاحية من 0 لـ 365');
       for (const key of ['serviceRate', 'taxRate']) if (key in values && values[key] !== '' && !(Number(values[key]) >= 0 && Number(values[key]) <= 100)) fail('النسبة من 0 لـ 100');
       if ('dueAlertDays' in values && !(Number.isInteger(Number(values.dueAlertDays)) && Number(values.dueAlertDays) >= 0 && Number(values.dueAlertDays) <= 60)) fail('أيام التنبيه من 0 لـ 60');
-      for (const key of ['dueAlertDays', 'guestOrders', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount', 'serviceOn', 'serviceRate', 'serviceTakeaway', 'taxOn', 'taxRate', 'taxOnService', 'requirePhotos', 'wasteCharge', 'wasteBasis', 'wasteFirstPct', 'wasteSecondPct', 'wasteThirdPct', 'expiryAlertDays']) {
+      for (const key of ['dueAlertDays', 'guestOrders', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount', 'serviceOn', 'serviceRate', 'serviceTakeaway', 'taxOn', 'taxRate', 'taxOnService', 'requirePhotos', 'wasteCharge', 'wasteBasis', 'wasteFirstPct', 'wasteSecondPct', 'wasteThirdPct', 'expiryAlertDays', 'countCharge']) {
         if (key in values) run('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(values[key] ?? ''));
       }
       log('تعديل الإعدادات');
@@ -974,6 +989,8 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       if (exp.length) add(`expiry-${exp.length}`, `في ${exp.length} صنف انتهت صلاحيته أو قربت: ${exp.slice(0, 5).map((l) => `${l.name} (${l.expires_on})`).join('، ')}${exp.length > 5 ? '…' : ''}`);
     }
     const pendingPrices = purchases.pendingPriceReviews();
+    const ops = can('expenses') ? get(`SELECT COUNT(*) AS n FROM audit_log a ${OPS_WHERE} AND a.reviewed_at IS NULL`).n : 0;
+    if (ops) add(`ops-${ops}`, `في ${ops} عملية من الكاشير مستنية مراجعتك`);
     if (pendingPrices && can('expenses')) add(`pricerev-${pendingPrices}`, `في ${pendingPrices} سعر اتغير عن آخر توريد مستني مراجعتك — فواتير المشتريات`);
     const settings = settingsObject();
     if (!settings.cashierPrinter || !settings.kitchenPrinter) add('printers', 'طابعة الكاشير أو المطبخ مش متحددة — من الإعدادات');
@@ -982,7 +999,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
 
   // كل تنبيه بيفتح الشاشة اللي منها بتتصلح المشكلة (التبويب والقسم الفرعي)
   const TARGETS = { leaves: ['hr', 'الإجازات'], payouts: ['payroll', 'قبض الشهر'], payout: ['drawer'], drawer: ['drawer'], old: ['pos'], billed: ['pos'], stock: ['settings', 'المخزن'],
-    price: ['expenses'], hosp: ['pos'], hosprej: ['pos'], expiry: ['recipes', 'هالك وتواريخ صلاحية'], pricerev: ['purchases'], margin: ['recipes', 'الأسعار والمكسب'], pline: ['purchases'], close: ['reports', 'التقفيل اليومي'], due: ['suppliers'], printers: ['settings', 'الإيصال والطابعات'] };
+    price: ['expenses'], ops: ['review'], hosp: ['pos'], hosprej: ['pos'], expiry: ['recipes', 'هالك وتواريخ صلاحية'], pricerev: ['purchases'], margin: ['recipes', 'الأسعار والمكسب'], pline: ['purchases'], close: ['reports', 'التقفيل اليومي'], due: ['suppliers'], printers: ['settings', 'الإيصال والطابعات'] };
   const withTargets = (list) => list.map((a) => ({ ...a, go: TARGETS[a.key.split('-')[0]] || null }));
 
   const asUser = (who, fn) => {
@@ -996,7 +1013,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   };
   const extras = require('./extras')({ db, all, get, run, log, fail, stamp, localDate, currentShift, recipeOf, tx, asUser, hashPin, photos });
   Object.assign(handlers, extras.handlers);
-  const inventory = require('./inventory')({ db, all, get, run, log, fail, money, amountOf, stamp, tx, user: () => user, setCost, photos });
+  const inventory = require('./inventory')({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, user: () => user, setCost, photos });
   Object.assign(handlers, inventory.handlers);
   const waste = require('./waste')({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, user: () => user, recipeOf, priceOf: (p) => extras.priceFor(p, null, null), moveStock, reverseMoves, currentShift, settings: settingsObject });
   Object.assign(handlers, waste.handlers);

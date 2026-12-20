@@ -19,7 +19,7 @@ export function Count() {
   const rows = data.rows.filter((r) => r.name.includes(search));
   const apply = async () => {
     if (!(await prompt(`اعتماد جرد ${counted.length} خامة؟ الرصيد هيتغير للفعلي، وفرق القيمة ${fmt(worth)} ج`, false))) return;
-    run(async () => { const r = await call('applyCount', { rows: counted.map((c) => ({ id: c.id, actual: actual[c.id] })) }); toast(`اتسجل الجرد — فرق القيمة ${fmt(r.value)} ج`); load(); });
+    run(async () => { const r = await call('applyCount', { rows: counted.map((c) => ({ id: c.id, actual: actual[c.id] })) }); toast(`اتسجل الجرد — فرق القيمة ${fmt(r.value)} ج${r.charges?.length ? ` — العجز ${fmt(r.shortage)} ج اتخصم من: ${r.charges.map((c) => `${c.name} ${fmt(c.amount)}`).join("، ")}` : ""}`); load(); });
   };
   return (
     <div className="page">

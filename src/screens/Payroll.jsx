@@ -58,6 +58,8 @@ export default function Payroll({ sub }) {
   const canPay = can(user, 'payroll_pay');
   const [month, setMonth] = useState('');
   const [form, setForm] = useState(null); // { kind: 'employee' | 'salary' | 'rent', ... }
+  const [jobs, setJobs] = useState([]);
+  useEffect(() => { call('hrPolicy').then((p) => setJobs(p.jobs || [])).catch(() => {}); }, []);
   const load = () => run(async () => setData(await call('payroll', { month })));
   useEffect(() => { load(); }, [month]);
   if (!data) return <Loader />;
@@ -180,7 +182,12 @@ export default function Payroll({ sub }) {
         <Modal title="موظف" onClose={() => setForm(null)}>
           <form onSubmit={save('saveEmployee', 'اتحفظ')}>
             <Field label="الاسم" value={form.name} onChange={set('name')} />
-            <Field label="الوظيفة" value={form.job} onChange={set('job')} />
+            <label className="field"><span>الوظيفة</span>
+              <select value={form.job || ''} onChange={set('job')}>
+                <option value="">— اختار —</option>
+                {[...new Set([...jobs, form.job].filter(Boolean))].map((j) => <option key={j} value={j}>{j}</option>)}
+              </select>
+            </label>
             <Field label="التليفون" value={form.phone} onChange={set('phone')} />
             <Field label="تاريخ التعيين" type="date" value={form.hiredOn} onChange={set('hiredOn')} />
             <Field label="رقم سري للحضور (4 أرقام أو أكتر — سيبه فاضي لو مش هتغيّره)" type="password" inputMode="numeric" value={form.pin || ''} onChange={set('pin')} />

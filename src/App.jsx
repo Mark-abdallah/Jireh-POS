@@ -8,6 +8,7 @@ import Pos from './screens/Pos';
 import Expenses from './screens/Expenses';
 import Drawer from './screens/Drawer';
 import Waste from './screens/Waste';
+import CashierReview from './screens/CashierReview';
 import { WasteErrors } from './screens/Inventory';
 import Reports, { SUBS as reportSubs } from './screens/Reports';
 import Settings, { SUBS as settingsSubs } from './screens/Settings';
@@ -100,6 +101,7 @@ const TABS = [
   { id: 'purchases', label: 'فواتير المشتريات', Screen: Purchases, feature: 'purchases' },
   { id: 'sales', label: 'المبيعات والفريق', Screen: Sales, subs: salesSubs, feature: 'sales' },
   { id: 'expenses', label: 'المصروفات والمشتريات', Screen: Expenses, feature: 'expenses' },
+  { id: 'review', label: 'مراجعة عمليات الكاشير', Screen: CashierReview, feature: 'expenses' },
   { id: 'suppliers', label: 'الموردين', Screen: Suppliers, feature: 'suppliers' },
   { id: 'payroll', label: 'المرتبات والإيجارات', Screen: Payroll, subs: payrollSubs, feature: 'payroll_view' },
   { id: 'drawer', label: 'الدرج وتقفيل اليوم', Screen: Drawer, feature: 'drawer' },

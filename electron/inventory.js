@@ -1,5 +1,30 @@
 // الجرد وأسعار الخامات: السعر الحالي والسابق وآخر شراء، وتغيير السعر بإيد المحاسب مع تسجيل السبب
-module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, tx, user, setCost, photos }) => {
+module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, user, setCost, photos }) => {
+  // الشهر اللي الخصم هيتحسب فيه: الحالي، ولو مرتبه اتصرف فالجاي
+  const salaryMonth = (employeeId) => {
+    const d = new Date(`${localDate()}T00:00:00`);
+    for (let i = 0; i < 2; i += 1) {
+      const month = d.toLocaleDateString('en-CA').slice(0, 7);
+      if (!get('SELECT 1 FROM salaries s JOIN expenses e ON e.id=s.expense_id WHERE e.voided=0 AND s.employee_id=? AND s.month=?', employeeId, month)) return month;
+      d.setMonth(d.getMonth() + 1, 1);
+    }
+    return d.toLocaleDateString('en-CA').slice(0, 7);
+  };
+  // عجز الجرد بيتقسم بالتساوي على الباريستا اللي حضروا النهارده (ولو محدش سجّل حضور: كل الباريستا)
+  function chargeShortage(value, at) {
+    if (!(value > 0) || get("SELECT value FROM settings WHERE key='countCharge'")?.value === '0') return [];
+    const baristas = all("SELECT id, name FROM employees WHERE active=1 AND job LIKE '%باريستا%' ORDER BY id");
+    const present = baristas.filter((b) => get('SELECT 1 FROM attendance WHERE employee_id=? AND day=?', b.id, localDate()));
+    const who = present.length ? present : baristas;
+    if (!who.length) return [];
+    const share = Math.floor((value / who.length) * 100) / 100;
+    return who.map((b, i) => {
+      const amount = i === who.length - 1 ? money(value - share * (who.length - 1)) : share;
+      run("INSERT INTO adjustments (employee_id, month, kind, amount, note, at, by) VALUES (?,?,'خصم',?,?,?,?)", b.id, salaryMonth(b.id), amount, `عجز جرد ${at.slice(0, 16)}`, stamp(), user().name);
+      return { name: b.name, amount };
+    });
+  }
+
   const r4 = (n) => Math.round(n * 10000) / 10000;
   // آخر عمليتين شراء للخامة (فاتورة مشتريات أو مصروف مشتريات)
   const purchasesOf = (id) => all(`SELECT at, price FROM (
@@ -53,8 +78,11 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, tx, us
         }
         if (!n) fail('مفيش فرق في أي خامة — اكتب الرصيد الفعلي للي اتعد');
         const v = get('SELECT COALESCE(SUM((actual_qty - system_qty) * unit_cost),0) AS v FROM stock_counts WHERE at=?', at).v;
-        log('جرد', `${n} خامة — فرق القيمة ${money(v)} ج`);
-        return { items: n, value: money(v) };
+        // العجز بس (الناقص) هو اللي بيتحمّل، والزيادة بتتسجل من غير تحميل
+        const shortage = money(get('SELECT COALESCE(SUM((system_qty - actual_qty) * unit_cost),0) AS v FROM stock_counts WHERE at=? AND actual_qty < system_qty', at).v);
+        const charges = chargeShortage(shortage, at);
+        log('جرد', `${n} خامة — فرق القيمة ${money(v)} ج${charges.length ? ` — العجز ${shortage} على: ${charges.map((c) => `${c.name} ${c.amount}`).join('، ')}` : ''}`);
+        return { items: n, value: money(v), shortage, charges };
       })],
       proofPhoto: ['cashier', ({ file }) => (file ? photos.read(String(file)) : null)],
     },

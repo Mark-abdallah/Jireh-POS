@@ -125,7 +125,7 @@ test('roles: cashier sells only, manager sees sales and cancels, accountant owns
 
 test('payroll and rent become expenses once; safe payments stay out of the drawer', () => {
   const { api } = setup();
-  api.call('saveEmployee', { name: 'أحمد', job: 'باريستا', baseSalary: 5000 });
+  api.call('saveEmployee', { name: 'أحمد', job: 'باريستا بس', baseSalary: 5000 });
   const employeeId = api.call('payroll').employees[0].id;
   const pay = { employeeId, month: '2026-12', base: 5000, bonus: 500, deductions: 100, advance: 400, method: 'كاش' };
   api.call('paySalary', pay);

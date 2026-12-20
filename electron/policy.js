@@ -3,6 +3,8 @@ const DEFAULTS = {
   offDays: 4, // أيام راحة مدفوعة في الشهر
   advanceHoldDays: 1, // أيام شغل بتفضل متعلقة لآخر الشهر ومتتاخدش سلفة
   priceTolerance: 30, // % فرق سعر الوحدة عن آخر سعر قبل ما يتعلّم "غير معتاد"
+  // تصنيف الموظفين. أي وظيفة فيها "باريستا" بيتحمّل عجز الجرد
+  jobs: ['مدير وباريستا', 'باريستا بس', 'ويتر وباريستا', 'ويتر بس', 'محاسب', 'صاحب الكافيه'],
   leaveTypes: [
     // maxDays: أقصى أيام متصلة. noticeDays: يتطلب قبلها بكام يوم. retroDays: ينفع يتطلب بأثر رجعي كام يوم.
     // fileAfterDays: المرفق مطلوب لو الإجازة أكتر من كام يوم (null = مش مطلوب)
@@ -16,7 +18,7 @@ module.exports = ({ get, run, fail }) => {
   function read() {
     let saved = {};
     try { saved = JSON.parse(get("SELECT value FROM settings WHERE key='hrPolicy'")?.value || '{}'); } catch { saved = {}; }
-    return { ...DEFAULTS, ...saved, leaveTypes: saved.leaveTypes?.length ? saved.leaveTypes : DEFAULTS.leaveTypes };
+    return { ...DEFAULTS, ...saved, leaveTypes: saved.leaveTypes?.length ? saved.leaveTypes : DEFAULTS.leaveTypes, jobs: saved.jobs?.length ? saved.jobs : DEFAULTS.jobs };
   }
 
   const whole = (v, label, max) => {
@@ -32,7 +34,13 @@ module.exports = ({ get, run, fail }) => {
       advanceHoldDays: whole(values.advanceHoldDays ?? current.advanceHoldDays, 'الأيام المتعلقة من السلفة', 15),
       priceTolerance: whole(values.priceTolerance ?? current.priceTolerance, 'نسبة فرق السعر', 500),
       leaveTypes: current.leaveTypes,
+      jobs: current.jobs,
     };
+    if (values.jobs) {
+      const jobs = [...new Set((Array.isArray(values.jobs) ? values.jobs : String(values.jobs).split('\n')).map((j) => String(j).trim()).filter(Boolean))];
+      if (!jobs.length) fail('لازم وظيفة واحدة على الأقل');
+      next.jobs = jobs;
+    }
     if (values.leaveTypes) {
       const names = new Set();
       next.leaveTypes = values.leaveTypes.map((t) => {
