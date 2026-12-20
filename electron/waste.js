@@ -20,7 +20,9 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
   };
 
   function record({ kind, productId, ingredientId, qty, employeeId, note, lotId }) {
-    if (!['خطأ', 'صلاحية'].includes(kind)) fail('اختار نوع الهالك');
+    // خطأ = غلط موظف، طبيعي = هالك من غير ذنب حد، صلاحية = خامة انتهت (للخامات بس)
+    if (!['خطأ', 'طبيعي', 'صلاحية'].includes(kind)) fail('اختار نوع الهالك');
+    if (kind === 'صلاحية' && productId) fail('هالك الصلاحية للخامات بس — المشروب اختار له غلط موظف أو هالك طبيعي');
     const quantity = amountOf(qty, 'الكمية');
     if (!quantity) fail('اكتب الكمية');
     const emp = employeeId ? get('SELECT id, name FROM employees WHERE id=? AND active=1', employeeId) || fail('الموظف مش موجود') : null;
@@ -72,6 +74,7 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
 
   return {
     rules,
+    record,
     expiringSoon: () => {
       const r = rules();
       return all("SELECT l.*, i.name FROM expiry_lots l JOIN ingredients i ON i.id=l.ingredient_id WHERE l.status='active'").filter((l) => daysLeft(l.expires_on) <= r.alertDays);
@@ -84,12 +87,12 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
         rules: rules(),
         mine: all('SELECT id, at, kind, item, qty, unit, employee_name, note FROM waste WHERE shift_id=? AND voided=0 AND by=? ORDER BY id DESC', currentShift().id, user().name),
       })],
-      addWaste: ['cashier', (args) => tx(db, () => record(args))],
+      addWaste: ['cashier', (args) => tx(db, () => { if (!String(args.note || '').trim()) fail('اكتب سبب الهالك'); if (args.kind === 'صلاحية' && !args.employeeId) fail('اختار اسم الموظف'); return record(args); })],
       wasteReport: ['accountant', ({ from, to, kind }) => {
-        const rows = all('SELECT * FROM waste WHERE voided=0 AND substr(at,1,10) BETWEEN ? AND ? AND (? IS NULL OR kind=?) ORDER BY id DESC', from, to, kind || null, kind || null);
+        const rows = all('SELECT * FROM waste WHERE voided=0 AND substr(at,1,10) BETWEEN ? AND ? AND (? IS NULL OR kind=? OR (?=\'خطأ\' AND kind=\'طبيعي\')) ORDER BY id DESC', from, to, kind || null, kind || null, kind || null);
         const byEmployee = {};
         for (const w of rows) {
-          const e = (byEmployee[w.employee_name || '—'] ||= { name: w.employee_name || '—', count: 0, cost: 0, charge: 0, deducted: 0 });
+          const e = (byEmployee[w.employee_name || 'هالك طبيعي'] ||= { name: w.employee_name || 'هالك طبيعي', count: 0, cost: 0, charge: 0, deducted: 0 });
           e.count += 1; e.cost = money(e.cost + w.cost); e.charge = money(e.charge + w.charge); if (w.adjustment_id) e.deducted = money(e.deducted + w.charge);
         }
         return { rows, byEmployee: Object.values(byEmployee).sort((a, b) => b.cost - a.cost), total: money(rows.reduce((s, w) => s + w.cost, 0)), charge: money(rows.reduce((s, w) => s + w.charge, 0)), rules: rules() };

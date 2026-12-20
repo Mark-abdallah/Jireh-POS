@@ -6,7 +6,7 @@ import { Field, call, fmt, useUi } from '../ui';
 export default function Waste() {
   const { run, toast } = useUi();
   const [data, setData] = useState(null);
-  const [form, setForm] = useState({ kind: 'خطأ', what: 'product', productId: '', ingredientId: '', qty: '1', employeeId: '', note: '' });
+  const [form, setForm] = useState({ kind: 'صلاحية', what: 'ingredient', productId: '', ingredientId: '', qty: '1', employeeId: '', note: '' });
   const [search, setSearch] = useState('');
   const load = () => run(async () => setData(await call('wasteLists')));
   useEffect(() => { load(); }, []);
@@ -30,16 +30,16 @@ export default function Waste() {
           <h2>تسجيل هالك</h2>
           <form onSubmit={submit}>
             <label className="field"><span>النوع</span>
-              <select value={form.kind} onChange={set('kind')}><option value="خطأ">هالك خطأ</option><option value="صلاحية">انتهت صلاحيته</option></select>
+              <select value={form.kind} onChange={set('kind')}><option value="خطأ">غلط موظف</option><option value="طبيعي">هالك طبيعي</option>{form.what === 'ingredient' && <option value="صلاحية">انتهت صلاحيته</option>}</select>
             </label>
-            <label className="field"><span>الموظف {form.kind === 'خطأ' ? '(اللي حصل منه الهالك)' : '(اختياري)'}</span>
+            <label className="field"><span>الموظف {form.kind === 'طبيعي' ? '(اختياري)' : '(إجباري)'}</span>
               <select value={form.employeeId} onChange={set('employeeId')}>
                 <option value="">— اختار —</option>
                 {data.employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
               </select>
             </label>
             <div className="chips">
-              <button type="button" className={form.what === 'product' ? 'on' : ''} onClick={() => setForm({ ...form, what: 'product' })}>مشروب / منتج</button>
+              <button type="button" className={form.what === 'product' ? 'on' : ''} onClick={() => setForm({ ...form, what: 'product', kind: form.kind === 'صلاحية' ? 'طبيعي' : form.kind })}>مشروب / منتج</button>
               <button type="button" className={form.what === 'ingredient' ? 'on' : ''} onClick={() => setForm({ ...form, what: 'ingredient' })}>خامة</button>
             </div>
             <input placeholder="بحث" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -49,7 +49,7 @@ export default function Waste() {
               </select>
             </label>
             <Field label={form.what === 'product' ? 'العدد' : 'الكمية'} type="number" min="0" step="any" value={form.qty} onChange={set('qty')} />
-            <Field label="ملاحظة (إيه اللي حصل)" value={form.note} onChange={set('note')} />
+            <Field label="السبب (إجباري)" required value={form.note} onChange={set('note')} />
             {data.rules.on && <p className="muted-line">التحميل شغال: أول مرة {data.rules.first}% ، تاني مرة {data.rules.second}% ، تالت مرة {data.rules.third}% من {data.rules.basis === 'cost' ? 'تكلفة' : 'سعر بيع'} الصنف لنفس الموظف.</p>}
             <button className="primary">تسجيل الهالك</button>
           </form>

@@ -1000,6 +1000,22 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   Object.assign(handlers, inventory.handlers);
   const waste = require('./waste')({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, user: () => user, recipeOf, priceOf: (p) => extras.priceFor(p, null, null), moveStock, reverseMoves, currentShift, settings: settingsObject });
   Object.assign(handlers, waste.handlers);
+  // هالك من الأوردر: صنف اتعمل غلط. يا إما يتعمل تاني للزبون (الحساب زي ما هو)، يا إما يتشال من الحساب
+  handlers.wasteItem = ['cashier', ({ itemId, qty = 1, kind = 'خطأ', employeeId, note, remake = true }) => tx(db, () => {
+    if (!String(note || '').trim()) fail('اكتب سبب الهالك');
+    const item = get('SELECT * FROM order_items WHERE id=?', itemId) || fail('الصنف مش موجود');
+    openOrder(item.order_id);
+    if (!item.sent) fail('الصنف لسه متبعتش للمطبخ — قلله من الأوردر عادي');
+    const q = Number(qty);
+    if (!Number.isInteger(q) || q < 1 || q > item.qty) fail(`العدد من 1 لـ ${item.qty}`);
+    const w = waste.record({ kind, productId: item.product_id, qty: q, employeeId: kind === 'خطأ' ? employeeId : undefined, note: `أوردر ${item.order_id}${remake ? ' (اتعمل تاني)' : ' (اتشال من الحساب)'}${String(note || '').trim() ? ` — ${String(note).trim()}` : ''}` });
+    if (!remake) {
+      if (q === item.qty) run('DELETE FROM order_items WHERE id=?', itemId);
+      else run('UPDATE order_items SET qty=qty-? WHERE id=?', q, itemId);
+    }
+    log('هالك من الأوردر', `أوردر ${item.order_id}: ${item.name} × ${q} (${kind === 'خطأ' ? 'غلط موظف' : 'هالك طبيعي'})${remake ? ' — اتعمل تاني' : ' — اتشال من الحساب'}`);
+    return { order: orderFull(item.order_id), charge: w.charge, nth: w.nth, items: remake ? extras.withIngredients([{ ...item, qty: q, note: ['هالك — اعمله تاني', item.note].filter(Boolean).join(' · ') }]) : [] };
+  })];
   const pricing = require('./pricing')({ all, get, run, log, fail, money, extras });
   Object.assign(handlers, pricing.handlers);
   const hr = require('./hr')({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, hashPin, photos, user: () => user, policy });

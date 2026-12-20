@@ -141,7 +141,7 @@ const native = {
       if (order.status === 'open') api.call('markBilled', { orderId });
       return undefined;
     }
-    const title = kind === 'void' ? 'إلغاء' : 'المطبخ';
+    const title = kind === 'void' ? 'إلغاء' : kind === 'remake' ? 'هالك — اعمله تاني' : 'المطبخ';
     return printHtml(receipts.kitchen(order, api.withIngredients(items), settings, title), settings.kitchenPrinter || settings.cashierPrinter);
   },
   network() {

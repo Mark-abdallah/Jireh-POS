@@ -2,6 +2,41 @@ import { Loader } from '../Logo';
 import { useEffect, useRef, useState } from 'react';
 import InvoiceView from '../InvoiceView';
 import { Modal, Field, ProofPhoto, call, can, fmt, useUi } from '../ui';
+import WasteForm from './Waste';
+
+// هالك من الأوردر: مين الموظف، كام واحد، ويتعمل تاني ولا يتشال من الحساب
+function WasteItemModal({ item, onDone, onClose }) {
+  const { run } = useUi();
+  const [employees, setEmployees] = useState(null);
+  const [f, setF] = useState({ kind: 'خطأ', employeeId: '', qty: '1', remake: true, note: '' });
+  useEffect(() => { run(async () => setEmployees((await call('wasteLists')).employees)); }, []);
+  if (!employees) return null;
+  const submit = (e) => { e.preventDefault(); run(async () => onDone(await call('wasteItem', { itemId: item.id, kind: f.kind, qty: Number(f.qty), employeeId: Number(f.employeeId) || undefined, remake: f.remake, note: f.note }))); };
+  return (
+    <Modal title={`هالك — ${item.name}`} onClose={onClose}>
+      <form onSubmit={submit}>
+        <div className="chips">
+          <button type="button" className={f.kind === 'خطأ' ? 'on' : ''} onClick={() => setF({ ...f, kind: 'خطأ' })}>غلط موظف</button>
+          <button type="button" className={f.kind === 'طبيعي' ? 'on' : ''} onClick={() => setF({ ...f, kind: 'طبيعي', employeeId: '' })}>هالك طبيعي</button>
+        </div>
+        {f.kind === 'خطأ' && <label className="field"><span>الموظف اللي حصل منه الهالك</span>
+          <select value={f.employeeId} onChange={(e) => setF({ ...f, employeeId: e.target.value })}>
+            <option value="">— اختار —</option>
+            {employees.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        </label>}
+        <Field label={`العدد (من ${item.qty})`} type="number" min="1" max={item.qty} value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} />
+        <div className="chips">
+          <button type="button" className={f.remake ? 'on' : ''} onClick={() => setF({ ...f, remake: true })}>يتعمل تاني للزبون</button>
+          <button type="button" className={!f.remake ? 'on' : ''} onClick={() => setF({ ...f, remake: false })}>يتشال من الحساب</button>
+        </div>
+        <Field label="السبب (إجباري)" required value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
+        <button className="primary big">تسجيل الهالك</button>
+      </form>
+    </Modal>
+  );
+}
+
 
 
 function OptionsModal({ product, menu, onAdd, onClose }) {
@@ -103,6 +138,8 @@ export default function Pos() {
   const [tableCount, setTableCount] = useState(20);
   const guestItems = useRef(null);
   const [choosing, setChoosing] = useState(null); // { tableNo } أو { orderId }
+  const [wasting, setWasting] = useState(null); // صنف من الأوردر
+  const [wasteForm, setWasteForm] = useState(false);
 
   const reload = async () => setOpen(await call('openOrders'));
   useEffect(() => {
@@ -208,6 +245,7 @@ export default function Pos() {
 
   const isManager = can(user, 'manage');
   const canDiscount = can(user, 'discount');
+  const canWaste = can(user, 'waste_add');
   // اللي ملوش تحصيل (زي الويتر) بياخد الطلبات بس
   const isWaiter = !can(user, 'pay');
   const openByTable = Object.fromEntries(open.filter((o) => o.table_no).map((o) => [o.table_no, o]));
@@ -221,6 +259,7 @@ export default function Pos() {
               <button className="primary big" onClick={() => start('تيك أواي')}>+ تيك أواي</button>
               {!isWaiter && <button onClick={() => run(async () => setHistory(await call('recentOrders')))}>الأوردرات السابقة</button>}
               {canDiscount && <button onClick={() => run(async () => setHeld(await call('hospitalityRequests')))}>ضيافة معلقة</button>}
+              {canWaste && <button onClick={() => setWasteForm(true)}>هالك</button>}
             </div>
             <h3>الصالة</h3>
             <div className="tables">
@@ -275,6 +314,7 @@ export default function Pos() {
                     <button onClick={() => changeQty(i, i.qty - 1)}>−</button>
                     <span>{i.qty}</span>
                     <button disabled={!!i.sent} onClick={() => changeQty(i, i.qty + 1)}>+</button>
+                    {canWaste && !!i.sent && <button className="danger" title="هالك" onClick={() => setWasting(i)}>هالك</button>}
                   </div>
                   <span>{fmt(i.price * i.qty)}</span>
                 </li>
@@ -306,6 +346,12 @@ export default function Pos() {
         </Modal>
       )}
       {picking && <OptionsModal product={picking} menu={menu} onClose={() => setPicking(null)} onAdd={(o) => add(picking.id, o)} />}
+      {wasting && <WasteItemModal item={wasting} onClose={() => setWasting(null)} onDone={async (r) => {
+        setOrder(r.order); setWasting(null); reload();
+        if (r.items.length) await call('print', { kind: 'remake', orderId: r.order.id, items: r.items });
+        toast(r.charge ? `اتسجل هالك — التحميل على الموظف ${fmt(r.charge)} ج (المرة ${r.nth})` : 'اتسجل هالك');
+      }} />}
+      {wasteForm && <Modal title="هالك" wide onClose={() => setWasteForm(false)}><WasteForm /></Modal>}
       {paying && <PayModal order={order} methods={menu.methods} rates={menu.rates} canDiscount={canDiscount} onClose={() => setPaying(false)} onPay={pay} onRequestHosp={requestHosp} />}
       {invoice && <InvoiceView id={invoice} onClose={() => setInvoice(null)} />}
       {held && (
