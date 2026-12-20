@@ -15,16 +15,12 @@ function WasteItemModal({ item, onDone, onClose }) {
   return (
     <Modal title={`هالك — ${item.name}`} onClose={onClose}>
       <form onSubmit={submit}>
-        <div className="chips">
-          <button type="button" className={f.kind === 'خطأ' ? 'on' : ''} onClick={() => setF({ ...f, kind: 'خطأ' })}>غلط موظف</button>
-          <button type="button" className={f.kind === 'طبيعي' ? 'on' : ''} onClick={() => setF({ ...f, kind: 'طبيعي', employeeId: '' })}>هالك طبيعي</button>
-        </div>
-        {f.kind === 'خطأ' && <label className="field"><span>الموظف اللي حصل منه الهالك</span>
+        <label className="field"><span>الموظف اللي حصل منه الهالك (إجباري)</span>
           <select value={f.employeeId} onChange={(e) => setF({ ...f, employeeId: e.target.value })}>
             <option value="">— اختار —</option>
             {employees.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
-        </label>}
+        </label>
         <Field label={`العدد (من ${item.qty})`} type="number" min="1" max={item.qty} value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} />
         <div className="chips">
           <button type="button" className={f.remake ? 'on' : ''} onClick={() => setF({ ...f, remake: true })}>يتعمل تاني للزبون</button>
