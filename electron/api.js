@@ -273,7 +273,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     const countDiff = money(get('SELECT COALESCE(SUM((actual_qty - system_qty) * unit_cost),0) AS v FROM stock_counts WHERE substr(at,1,10) BETWEEN ? AND ?', ...range).v);
     const shortage = get('SELECT COALESCE(SUM(actual_cash - expected_cash),0) AS cash, COALESCE(SUM(actual_electronic - expected_electronic),0) AS electronic FROM shifts WHERE closed_at IS NOT NULL AND business_date BETWEEN ? AND ?', ...range);
     return {
-      from, to, ...totals, ...spend,
+      from, to, ...Object.fromEntries(Object.entries(totals).map(([k, v]) => [k, k === 'orders' ? v : money(v)])), expenses: money(spend.expenses), purchases: money(spend.purchases),
       grossProfit: money(totals.net - totals.cost),
       waste,
       countDiff,
