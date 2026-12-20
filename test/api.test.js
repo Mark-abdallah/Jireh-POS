@@ -401,3 +401,37 @@ test('strong passwords (Arabic or English), owner entries, tax/service totals, h
   api.call('voidOwnerEntry', { id: d.owner[0].id });
   assert.equal(api.call('drawer').expectedCash, 100);
 });
+
+test('waste: errors charged by repetition, expiry lots, stock goes down, void restores it', () => {
+  const db = openDb(':memory:');
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('requirePhotos','0')").run();
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')").run();
+  const api = createApi(db);
+  api.call('setup', { name: 'محاسب', pin: '1234' });
+  api.call('login', { name: 'محاسب', pin: '1234' });
+  api.call('saveUser', { name: 'كاشير', pin: '5555', role: 'cashier' });
+  const emp = Number(db.prepare("INSERT INTO employees (name, base_salary, hired_on) VALUES ('سامي', 3000, '2026-01-01')").run().lastInsertRowid);
+  const ing = Number(db.prepare("INSERT INTO ingredients (name, unit, stock, unit_cost) VALUES ('لبن خاص','مل',1000,0.1)").run().lastInsertRowid);
+  api.call('saveSettings', { wasteCharge: '1' });
+  api.call('login', { name: 'كاشير', pin: '5555' });
+  api.call('openingCash', { amount: 0 });
+  assert.throws(() => api.call('addWaste', { kind: 'خطأ', ingredientId: ing, qty: 100 }), /الموظف/);
+  const a = api.call('addWaste', { kind: 'خطأ', ingredientId: ing, qty: 100, employeeId: emp });
+  const b = api.call('addWaste', { kind: 'خطأ', ingredientId: ing, qty: 100, employeeId: emp });
+  const c = api.call('addWaste', { kind: 'خطأ', ingredientId: ing, qty: 100, employeeId: emp });
+  assert.deepEqual([a.charge, b.charge, c.charge], [0, 5, 10]);
+  assert.equal(db.prepare('SELECT stock FROM ingredients WHERE id=?').get(ing).stock, 700);
+  api.call('login', { name: 'محاسب', pin: '1234' });
+  const rep = api.call('wasteReport', { from: '2000-01-01', to: '2999-01-01' });
+  assert.deepEqual([rep.rows.length, rep.charge, rep.byEmployee[0].count], [3, 15, 3]);
+  api.call('deductWaste', { id: c.id });
+  assert.throws(() => api.call('deductWaste', { id: c.id }), /مفيش/);
+  api.call('voidWaste', { id: a.id });
+  assert.equal(db.prepare('SELECT stock FROM ingredients WHERE id=?').get(ing).stock, 800);
+  api.call('addLot', { ingredientId: ing, qty: 50, expiresOn: '2020-01-01' });
+  assert.ok(api.call('alerts').some((x) => x.key.startsWith('expiry-')));
+  const lot = api.call('expiryLots').lots[0];
+  api.call('expireLot', { id: lot.id });
+  assert.equal(db.prepare('SELECT stock FROM ingredients WHERE id=?').get(ing).stock, 750);
+  assert.equal(api.call('expiryLots').lots.length, 0);
+});

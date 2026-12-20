@@ -133,6 +133,26 @@ function Stock() {
 
 const ROLE_NAMES = { owner: 'صاحب البيزنس', accountant: 'محاسب', manager: 'مدير', cashier: 'كاشير', waiter: 'ويتر', hr: 'شؤون العاملين' };
 
+function WasteRules() {
+  const { run, toast } = useUi();
+  const [s, setS] = useState(null);
+  useEffect(() => { run(async () => setS(await call('settings'))); }, []);
+  if (!s) return null;
+  const set = (key) => (e) => setS({ ...s, [key]: e.target.type === 'checkbox' ? (e.target.checked ? '1' : '0') : e.target.value });
+  const save = () => run(async () => { await call('saveSettings', { wasteCharge: s.wasteCharge || '0', wasteFirstPct: s.wasteFirstPct ?? '0', wasteSecondPct: s.wasteSecondPct ?? '50', wasteThirdPct: s.wasteThirdPct ?? '100', expiryAlertDays: s.expiryAlertDays ?? '7' }); toast('اتحفظ'); });
+  return (
+    <div className="card narrow">
+      <label className="check"><input type="checkbox" checked={s.wasteCharge === '1'} onChange={set('wasteCharge')} /> تحميل الهالك على الموظف</label>
+      <p className="muted-line">لما يكون شغال: نفس الموظف لو أهلك نفس الصنف أكتر من مرة بيتحمّل نسبة من تكلفته، والمحاسب بيخصمها من مرتبه بزرار. وقفه وهيتسجل الهالك من غير تحميل.</p>
+      <Field label="أول مرة (% من التكلفة)" type="number" min="0" max="100" value={s.wasteFirstPct ?? '0'} onChange={set('wasteFirstPct')} />
+      <Field label="تاني مرة (%)" type="number" min="0" max="100" value={s.wasteSecondPct ?? '50'} onChange={set('wasteSecondPct')} />
+      <Field label="تالت مرة وأكتر (%)" type="number" min="0" max="100" value={s.wasteThirdPct ?? '100'} onChange={set('wasteThirdPct')} />
+      <Field label="تنبيه الصلاحية قبلها بكام يوم" type="number" min="0" value={s.expiryAlertDays ?? '7'} onChange={set('expiryAlertDays')} />
+      <button className="primary" onClick={save}>حفظ</button>
+    </div>
+  );
+}
+
 function Users() {
   const { run, toast, prompt } = useUi();
   const [list, setList] = useState([]);
@@ -258,9 +278,9 @@ function QrCodes() {
   );
 }
 
-const SECTIONS = { 'الضريبة والخدمة': Taxes, 'أكواد QR': QrCodes, 'الموبايل والتابلت': Tablets, 'الإيصال والطابعات': General, 'المنتجات': Products, 'المخزن': Stock, 'المستخدمين': Users, 'البيانات': Data };
+const SECTIONS = { 'الهالك': WasteRules, 'الضريبة والخدمة': Taxes, 'أكواد QR': QrCodes, 'الموبايل والتابلت': Tablets, 'الإيصال والطابعات': General, 'المنتجات': Products, 'المخزن': Stock, 'المستخدمين': Users, 'البيانات': Data };
 
-export const SUBS = ['الإيصال والطابعات', 'الضريبة والخدمة', 'المنتجات', 'المخزن', 'المستخدمين', 'الموبايل والتابلت', 'أكواد QR', 'البيانات'];
+export const SUBS = ['الإيصال والطابعات', 'الضريبة والخدمة', 'الهالك', 'المنتجات', 'المخزن', 'المستخدمين', 'الموبايل والتابلت', 'أكواد QR', 'البيانات'];
 
 export default function Settings({ sub }) {
   const section = sub || SUBS[0];

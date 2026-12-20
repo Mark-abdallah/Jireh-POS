@@ -1,7 +1,7 @@
 // الوصفات والتحضيرات والطبخات
 import { Loader } from '../Logo';
 import Pricing from './Pricing';
-import { Count, Prices } from './Inventory';
+import { Count, Prices, WasteErrors, WasteExpiry } from './Inventory';
 import { useEffect, useState } from 'react';
 import { Field, Modal, call, fmt, useUi } from '../ui';
 
@@ -53,7 +53,7 @@ function Lines({ rows, setRows, ingredients }) {
   );
 }
 
-export const SUBS = ['الوصفات', 'التحضيرات', 'سجل الطبخات', 'الأسعار والمكسب', 'أسعار الخامات', 'الجرد'];
+export const SUBS = ['الوصفات', 'التحضيرات', 'سجل الطبخات', 'الأسعار والمكسب', 'أسعار الخامات', 'الجرد', 'هالك أخطاء', 'هالك وتواريخ صلاحية'];
 
 export default function Recipes({ sub }) {
   const { run, toast, prompt } = useUi();
@@ -129,6 +129,8 @@ export default function Recipes({ sub }) {
       {tab === 'الأسعار والمكسب' && <Pricing />}
       {tab === 'أسعار الخامات' && <Prices />}
       {tab === 'الجرد' && <Count />}
+      {tab === 'هالك أخطاء' && <WasteErrors />}
+      {tab === 'هالك وتواريخ صلاحية' && <WasteExpiry />}
 
       {tab === 'سجل الطبخات' && (
         <div className="card">

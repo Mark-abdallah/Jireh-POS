@@ -8,6 +8,8 @@ const FEATURES = [
   { id: 'purchases', label: 'فواتير المشتريات', handlers: ['purchaseLists', 'checkPurchase', 'addPurchase', 'voidPurchase', 'proofPhoto'] },
   { id: 'drawer', label: 'الدرج وتقفيل اليوم', handlers: ['drawer', 'addDrawerExpense', 'voidDrawerExpense', 'drawerSalaries', 'drawerSalary', 'payPayout', 'openingCash', 'closeShift', 'dayReport', 'addOwnerEntry', 'voidOwnerEntry'] },
   { id: 'expenses', label: 'المصروفات ومراجعة المشتريات والعهدة', handlers: ['expenseLists', 'addExpense', 'voidExpense', 'shift', 'reviewPriceLine'] },
+  { id: 'waste_add', label: 'تسجيل الهالك', handlers: ['wasteLists', 'addWaste'] },
+  { id: 'waste', label: 'مراجعة الهالك وتواريخ الصلاحية والخصم من المرتب', handlers: ['wasteReport', 'voidWaste', 'deductWaste', 'expiryLots', 'addLot', 'removeLot', 'expireLot'] },
   { id: 'inventory', label: 'الجرد وأسعار الخامات', handlers: ['ingredientPrices', 'setIngredientPrice', 'priceHistory', 'stockCountData', 'applyCount'] },
   { id: 'suppliers', label: 'الموردين والآجل', handlers: ['suppliers', 'saveSupplier', 'addSupplierInvoice', 'paySupplier', 'voidSupplierTxn', 'editSupplierInvoice'] },
   { id: 'payroll_view', label: 'عرض المرتبات والسلف', handlers: ['payroll'] },
@@ -22,8 +24,8 @@ const ALL = FEATURES.map((f) => f.id);
 // زي ما البرنامج كان شغال قبل الصلاحيات
 const DEFAULTS = {
   waiter: ['pos'],
-  cashier: ['pos', 'pay', 'purchases', 'drawer'],
-  manager: ['pos', 'pay', 'discount', 'manage', 'sales', 'attendance'],
+  cashier: ['pos', 'pay', 'purchases', 'drawer', 'waste_add'],
+  manager: ['pos', 'pay', 'discount', 'manage', 'sales', 'attendance', 'waste_add'],
   accountant: ALL,
   hr: ['payroll_view', 'employees', 'attendance'],
 };

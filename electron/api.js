@@ -140,9 +140,9 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       });
   }
 
-  const moveStock = (ingredientId, qty, { orderId = null, purchaseId = null, invoiceId = null, batchId = null } = {}) => {
+  const moveStock = (ingredientId, qty, { orderId = null, purchaseId = null, invoiceId = null, batchId = null, wasteId = null } = {}) => {
     run('UPDATE ingredients SET stock = stock + ? WHERE id=?', qty, ingredientId);
-    run('INSERT INTO stock_moves (order_id, purchase_id, ingredient_id, qty, at, invoice_id, batch_id) VALUES (?,?,?,?,?,?,?)', orderId, purchaseId, ingredientId, qty, stamp(), invoiceId, batchId);
+    run('INSERT INTO stock_moves (order_id, purchase_id, ingredient_id, qty, at, invoice_id, batch_id, waste_id) VALUES (?,?,?,?,?,?,?,?)', orderId, purchaseId, ingredientId, qty, stamp(), invoiceId, batchId, wasteId);
   };
 
   const reverseMoves = (column, id) => {
@@ -873,9 +873,11 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
         if (!Number.isInteger(n) || n < 1 || n > 200) fail('عدد الترابيزات من 1 لـ 200');
         if (get("SELECT 1 FROM orders WHERE status='open' AND table_no>?", n)) fail('في ترابيزة مفتوحة برقم أكبر من العدد الجديد');
       }
+      for (const key of ['wasteFirstPct', 'wasteSecondPct', 'wasteThirdPct']) if (key in values && values[key] !== '' && !(Number(values[key]) >= 0 && Number(values[key]) <= 100)) fail('نسبة التحميل من 0 لـ 100');
+      if ('expiryAlertDays' in values && !(Number.isInteger(Number(values.expiryAlertDays)) && Number(values.expiryAlertDays) >= 0 && Number(values.expiryAlertDays) <= 365)) fail('أيام تنبيه الصلاحية من 0 لـ 365');
       for (const key of ['serviceRate', 'taxRate']) if (key in values && values[key] !== '' && !(Number(values[key]) >= 0 && Number(values[key]) <= 100)) fail('النسبة من 0 لـ 100');
       if ('dueAlertDays' in values && !(Number.isInteger(Number(values.dueAlertDays)) && Number(values.dueAlertDays) >= 0 && Number(values.dueAlertDays) <= 60)) fail('أيام التنبيه من 0 لـ 60');
-      for (const key of ['dueAlertDays', 'guestOrders', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount', 'serviceOn', 'serviceRate', 'serviceTakeaway', 'taxOn', 'taxRate', 'taxOnService', 'requirePhotos']) {
+      for (const key of ['dueAlertDays', 'guestOrders', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount', 'serviceOn', 'serviceRate', 'serviceTakeaway', 'taxOn', 'taxRate', 'taxOnService', 'requirePhotos', 'wasteCharge', 'wasteFirstPct', 'wasteSecondPct', 'wasteThirdPct', 'expiryAlertDays']) {
         if (key in values) run('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(values[key] ?? ''));
       }
       log('تعديل الإعدادات');
@@ -955,6 +957,10 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       if (hosp) add(`hosp-${hosp}`, `في ${hosp} طلب ضيافة مستني موافقتك — شاشة البيع (ضيافة معلقة)`);
     }
     for (const o of all("SELECT id, hosp_reason FROM orders WHERE status='open' AND hosp_status='rejected' AND hosp_by=?", user?.name ?? '')) add(`hosprej-${o.id}`, `طلب الضيافة على أوردر #${o.id} اترفض: ${o.hosp_reason}`);
+    if (can('waste')) {
+      const exp = waste.expiringSoon();
+      if (exp.length) add(`expiry-${exp.length}`, `في ${exp.length} صنف انتهت صلاحيته أو قربت: ${exp.slice(0, 5).map((l) => `${l.name} (${l.expires_on})`).join('، ')}${exp.length > 5 ? '…' : ''}`);
+    }
     const pendingPrices = purchases.pendingPriceReviews();
     if (pendingPrices && can('expenses')) add(`pricerev-${pendingPrices}`, `في ${pendingPrices} سعر اتغير عن آخر توريد مستني مراجعتك — فواتير المشتريات`);
     const settings = settingsObject();
@@ -964,7 +970,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
 
   // كل تنبيه بيفتح الشاشة اللي منها بتتصلح المشكلة (التبويب والقسم الفرعي)
   const TARGETS = { leaves: ['hr', 'الإجازات'], payouts: ['payroll', 'قبض الشهر'], payout: ['drawer'], drawer: ['drawer'], old: ['pos'], billed: ['pos'], stock: ['settings', 'المخزن'],
-    price: ['expenses'], hosp: ['pos'], hosprej: ['pos'], pricerev: ['purchases'], margin: ['recipes', 'الأسعار والمكسب'], pline: ['purchases'], close: ['reports', 'التقفيل اليومي'], due: ['suppliers'], printers: ['settings', 'الإيصال والطابعات'] };
+    price: ['expenses'], hosp: ['pos'], hosprej: ['pos'], expiry: ['recipes', 'هالك وتواريخ صلاحية'], pricerev: ['purchases'], margin: ['recipes', 'الأسعار والمكسب'], pline: ['purchases'], close: ['reports', 'التقفيل اليومي'], due: ['suppliers'], printers: ['settings', 'الإيصال والطابعات'] };
   const withTargets = (list) => list.map((a) => ({ ...a, go: TARGETS[a.key.split('-')[0]] || null }));
 
   const asUser = (who, fn) => {
@@ -980,6 +986,8 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   Object.assign(handlers, extras.handlers);
   const inventory = require('./inventory')({ db, all, get, run, log, fail, money, amountOf, stamp, tx, user: () => user, setCost, photos });
   Object.assign(handlers, inventory.handlers);
+  const waste = require('./waste')({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, user: () => user, recipeOf, moveStock, reverseMoves, currentShift, settings: settingsObject });
+  Object.assign(handlers, waste.handlers);
   const pricing = require('./pricing')({ all, get, run, log, fail, money, extras });
   Object.assign(handlers, pricing.handlers);
   const hr = require('./hr')({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, hashPin, photos, user: () => user, policy });

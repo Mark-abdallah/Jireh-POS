@@ -1,6 +1,6 @@
 import { Loader } from '../Logo';
 import { useEffect, useState } from 'react';
-import { Modal, call, fmt, useUi } from '../ui';
+import { Field, Modal, call, fmt, today, useUi } from '../ui';
 
 const price = (v) => (v === null || v === undefined ? '—' : `${Math.round(v * 10000) / 10000}`);
 
@@ -106,6 +106,110 @@ export function Prices() {
           </table>
           {!history.rows.length && <p>مفيش تغييرات متسجلة</p>}
         </Modal>
+      )}
+    </div>
+  );
+}
+
+const monthStart = () => `${today().slice(0, 7)}-01`;
+
+// هالك الأخطاء: مين أهلك إيه، والتحميل على الموظف، وخصمه من المرتب
+export function WasteErrors() {
+  const { run, toast, prompt } = useUi();
+  const [range, setRange] = useState({ from: monthStart(), to: today() });
+  const [d, setD] = useState(null);
+  const load = () => run(async () => setD(await call('wasteReport', { ...range, kind: 'خطأ' })));
+  useEffect(() => { load(); }, [range.from, range.to]);
+  if (!d) return <Loader />;
+  return (
+    <div className="page">
+      <div className="card">
+        <div className="row">
+          <label className="date"><span>من</span><input type="date" value={range.from} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} /></label>
+          <label className="date"><span>لـ</span><input type="date" value={range.to} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} /></label>
+          <b>إجمالي قيمة الهالك: {fmt(d.total)} ج · التحميل: {fmt(d.charge)} ج</b>
+        </div>
+        <p className="muted-line">{d.rules.on ? `التحميل شغال: ${d.rules.first}% / ${d.rules.second}% / ${d.rules.third}% — بيتغير من الإعدادات ← الهالك` : 'التحميل على الموظفين واقف — شغّله من الإعدادات ← الهالك'}</p>
+        <h3>على كل موظف</h3>
+        <table>
+          <thead><tr><th>الموظف</th><th>عدد المرات</th><th>قيمة الهالك</th><th>التحميل</th><th>اتخصم</th></tr></thead>
+          <tbody>{d.byEmployee.map((e) => <tr key={e.name}><td>{e.name}</td><td>{e.count}</td><td>{fmt(e.cost)}</td><td>{fmt(e.charge)}</td><td>{fmt(e.deducted)}</td></tr>)}</tbody>
+        </table>
+      </div>
+      <div className="card">
+        <h3>التفاصيل</h3>
+        <table>
+          <thead><tr><th>الوقت</th><th>الموظف</th><th>الصنف</th><th>الكمية</th><th>القيمة</th><th>المرة</th><th>التحميل</th><th>ملاحظة</th><th /></tr></thead>
+          <tbody>
+            {d.rows.map((w) => (
+              <tr key={w.id}>
+                <td>{w.at.slice(0, 16)}</td><td>{w.employee_name}</td><td>{w.item}</td><td>{fmt(w.qty)} {w.unit}</td><td>{fmt(w.cost)}</td><td>{w.nth}</td>
+                <td>{w.charge ? `${fmt(w.charge)} (${w.pct}%)` : '—'}{w.adjustment_id ? ' ✔ اتخصم' : ''}</td><td><small>{w.note}</small></td>
+                <td>
+                  {w.charge > 0 && !w.adjustment_id && <button className="primary" onClick={() => run(async () => { await call('deductWaste', { id: w.id }); toast('اتسجل خصم على مرتب الموظف'); load(); })}>اخصم من المرتب</button>}
+                  <button className="danger" onClick={async () => { if (await prompt(`إلغاء هالك ${w.item}؟ الكمية هترجع للمخزن`, false)) run(async () => { await call('voidWaste', { id: w.id }); load(); }); }}>إلغاء</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!d.rows.length && <p>مفيش هالك في الفترة دي</p>}
+      </div>
+    </div>
+  );
+}
+
+// هالك الصلاحية: تواريخ الانتهاء، وبعد ما تنتهي بتتحول هالك وتنزل من المخزن
+export function WasteExpiry() {
+  const { run, toast, prompt } = useUi();
+  const [d, setD] = useState(null);
+  const [form, setForm] = useState({ ingredientId: '', qty: '', expiresOn: '', note: '' });
+  const [history, setHistory] = useState(null);
+  const load = () => run(async () => { setD(await call('expiryLots')); setHistory(await call('wasteReport', { from: '2000-01-01', to: '2999-12-31', kind: 'صلاحية' })); });
+  useEffect(() => { load(); }, []);
+  if (!d) return <Loader />;
+  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  return (
+    <div className="page">
+      <div className="grid">
+        <div className="card">
+          <h2>تاريخ انتهاء جديد</h2>
+          <label className="field"><span>الخامة</span>
+            <select value={form.ingredientId} onChange={set('ingredientId')}><option value="">— اختار —</option>{d.ingredients.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.unit})</option>)}</select>
+          </label>
+          <Field label="الكمية" type="number" min="0" step="any" value={form.qty} onChange={set('qty')} />
+          <Field label="تاريخ الانتهاء" type="date" value={form.expiresOn} onChange={set('expiresOn')} />
+          <Field label="ملاحظة" value={form.note} onChange={set('note')} />
+          <button className="primary" onClick={() => run(async () => { await call('addLot', { ...form, ingredientId: Number(form.ingredientId) }); setForm({ ingredientId: '', qty: '', expiresOn: '', note: '' }); load(); })}>إضافة</button>
+        </div>
+        <div className="card">
+          <h2>الدفعات وتواريخها</h2>
+          <p className="muted-line">بيتنبّه قبل الانتهاء بـ {d.alertDays} يوم. لما تنتهي دوس «اتهلك» وتنزل من المخزن وتتسجل هالك.</p>
+          <table>
+            <thead><tr><th>الخامة</th><th>الكمية</th><th>تنتهي</th><th>باقي</th><th /></tr></thead>
+            <tbody>
+              {d.lots.map((l) => (
+                <tr key={l.id} className={l.days < 0 ? 'neg' : l.days <= d.alertDays ? 'warn' : ''}>
+                  <td>{l.name}</td><td>{fmt(l.qty)} {l.unit}</td><td>{l.expires_on}</td><td>{l.days < 0 ? `انتهت من ${-l.days} يوم` : `${l.days} يوم`}</td>
+                  <td>
+                    <button className="danger" onClick={async () => { if (await prompt(`تسجيل ${l.name} × ${fmt(l.qty)} هالك صلاحية؟ هينزل من المخزن`, false)) run(async () => { await call('expireLot', { id: l.id }); toast('اتسجل هالك'); load(); }); }}>اتهلك</button>
+                    <button onClick={() => run(async () => { await call('removeLot', { id: l.id }); load(); })}>شيل</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!d.lots.length && <p>مفيش دفعات متسجلة</p>}
+        </div>
+      </div>
+      {history && (
+        <div className="card">
+          <h3>هالك الصلاحية اللي اتسجل ({fmt(history.total)} ج)</h3>
+          <table>
+            <thead><tr><th>الوقت</th><th>الصنف</th><th>الكمية</th><th>القيمة</th><th>ملاحظة</th></tr></thead>
+            <tbody>{history.rows.map((w) => <tr key={w.id}><td>{w.at.slice(0, 16)}</td><td>{w.item}</td><td>{fmt(w.qty)} {w.unit}</td><td>{fmt(w.cost)}</td><td><small>{w.note}</small></td></tr>)}</tbody>
+          </table>
+        </div>
       )}
     </div>
   );
