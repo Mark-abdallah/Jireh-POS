@@ -27,7 +27,7 @@ const DEFAULTS = {
   cashier: ['pos', 'pay', 'purchases', 'drawer', 'waste_add'],
   manager: ['pos', 'pay', 'discount', 'manage', 'sales', 'attendance', 'waste_add'],
   accountant: ALL,
-  hr: ['payroll_view', 'employees', 'attendance'],
+  hr: ['payroll_view', 'employees', 'attendance', 'waste'],
 };
 const ROLE_LABELS = { owner: 'صاحب البيزنس', accountant: 'محاسب', manager: 'مدير', cashier: 'كاشير', waiter: 'ويتر', hr: 'شؤون العاملين' };
 const FEATURE_OF = Object.fromEntries(FEATURES.flatMap((f) => f.handlers.map((h) => [h, f.id])));

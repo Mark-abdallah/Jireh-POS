@@ -435,8 +435,10 @@ test('waste: errors charged by repetition, expiry lots, stock goes down, void re
   api.call('login', { name: 'محاسب', pin: '1234' });
   const rep = api.call('wasteReport', { from: '2000-01-01', to: '2999-01-01' });
   assert.deepEqual([rep.rows.length, rep.charge, rep.byEmployee[0].count], [5, 45, 5]);
-  api.call('deductWaste', { id: c.id });
-  assert.throws(() => api.call('deductWaste', { id: c.id }), /مفيش/);
+  assert.throws(() => api.call('deductWaste', { id: c.id, amount: 999999 }), /أكبر/);
+  api.call('deductWaste', { id: c.id, amount: 5 });
+  assert.equal(db.prepare('SELECT charge FROM waste WHERE id=?').get(c.id).charge, 5);
+  assert.throws(() => api.call('deductWaste', { id: c.id }), /اتخصم/);
   api.call('voidWaste', { id: a.id });
   assert.equal(db.prepare('SELECT stock FROM ingredients WHERE id=?').get(ing).stock, 800);
   api.call('addLot', { ingredientId: ing, qty: 50, expiresOn: '2020-01-01' });

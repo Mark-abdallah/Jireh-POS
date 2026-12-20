@@ -54,12 +54,20 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
     return { id, cost, charge, pct, nth };
   }
 
-  const chargeRow = (w) => {
-    if (!(w.charge > 0) || w.adjustment_id) fail('مفيش تحميل يتخصم');
+  // خصم الهالك من مرتب الموظف: التحميل المقترح أو جزء منه أو أي مبلغ لحد قيمة الهالك
+  const chargeRow = (w, amount) => {
+    if (w.adjustment_id) fail('الهالك ده اتخصم قبل كده');
+    if (!w.employee_id) fail('الهالك ده مش على موظف');
+    const r = rules();
+    const base = money(r.basis === 'price' && w.sale > 0 ? w.sale : w.cost);
+    const value = amount === undefined || amount === null || amount === '' ? w.charge : amountOf(amount, 'مبلغ الخصم');
+    if (!(value > 0)) fail('اكتب مبلغ الخصم');
+    const max = Math.max(base, w.charge);
+    if (value > max) fail(`مبلغ الخصم أكبر من قيمة الهالك (${max})`);
     const month = salaryMonth(w.employee_id);
-    const r = run("INSERT INTO adjustments (employee_id, month, kind, amount, note, at, by) VALUES (?,?,'خصم',?,?,?,?)", w.employee_id, month, w.charge, `هالك: ${w.item} × ${w.qty}`, stamp(), user().name);
-    run('UPDATE waste SET adjustment_id=? WHERE id=?', Number(r.lastInsertRowid), w.id);
-    log('خصم هالك', `${w.employee_name}: ${w.charge} (${month})`);
+    const ins = run("INSERT INTO adjustments (employee_id, month, kind, amount, note, at, by) VALUES (?,?,'خصم',?,?,?,?)", w.employee_id, month, value, `هالك: ${w.item} × ${w.qty}`, stamp(), user().name);
+    run('UPDATE waste SET adjustment_id=?, charge=? WHERE id=?', Number(ins.lastInsertRowid), value, w.id);
+    log('خصم هالك', `${w.employee_name}: ${value} من ${base} (${month})`);
   };
 
   return {
@@ -98,7 +106,7 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
         if (w.lot_id) run("UPDATE expiry_lots SET status='active', waste_id=NULL WHERE id=?", w.lot_id);
         log('إلغاء هالك', `${w.item} × ${w.qty}`);
       })],
-      deductWaste: ['accountant', ({ id }) => tx(db, () => chargeRow(get('SELECT * FROM waste WHERE id=? AND voided=0', id) || fail('مش موجود')))],
+      deductWaste: ['accountant', ({ id, amount }) => tx(db, () => chargeRow(get('SELECT * FROM waste WHERE id=? AND voided=0', id) || fail('مش موجود'), amount))],
       expiryLots: ['accountant', () => ({
         alertDays: rules().alertDays,
         lots: all("SELECT l.*, i.name, i.unit FROM expiry_lots l JOIN ingredients i ON i.id=l.ingredient_id WHERE l.status='active' ORDER BY l.expires_on").map((l) => ({ ...l, days: daysLeft(l.expires_on) })),

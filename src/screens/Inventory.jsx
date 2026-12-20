@@ -146,7 +146,10 @@ export function WasteErrors() {
                 <td>{w.at.slice(0, 16)}</td><td>{w.employee_name}</td><td>{w.item}</td><td>{fmt(w.qty)} {w.unit}</td><td>{fmt(w.cost)}</td><td>{w.sale ? fmt(w.sale) : '—'}</td><td>{w.nth}</td>
                 <td>{w.charge ? `${fmt(w.charge)} (${w.pct}%)` : '—'}{w.adjustment_id ? ' ✔ اتخصم' : ''}</td><td><small>{w.note}</small></td>
                 <td>
-                  {w.charge > 0 && !w.adjustment_id && <button className="primary" onClick={() => run(async () => { await call('deductWaste', { id: w.id }); toast('اتسجل خصم على مرتب الموظف'); load(); })}>اخصم من المرتب</button>}
+                  {w.employee_id && !w.adjustment_id && <button className="primary" onClick={async () => {
+                    const v = await prompt(`اخصم كام من مرتب ${w.employee_name}؟ (قيمة الهالك ${fmt(d.rules.basis === 'price' && w.sale > 0 ? w.sale : w.cost)} ج — تقدر تخصم جزء منها)`);
+                    if (v) run(async () => { await call('deductWaste', { id: w.id, amount: v }); toast('اتسجل خصم على مرتب الموظف'); load(); });
+                  }}>اخصم من المرتب</button>}
                   <button className="danger" onClick={async () => { if (await prompt(`إلغاء هالك ${w.item}؟ الكمية هترجع للمخزن`, false)) run(async () => { await call('voidWaste', { id: w.id }); load(); }); }}>إلغاء</button>
                 </td>
               </tr>
