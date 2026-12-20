@@ -50,7 +50,7 @@ export default function Waste() {
             </label>
             <Field label={form.what === 'product' ? 'العدد' : 'الكمية'} type="number" min="0" step="any" value={form.qty} onChange={set('qty')} />
             <Field label="ملاحظة (إيه اللي حصل)" value={form.note} onChange={set('note')} />
-            {data.rules.on && <p className="muted-line">التحميل شغال: أول مرة {data.rules.first}% ، تاني مرة {data.rules.second}% ، تالت مرة {data.rules.third}% من تكلفة الصنف لنفس الموظف.</p>}
+            {data.rules.on && <p className="muted-line">التحميل شغال: أول مرة {data.rules.first}% ، تاني مرة {data.rules.second}% ، تالت مرة {data.rules.third}% من {data.rules.basis === 'cost' ? 'تكلفة' : 'سعر بيع'} الصنف لنفس الموظف.</p>}
             <button className="primary">تسجيل الهالك</button>
           </form>
         </div>

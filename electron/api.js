@@ -445,6 +445,13 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
         dineIn ? 'صالة' : 'تيك أواي', dineIn ? tableNo : null, stamp(), user.name, currentShift().id, waiter || null);
       return orderFull(Number(r.lastInsertRowid));
     })],
+    // زبون فتح ترابيزة ومطلبش حاجة: بتتقفل من غير أي أثر في الحسابات
+    closeEmptyOrder: ['waiter', ({ orderId }) => tx(db, () => {
+      const o = openOrder(orderId);
+      if (get('SELECT 1 FROM order_items WHERE order_id=?', orderId)) fail('الأوردر فيه أصناف — مينفعش يتقفل فاضي');
+      run("UPDATE orders SET status='cancelled', note='اتقفلت من غير طلب' WHERE id=?", orderId);
+      log('قفل ترابيزة فاضية', `أوردر ${orderId}${o.table_no ? ` (ترابيزة ${o.table_no})` : ''}`);
+    })],
     addItem: ['waiter', ({ orderId, productId, milkId, sweetenerId, note }) => tx(db, () => {
       openOrder(orderId);
       const p = get('SELECT * FROM products WHERE id=? AND active=1', productId) || fail('المنتج مش موجود');
@@ -877,7 +884,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       if ('expiryAlertDays' in values && !(Number.isInteger(Number(values.expiryAlertDays)) && Number(values.expiryAlertDays) >= 0 && Number(values.expiryAlertDays) <= 365)) fail('أيام تنبيه الصلاحية من 0 لـ 365');
       for (const key of ['serviceRate', 'taxRate']) if (key in values && values[key] !== '' && !(Number(values[key]) >= 0 && Number(values[key]) <= 100)) fail('النسبة من 0 لـ 100');
       if ('dueAlertDays' in values && !(Number.isInteger(Number(values.dueAlertDays)) && Number(values.dueAlertDays) >= 0 && Number(values.dueAlertDays) <= 60)) fail('أيام التنبيه من 0 لـ 60');
-      for (const key of ['dueAlertDays', 'guestOrders', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount', 'serviceOn', 'serviceRate', 'serviceTakeaway', 'taxOn', 'taxRate', 'taxOnService', 'requirePhotos', 'wasteCharge', 'wasteFirstPct', 'wasteSecondPct', 'wasteThirdPct', 'expiryAlertDays']) {
+      for (const key of ['dueAlertDays', 'guestOrders', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount', 'serviceOn', 'serviceRate', 'serviceTakeaway', 'taxOn', 'taxRate', 'taxOnService', 'requirePhotos', 'wasteCharge', 'wasteBasis', 'wasteFirstPct', 'wasteSecondPct', 'wasteThirdPct', 'expiryAlertDays']) {
         if (key in values) run('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(values[key] ?? ''));
       }
       log('تعديل الإعدادات');
@@ -986,7 +993,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   Object.assign(handlers, extras.handlers);
   const inventory = require('./inventory')({ db, all, get, run, log, fail, money, amountOf, stamp, tx, user: () => user, setCost, photos });
   Object.assign(handlers, inventory.handlers);
-  const waste = require('./waste')({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, user: () => user, recipeOf, moveStock, reverseMoves, currentShift, settings: settingsObject });
+  const waste = require('./waste')({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, user: () => user, recipeOf, priceOf: (p) => extras.priceFor(p, null, null), moveStock, reverseMoves, currentShift, settings: settingsObject });
   Object.assign(handlers, waste.handlers);
   const pricing = require('./pricing')({ all, get, run, log, fail, money, extras });
   Object.assign(handlers, pricing.handlers);

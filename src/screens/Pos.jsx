@@ -288,6 +288,7 @@ export default function Pos() {
             )}
             {order.hosp_status === 'rejected' && <div className="warn-line">{order.hosp_reason}</div>}
             <div className="total">الإجمالي: {fmt(order.due ?? order.subtotal)} ج</div>
+            {!order.items.length && <button className="danger big" onClick={() => act(async () => { await call('closeEmptyOrder', { orderId: order.id }); setOrder(null); toast('الترابيزة اتقفلت'); })}>إغلاق الترابيزة (من غير طلب)</button>}
             <button disabled={!order.items.some((i) => !i.sent)} onClick={sendKitchen}>إرسال للمطبخ</button>
             {!isWaiter && order.items.some((i) => i.sent) && (
               <button onClick={() => run(() => call('print', { kind: 'kitchen', orderId: order.id, items: order.items.filter((i) => i.sent) }))}>إعادة طباعة تيكت المطبخ</button>

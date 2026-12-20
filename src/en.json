@@ -926,5 +926,8 @@
  "عدد المرات": "Times",
  "قيمة الهالك": "Waste value",
  "التحميل": "Charge",
- "اتخصم": "Deducted"
+ "اتخصم": "Deducted",
+ "إغلاق الترابيزة (من غير طلب)": "Close table (no order)",
+ "النسبة بتتحسب من": "Percentage is calculated from",
+ "سعر التكلفة": "Cost price"
 }

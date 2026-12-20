@@ -1,10 +1,10 @@
 // الهالك: أخطاء (على موظف) وانتهاء صلاحية. بينزّل المخزن، وممكن يتحمّل على الموظف بنسبة بتزيد كل مرة
-module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, user, recipeOf, moveStock, reverseMoves, currentShift, settings }) => {
+module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, user, recipeOf, priceOf, moveStock, reverseMoves, currentShift, settings }) => {
   const r4 = (n) => Math.round(n * 10000) / 10000;
   const num = (v, d) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? d : Number(v));
   const rules = () => {
     const s = settings();
-    return { on: s.wasteCharge === '1', first: num(s.wasteFirstPct, 0), second: num(s.wasteSecondPct, 50), third: num(s.wasteThirdPct, 100), alertDays: num(s.expiryAlertDays, 7) };
+    return { on: s.wasteCharge === '1', basis: s.wasteBasis === 'cost' ? 'cost' : 'price', first: num(s.wasteFirstPct, 0), second: num(s.wasteSecondPct, 50), third: num(s.wasteThirdPct, 100), alertDays: num(s.expiryAlertDays, 7) };
   };
   const daysLeft = (on) => Math.round((new Date(`${on}T00:00:00`) - new Date(`${localDate()}T00:00:00`)) / 86400000);
 
@@ -25,16 +25,16 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
     if (!quantity) fail('اكتب الكمية');
     const emp = employeeId ? get('SELECT id, name FROM employees WHERE id=? AND active=1', employeeId) || fail('الموظف مش موجود') : null;
     if (kind === 'خطأ' && !emp) fail('اختار الموظف اللي حصل منه الهالك');
-    let item; let unit; let cost = 0;
+    let item; let unit; let cost = 0; let sale = 0;
     const lines = [];
     if (productId) {
       const p = get('SELECT * FROM products WHERE id=?', productId) || fail('المنتج مش موجود');
       if (!Number.isInteger(quantity)) fail('كمية المنتج رقم صحيح');
-      item = p.name; unit = 'كوب';
+      item = p.name; unit = 'كوب'; sale = money(priceOf(p) * quantity);
       for (const ing of recipeOf({ product_id: p.id })) { cost += ing.qty * ing.unit_cost * quantity; lines.push([ing.id, ing.qty * quantity]); }
     } else {
       const ing = get('SELECT * FROM ingredients WHERE id=?', ingredientId) || fail('اختار الصنف');
-      item = ing.name; unit = ing.unit; cost = ing.unit_cost * quantity; lines.push([ing.id, quantity]);
+      item = ing.name; unit = ing.unit; cost = ing.unit_cost * quantity; sale = 0; lines.push([ing.id, quantity]);
     }
     cost = money(cost);
     // نسبة التحميل: أول مرة / تاني مرة / تالت مرة وأكتر لنفس الموظف ونفس الصنف
@@ -43,10 +43,11 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
       nth = get('SELECT COUNT(*) AS n FROM waste WHERE voided=0 AND kind=\'خطأ\' AND employee_id=? AND product_id IS ? AND ingredient_id IS ?', emp.id, productId || null, productId ? null : ingredientId).n + 1;
       const r = rules();
       pct = !r.on ? 0 : nth === 1 ? r.first : nth === 2 ? r.second : r.third;
-      charge = money(cost * pct / 100);
+      // التحميل على سعر البيع (أو التكلفة من الإعدادات). الخامات ملهاش سعر بيع فبتتحسب بالتكلفة
+      charge = money((r.basis === 'price' && sale > 0 ? sale : cost) * pct / 100);
     }
-    const res = run('INSERT INTO waste (at, shift_id, kind, product_id, ingredient_id, item, qty, unit, cost, employee_id, employee_name, nth, pct, charge, note, by, lot_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-      stamp(), currentShift().id, kind, productId || null, productId ? null : ingredientId, item, quantity, unit, cost, emp?.id ?? null, emp?.name ?? null, nth, pct, charge, String(note || '').trim(), user().name, lotId || null);
+    const res = run('INSERT INTO waste (at, shift_id, kind, product_id, ingredient_id, item, qty, unit, cost, sale, employee_id, employee_name, nth, pct, charge, note, by, lot_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      stamp(), currentShift().id, kind, productId || null, productId ? null : ingredientId, item, quantity, unit, cost, sale, emp?.id ?? null, emp?.name ?? null, nth, pct, charge, String(note || '').trim(), user().name, lotId || null);
     const id = Number(res.lastInsertRowid);
     for (const [ing, q] of lines) moveStock(ing, -q, { wasteId: id });
     log('هالك', `${kind}: ${item} × ${quantity}${emp ? ` — ${emp.name}` : ''} (قيمة ${cost}${charge ? `، تحميل ${charge}` : ''})`);

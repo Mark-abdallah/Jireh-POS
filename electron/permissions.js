@@ -1,6 +1,6 @@
 // الصلاحيات: صاحب البيزنس بيختار لكل دور (أو لكل مستخدم لوحده) يفتح إيه ويعمل إيه
 const FEATURES = [
-  { id: 'pos', label: 'البيع والأوردرات', handlers: ['menu', 'openOrders', 'order', 'newOrder', 'addItem', 'setQty', 'sendKitchen', 'setWaiter', 'waiters'] },
+  { id: 'pos', label: 'البيع والأوردرات', handlers: ['menu', 'openOrders', 'order', 'newOrder', 'addItem', 'setQty', 'sendKitchen', 'setWaiter', 'waiters', 'closeEmptyOrder'] },
   { id: 'pay', label: 'تحصيل الحساب والأوردرات السابقة وضيافة العاملين', handlers: ['pay', 'markBilled', 'recentOrders', 'staffAllowances', 'requestHospitality'] },
   { id: 'discount', label: 'الخصم والضيافة والموافقة على طلبات الضيافة', handlers: ['hospitalityRequests', 'decideHospitality'] },
   { id: 'manage', label: 'إلغاء الأوردرات والأصناف بعد المطبخ وتغيير الويتر', handlers: ['cancelOrder', 'saveWaiter', 'removeWaiter'] },

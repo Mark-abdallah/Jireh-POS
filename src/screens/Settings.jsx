@@ -139,12 +139,16 @@ function WasteRules() {
   useEffect(() => { run(async () => setS(await call('settings'))); }, []);
   if (!s) return null;
   const set = (key) => (e) => setS({ ...s, [key]: e.target.type === 'checkbox' ? (e.target.checked ? '1' : '0') : e.target.value });
-  const save = () => run(async () => { await call('saveSettings', { wasteCharge: s.wasteCharge || '0', wasteFirstPct: s.wasteFirstPct ?? '0', wasteSecondPct: s.wasteSecondPct ?? '50', wasteThirdPct: s.wasteThirdPct ?? '100', expiryAlertDays: s.expiryAlertDays ?? '7' }); toast('اتحفظ'); });
+  const save = () => run(async () => { await call('saveSettings', { wasteCharge: s.wasteCharge || '0', wasteBasis: s.wasteBasis || 'price', wasteFirstPct: s.wasteFirstPct ?? '0', wasteSecondPct: s.wasteSecondPct ?? '50', wasteThirdPct: s.wasteThirdPct ?? '100', expiryAlertDays: s.expiryAlertDays ?? '7' }); toast('اتحفظ'); });
   return (
     <div className="card narrow">
       <label className="check"><input type="checkbox" checked={s.wasteCharge === '1'} onChange={set('wasteCharge')} /> تحميل الهالك على الموظف</label>
       <p className="muted-line">لما يكون شغال: نفس الموظف لو أهلك نفس الصنف أكتر من مرة بيتحمّل نسبة من تكلفته، والمحاسب بيخصمها من مرتبه بزرار. وقفه وهيتسجل الهالك من غير تحميل.</p>
-      <Field label="أول مرة (% من التكلفة)" type="number" min="0" max="100" value={s.wasteFirstPct ?? '0'} onChange={set('wasteFirstPct')} />
+      <label className="field"><span>النسبة بتتحسب من</span>
+        <select value={s.wasteBasis || 'price'} onChange={set('wasteBasis')}><option value="price">سعر البيع</option><option value="cost">سعر التكلفة</option></select>
+      </label>
+      <p className="muted-line">الخامات (مش مشروب) ملهاش سعر بيع فبتتحسب بالتكلفة دايماً.</p>
+      <Field label="أول مرة (% من الأساس)" type="number" min="0" max="100" value={s.wasteFirstPct ?? '0'} onChange={set('wasteFirstPct')} />
       <Field label="تاني مرة (%)" type="number" min="0" max="100" value={s.wasteSecondPct ?? '50'} onChange={set('wasteSecondPct')} />
       <Field label="تالت مرة وأكتر (%)" type="number" min="0" max="100" value={s.wasteThirdPct ?? '100'} onChange={set('wasteThirdPct')} />
       <Field label="تنبيه الصلاحية قبلها بكام يوم" type="number" min="0" value={s.expiryAlertDays ?? '7'} onChange={set('expiryAlertDays')} />

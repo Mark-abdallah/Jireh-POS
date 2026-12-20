@@ -420,10 +420,17 @@ test('waste: errors charged by repetition, expiry lots, stock goes down, void re
   const b = api.call('addWaste', { kind: 'خطأ', ingredientId: ing, qty: 100, employeeId: emp });
   const c = api.call('addWaste', { kind: 'خطأ', ingredientId: ing, qty: 100, employeeId: emp });
   assert.deepEqual([a.charge, b.charge, c.charge], [0, 5, 10]);
+  const pr = Number(db.prepare("INSERT INTO products (name, price) VALUES ('كابتشينو', 60)").run().lastInsertRowid);
+  const p1 = api.call('addWaste', { kind: 'خطأ', productId: pr, qty: 2, employeeId: emp });
+  const p2 = api.call('addWaste', { kind: 'خطأ', productId: pr, qty: 1, employeeId: emp });
+  assert.deepEqual([p1.charge, p2.charge], [0, 30]);
+  const t = api.call('newOrder', { type: 'تيك أواي' });
+  api.call('closeEmptyOrder', { orderId: t.id });
+  assert.equal(api.call('order', { id: t.id }).status, 'cancelled');
   assert.equal(db.prepare('SELECT stock FROM ingredients WHERE id=?').get(ing).stock, 700);
   api.call('login', { name: 'محاسب', pin: '1234' });
   const rep = api.call('wasteReport', { from: '2000-01-01', to: '2999-01-01' });
-  assert.deepEqual([rep.rows.length, rep.charge, rep.byEmployee[0].count], [3, 15, 3]);
+  assert.deepEqual([rep.rows.length, rep.charge, rep.byEmployee[0].count], [5, 45, 5]);
   api.call('deductWaste', { id: c.id });
   assert.throws(() => api.call('deductWaste', { id: c.id }), /مفيش/);
   api.call('voidWaste', { id: a.id });

@@ -129,7 +129,7 @@ export function WasteErrors() {
           <label className="date"><span>لـ</span><input type="date" value={range.to} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} /></label>
           <b>إجمالي قيمة الهالك: {fmt(d.total)} ج · التحميل: {fmt(d.charge)} ج</b>
         </div>
-        <p className="muted-line">{d.rules.on ? `التحميل شغال: ${d.rules.first}% / ${d.rules.second}% / ${d.rules.third}% — بيتغير من الإعدادات ← الهالك` : 'التحميل على الموظفين واقف — شغّله من الإعدادات ← الهالك'}</p>
+        <p className="muted-line">{d.rules.on ? `التحميل شغال على ${d.rules.basis === 'cost' ? 'سعر التكلفة' : 'سعر البيع'}: ${d.rules.first}% / ${d.rules.second}% / ${d.rules.third}% — بيتغير من الإعدادات ← الهالك` : 'التحميل على الموظفين واقف — شغّله من الإعدادات ← الهالك'}</p>
         <h3>على كل موظف</h3>
         <table>
           <thead><tr><th>الموظف</th><th>عدد المرات</th><th>قيمة الهالك</th><th>التحميل</th><th>اتخصم</th></tr></thead>
@@ -139,11 +139,11 @@ export function WasteErrors() {
       <div className="card">
         <h3>التفاصيل</h3>
         <table>
-          <thead><tr><th>الوقت</th><th>الموظف</th><th>الصنف</th><th>الكمية</th><th>القيمة</th><th>المرة</th><th>التحميل</th><th>ملاحظة</th><th /></tr></thead>
+          <thead><tr><th>الوقت</th><th>الموظف</th><th>الصنف</th><th>الكمية</th><th>التكلفة</th><th>سعر البيع</th><th>المرة</th><th>التحميل</th><th>ملاحظة</th><th /></tr></thead>
           <tbody>
             {d.rows.map((w) => (
               <tr key={w.id}>
-                <td>{w.at.slice(0, 16)}</td><td>{w.employee_name}</td><td>{w.item}</td><td>{fmt(w.qty)} {w.unit}</td><td>{fmt(w.cost)}</td><td>{w.nth}</td>
+                <td>{w.at.slice(0, 16)}</td><td>{w.employee_name}</td><td>{w.item}</td><td>{fmt(w.qty)} {w.unit}</td><td>{fmt(w.cost)}</td><td>{w.sale ? fmt(w.sale) : '—'}</td><td>{w.nth}</td>
                 <td>{w.charge ? `${fmt(w.charge)} (${w.pct}%)` : '—'}{w.adjustment_id ? ' ✔ اتخصم' : ''}</td><td><small>{w.note}</small></td>
                 <td>
                   {w.charge > 0 && !w.adjustment_id && <button className="primary" onClick={() => run(async () => { await call('deductWaste', { id: w.id }); toast('اتسجل خصم على مرتب الموظف'); load(); })}>اخصم من المرتب</button>}
