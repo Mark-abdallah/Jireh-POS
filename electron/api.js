@@ -9,6 +9,8 @@ const ROLES = ['waiter', 'cashier', 'manager', 'accountant', 'owner'];
 // شؤون العاملين دور جانبي: الموظفين والحضور والإجازات والمرتبات بس
 const SIDE_ROLES = ['hr'];
 const METHODS = ['كاش', 'فيزا', 'إنستاباي', 'فودافون كاش'];
+// المحافظ لازم صورة الريسيت (لو إعداد الصور شغال)
+const WALLETS = ['إنستاباي', 'فودافون كاش'];
 
 const pad = (n) => String(n).padStart(2, '0');
 const localDate = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -55,6 +57,17 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     return photos.save(data, { folder: 'proofs', label: kind }) || 'photo.jpg';
   };
 
+  const slots = new Map();
+  const SLOT_LIFE = 15 * 60 * 1000;
+  // الموبايل بيبعت الصورة على الكود اللي الكاشير فتحه (من غير دخول، الكود نفسه هو الإذن)
+  const uploadSlot = ({ token, photo }) => {
+    const s = slots.get(String(token || ''));
+    if (!s || Date.now() - s.at > SLOT_LIFE) fail('الكود انتهى — اطلب من الكاشير يفتحه تاني');
+    const data = String(photo || '');
+    if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(data) || data.length > 900000) fail('الصورة مش صالحة — صوّرها تاني');
+    s.photo = data;
+    return { ok: true };
+  };
   const OPS_SKIP = ['دخول', 'خروج', 'دفع', 'إرسال للمطبخ', 'ويتر', 'طلب من الزبون', 'حذف صنف', 'قفل ترابيزة فاضية'];
   const OPS_WHERE = `WHERE a.action NOT IN (${OPS_SKIP.map((x) => `'${x}'`).join(',')}) AND a.user IN (SELECT name FROM users WHERE role NOT IN ('accountant','owner'))`;
   const log = (action, details) =>
@@ -533,7 +546,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
         run('UPDATE order_items SET cost=? WHERE id=?', money(itemCost), item.id);
         cost += itemCost;
       }
-      for (const p of lines) run('INSERT INTO payments (order_id, method, amount, photo) VALUES (?,?,?,?)', orderId, p.method, p.amount, p.method === 'كاش' ? null : proof(p.photo, 'payment', false));
+      for (const p of lines) run('INSERT INTO payments (order_id, method, amount, photo) VALUES (?,?,?,?)', orderId, p.method, p.amount, p.method === 'كاش' ? null : proof(p.photo, 'payment', WALLETS.includes(p.method)));
       run("UPDATE orders SET status='paid', paid_at=?, subtotal=?, discount=?, hospitality=?, service=?, tax=?, total=?, cost=?, shift_id=?, paid_by=? WHERE id=?",
         stamp(), order.subtotal, disc, covered, service, tax, total, money(cost), currentShift().id, user.name, orderId);
       if (staff) {
@@ -857,6 +870,22 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       return orderFull(orderId);
     }],
     audit: ['accountant', () => all('SELECT * FROM audit_log ORDER BY id DESC LIMIT 500')],
+    // صورة من الموبايل: الكاشير بيفتح كود، والموبايل بيصوّر ويبعت الصورة على نفس الكود
+    photoSlot: ['cashier', () => {
+      for (const [k, v] of slots) if (Date.now() - v.at > SLOT_LIFE) slots.delete(k);
+      const token = crypto.randomBytes(12).toString('hex');
+      slots.set(token, { at: Date.now(), photo: null });
+      return { token };
+    }],
+    slotPhoto: ['cashier', ({ token }) => {
+      const s = slots.get(String(token || ''));
+      if (!s || Date.now() - s.at > SLOT_LIFE) fail('الكود انتهى — افتحه تاني');
+      if (s.photo) slots.delete(String(token));
+      return { photo: s.photo };
+    }],
+    // مدفوعات المحافظ (إنستاباي وفودافون كاش) بصورها علشان تتراجع
+    walletPayments: ['accountant', ({ from, to }) => all(`SELECT p.id, p.order_id, p.method, p.amount, p.photo, o.paid_at, o.paid_by, o.table_no, o.type FROM payments p JOIN orders o ON o.id=p.order_id
+      WHERE o.status='paid' AND p.method IN ('إنستاباي','فودافون كاش') AND substr(o.paid_at,1,10) BETWEEN ? AND ? ORDER BY o.paid_at DESC`, from, to)],
     // الكاشير بيعمل العمليات كلها، والمحاسب أو صاحب الكافيه بيراجعها (البيع العادي والدخول مش محتاجين مراجعة)
     cashierOps: ['accountant', ({ from, to, pending = true } = {}) => all(`SELECT a.* FROM audit_log a ${OPS_WHERE} AND substr(a.at,1,10) BETWEEN ? AND ? AND (? = 0 OR a.reviewed_at IS NULL) ORDER BY a.id DESC LIMIT 1000`, from || '2000-01-01', to || '2999-12-31', pending ? 1 : 0)],
     reviewOps: ['accountant', ({ ids }) => tx(db, () => {
@@ -901,10 +930,11 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
         if (get("SELECT 1 FROM orders WHERE status='open' AND table_no>?", n)) fail('في ترابيزة مفتوحة برقم أكبر من العدد الجديد');
       }
       for (const key of ['wasteFirstPct', 'wasteSecondPct', 'wasteThirdPct']) if (key in values && values[key] !== '' && !(Number(values[key]) >= 0 && Number(values[key]) <= 100)) fail('نسبة التحميل من 0 لـ 100');
+      if ('countReviewPct' in values && !(Number(values.countReviewPct) >= 1 && Number(values.countReviewPct) <= 100)) fail('نسبة مراجعة الجرد من 1 لـ 100');
       if ('expiryAlertDays' in values && !(Number.isInteger(Number(values.expiryAlertDays)) && Number(values.expiryAlertDays) >= 0 && Number(values.expiryAlertDays) <= 365)) fail('أيام تنبيه الصلاحية من 0 لـ 365');
       for (const key of ['serviceRate', 'taxRate']) if (key in values && values[key] !== '' && !(Number(values[key]) >= 0 && Number(values[key]) <= 100)) fail('النسبة من 0 لـ 100');
       if ('dueAlertDays' in values && !(Number.isInteger(Number(values.dueAlertDays)) && Number(values.dueAlertDays) >= 0 && Number(values.dueAlertDays) <= 60)) fail('أيام التنبيه من 0 لـ 60');
-      for (const key of ['dueAlertDays', 'guestOrders', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount', 'serviceOn', 'serviceRate', 'serviceTakeaway', 'taxOn', 'taxRate', 'taxOnService', 'requirePhotos', 'wasteCharge', 'wasteBasis', 'wasteFirstPct', 'wasteSecondPct', 'wasteThirdPct', 'expiryAlertDays', 'countCharge']) {
+      for (const key of ['dueAlertDays', 'guestOrders', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount', 'serviceOn', 'serviceRate', 'serviceTakeaway', 'taxOn', 'taxRate', 'taxOnService', 'requirePhotos', 'wasteCharge', 'wasteBasis', 'wasteFirstPct', 'wasteSecondPct', 'wasteThirdPct', 'expiryAlertDays', 'countCharge', 'countReviewPct']) {
         if (key in values) run('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(values[key] ?? ''));
       }
       log('تعديل الإعدادات');
@@ -1086,7 +1116,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   handlers.savePermissions = ['owner', (values) => { perms.save(values); log('تعديل الصلاحيات'); }];
 
   return { call, log, flag, createSession, currentUser: () => user, can, has: (name) => Object.hasOwn(handlers, name),
-    public: { ...extras.public, ...hr.public }, withIngredients: extras.withIngredients };
+    public: { ...extras.public, ...hr.public, uploadSlot }, withIngredients: extras.withIngredients };
 }
 
 module.exports = { createApi, localDate };

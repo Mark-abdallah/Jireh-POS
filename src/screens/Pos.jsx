@@ -93,7 +93,7 @@ function PayModal({ order, methods, rates, canDiscount, onPay, onRequestHosp, on
         <div className="pay-row" key={m}>
           <button onClick={() => setAmounts({ [m]: String(total) })}>{m} (الكل)</button>
           <input type="number" min="0" value={amounts[m] ?? ''} onChange={(e) => setAmounts({ ...amounts, [m]: e.target.value })} />
-          {m !== 'كاش' && Number(amounts[m]) > 0 && <ProofPhoto value={proofs[m]} onChange={(v) => setProofs({ ...proofs, [m]: v })} label={`صورة دفع ${m}`} />}
+          {m !== 'كاش' && Number(amounts[m]) > 0 && <ProofPhoto value={proofs[m]} onChange={(v) => setProofs({ ...proofs, [m]: v })} label={`صورة دفع ${m}`} required={['إنستاباي', 'فودافون كاش'].includes(m)} />}
         </div>
       ))}
       <div className="total">{change ? `الباقي للعميل: ${fmt(change)} ج` : `المتبقي: ${fmt(rest)} ج`}</div>

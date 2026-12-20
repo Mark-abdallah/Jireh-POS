@@ -154,4 +154,37 @@ async function exportReport(report, file) {
   await wb.xlsx.writeFile(file);
 }
 
-module.exports = { importWorkbook, importPreps, exportReport };
+// ورقة الجرد: بتطلع بالخامات ورصيد البرنامج، وبتتملى في عمود "الرصيد الفعلي" وترجع تاني
+async function exportCount(rows, file) {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('الجرد', { views: [{ rightToLeft: true, state: 'frozen', ySplit: 1 }] });
+  ws.addRow(['الكود', 'الخامة', 'الوحدة', 'رصيد البرنامج', 'الرصيد الفعلي', 'ملاحظة']).font = { bold: true };
+  rows.forEach((r) => ws.addRow([r.id, r.name, r.unit || '', r.stock, r.actual ?? '', '']));
+  [8, 30, 10, 16, 16, 24].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+  ws.getColumn(5).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF6D5' } };
+  await wb.xlsx.writeFile(file);
+}
+
+async function readCount(file) {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.readFile(file);
+  const ws = wb.worksheets[0];
+  if (!ws) throw Object.assign(new Error(), { userMessage: 'الملف فاضي' });
+  const head = [];
+  ws.getRow(1).eachCell({ includeEmpty: true }, (c, i) => { head[i] = text(valueOf(c)); });
+  const col = (names) => head.findIndex((h) => names.includes(h));
+  const id = col(['الكود', 'كود', 'id']);
+  const name = col(['الخامة', 'الصنف', 'الاسم']);
+  const actual = col(['الرصيد الفعلي', 'الفعلي', 'العدد']);
+  if (actual < 0 || (id < 0 && name < 0)) throw Object.assign(new Error(), { userMessage: 'الملف لازم يكون فيه عمود "الرصيد الفعلي" وعمود "الكود" أو "الخامة" — صدّر ورقة الجرد من البرنامج واملاها' });
+  const out = [];
+  ws.eachRow((row, n) => {
+    if (n === 1) return;
+    const v = valueOf(row.getCell(actual));
+    if (v === '' || v === null) return;
+    out.push({ id: id > 0 ? num(valueOf(row.getCell(id))) || null : null, name: name > 0 ? text(valueOf(row.getCell(name))) : '', actual: num(v) });
+  });
+  return out;
+}
+
+module.exports = { importWorkbook, importPreps, exportReport, exportCount, readCount };

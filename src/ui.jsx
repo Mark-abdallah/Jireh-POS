@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 
 // toast / ask (بديل prompt اللي مش شغال في Electron)
 export const Ui = createContext(null);
@@ -101,8 +101,49 @@ export function PasswordInput({ label, ...props }) {
 }
 
 // صورة إثبات (فاتورة أو إيصال دفع): بتتصور أو بتتاخد من المعرض وبتتصغّر قبل الحفظ
+// صورة من الموبايل: كود QR بيفتح الكاميرا على الموبايل، والصورة بترجع هنا لوحدها
+function PhoneSnap({ onPhoto, onClose }) {
+  const [qr, setQr] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let alive = true;
+    let timer;
+    (async () => {
+      try {
+        const { token } = await call('photoSlot');
+        const code = await call('photoQr', { token });
+        if (!alive) return;
+        setQr(code);
+        const poll = async () => {
+          try {
+            const { photo } = await call('slotPhoto', { token });
+            if (!alive) return;
+            if (photo) { onPhoto(photo); onClose(); return; }
+            timer = setTimeout(poll, 1500);
+          } catch (e) { if (alive) setError(e.message); }
+        };
+        poll();
+      } catch (e) { if (alive) setError(e.message); }
+    })();
+    return () => { alive = false; clearTimeout(timer); };
+  }, []);
+  return (
+    <Modal title="صوّر الريسيت بالموبايل" onClose={onClose}>
+      {error ? <p className="warn">{error}</p> : !qr ? <p>بيتجهز…</p> : (
+        <div className="snap-qr">
+          <img src={qr.img} alt="" />
+          <p>افتح كاميرا الموبايل (على واي فاي المحل) وصوّر الكود ده، وبعدين صوّر الريسيت. الصورة هتيجي هنا لوحدها.</p>
+          <small dir="ltr" className="snap-url">{qr.url}</small>
+          <small>مستني الصورة…</small>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 export function ProofPhoto({ value, onChange, label = 'صورة الفاتورة / الإيصال', required = false }) {
   const [busy, setBusy] = useState(false);
+  const [phone, setPhone] = useState(false);
   const pick = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -115,6 +156,8 @@ export function ProofPhoto({ value, onChange, label = 'صورة الفاتورة
       <label className="field"><span>{label}{required ? ' *' : ''}</span>
         <input type="file" accept="image/*" capture="environment" onChange={pick} />
       </label>
+      {!window.pos?.remote && !value && <button type="button" onClick={() => setPhone(true)}>📱 صوّر بالموبايل</button>}
+      {phone && <PhoneSnap onPhoto={onChange} onClose={() => setPhone(false)} />}
       {busy && <small>بتتجهز…</small>}
       {value && <img className="proof-thumb" src={value} alt="" onClick={() => onChange('')} title="اضغط لمسح الصورة" />}
     </div>

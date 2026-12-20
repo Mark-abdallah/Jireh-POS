@@ -1,7 +1,7 @@
 // مراجعة عمليات الكاشير: كل حاجة عملها غير البيع العادي بتستنى المحاسب أو صاحب الكافيه يعلّم عليها
 import { Loader } from '../Logo';
 import { useEffect, useState } from 'react';
-import { call, today, useUi } from '../ui';
+import { ProofView, call, fmt, today, useUi } from '../ui';
 
 export default function CashierReview() {
   const { run, toast } = useUi();
@@ -9,7 +9,8 @@ export default function CashierReview() {
   const [range, setRange] = useState({ from: `${today().slice(0, 7)}-01`, to: today() });
   const [rows, setRows] = useState(null);
   const [picked, setPicked] = useState({});
-  const load = () => run(async () => { setRows(await call('cashierOps', { ...range, pending })); setPicked({}); });
+  const [wallets, setWallets] = useState([]);
+  const load = () => run(async () => { setRows(await call('cashierOps', { ...range, pending })); setWallets(await call('walletPayments', range)); setPicked({}); });
   useEffect(() => { load(); }, [range.from, range.to, pending]);
   if (!rows) return <Loader />;
   const open = rows.filter((r) => !r.reviewed_at);
@@ -39,6 +40,20 @@ export default function CashierReview() {
           </tbody>
         </table>
         {!rows.length && <p>مفيش عمليات مستنية مراجعة</p>}
+      </div>
+      <div className="card">
+        <h2>مدفوعات إنستاباي وفودافون كاش</h2>
+        <p className="muted-line">كل دفعة بصورة الريسيت بتاعتها علشان تقارنها بالمحفظة. الإجمالي: {fmt(wallets.reduce((t, w) => t + w.amount, 0))} ج{wallets.some((w) => !w.photo) ? ` — ${wallets.filter((w) => !w.photo).length} من غير صورة` : ''}</p>
+        <table>
+          <thead><tr><th>الوقت</th><th>أوردر</th><th>الكاشير</th><th>الطريقة</th><th>المبلغ</th><th>الريسيت</th></tr></thead>
+          <tbody>
+            {wallets.map((w) => (
+              <tr key={w.id}><td>{w.paid_at.slice(0, 16)}</td><td>#{w.order_id}{w.table_no ? ` (ترابيزة ${w.table_no})` : ''}</td><td>{w.paid_by}</td><td>{w.method}</td><td><b>{fmt(w.amount)}</b></td>
+                <td>{w.photo ? <ProofView file={w.photo} label="صورة الريسيت" /> : <small className="warn">من غير صورة</small>}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        {!wallets.length && <p>مفيش مدفوعات محافظ في الفترة دي</p>}
       </div>
     </div>
   );

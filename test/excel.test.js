@@ -23,3 +23,16 @@ test('imports the sheet layout (title rows above headers, formula cells)', async
   assert.equal(db.prepare('SELECT price FROM products').get().price, 100);
   assert.equal(db.prepare('SELECT unit_cost FROM ingredients').get().unit_cost, 0.035);
 });
+
+test('stock count sheet: export, fill the actual column, read it back', async () => {
+  const { exportCount, readCount } = require('../electron/excel');
+  const file = path.join(os.tmpdir(), `jireh-count-${process.pid}.xlsx`);
+  await exportCount([{ id: 1, name: 'بن', unit: 'جم', stock: 1000 }, { id: 2, name: 'لبن', unit: 'مل', stock: 500 }], file);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.readFile(file);
+  const ws = wb.worksheets[0];
+  assert.deepEqual(ws.getRow(1).values.slice(1, 6), ['الكود', 'الخامة', 'الوحدة', 'رصيد البرنامج', 'الرصيد الفعلي']);
+  ws.getRow(2).getCell(5).value = 950;
+  await wb.xlsx.writeFile(file);
+  assert.deepEqual(await readCount(file), [{ id: 1, name: 'بن', actual: 950 }]);
+});

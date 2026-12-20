@@ -362,3 +362,13 @@ tr.off td { opacity: .45; text-decoration: line-through; }
 .pw-wrap { position: relative; display: block; }
 .pw-wrap input { width: 100%; padding-inline-end: 44px; }
 .pw-wrap .eye { position: absolute; inset-inline-end: 6px; top: 50%; transform: translateY(-50%); padding: 4px 8px; background: none; border: 0; font-size: 18px; }
+/* الجرد: فرق كبير لازم يتعد تاني */
+tr.recount td { background: #fde8e4; }
+tr.checked td { background: #eef7ee; }
+/* صورة الريسيت من الموبايل */
+.snap-qr { text-align: center; }
+.snap-qr img { width: 260px; max-width: 100%; }
+.snap { max-width: 480px; margin: 0 auto; padding: 16px; text-align: center; }
+.snap .big-camera { display: block; padding: 28px; margin: 16px 0; border-radius: 14px; background: #97432a; color: #fff; font-size: 22px; font-weight: bold; cursor: pointer; }
+.snap .proof-full { max-width: 100%; margin: 10px 0; }
+.snap .ok { font-size: 18px; color: #2d7a3a; }

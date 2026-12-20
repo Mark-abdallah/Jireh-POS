@@ -465,3 +465,23 @@ test('waste: errors charged by repetition, expiry lots, stock goes down, void re
   assert.equal(db.prepare('SELECT stock FROM ingredients WHERE id=?').get(ing).stock, 750);
   assert.equal(api.call('expiryLots').lots.length, 0);
 });
+
+test('receipt photo from the phone through a QR slot; wallet payments need a photo and show for review', () => {
+  const { db, api } = setup();
+  const { token } = api.call('photoSlot');
+  assert.equal(api.call('slotPhoto', { token }).photo, null);
+  assert.throws(() => api.public.uploadSlot({ token: 'x', photo: 'data:image/jpeg;base64,AAAA' }), /انتهى/);
+  assert.throws(() => api.public.uploadSlot({ token, photo: 'not a photo' }), /مش صالحة/);
+  api.public.uploadSlot({ token, photo: 'data:image/jpeg;base64,AAAA' });
+  assert.equal(api.call('slotPhoto', { token }).photo, 'data:image/jpeg;base64,AAAA');
+  assert.throws(() => api.call('slotPhoto', { token }), /انتهى/); // الكود بيتقفل بعد ما الصورة تتاخد
+
+  db.prepare("UPDATE settings SET value='1' WHERE key='requirePhotos'").run();
+  const o = api.call('newOrder', { type: 'تيك أواي' });
+  api.call('addItem', { orderId: o.id, productId: 1 });
+  assert.throws(() => api.call('pay', { orderId: o.id, payments: [{ method: 'إنستاباي', amount: 100 }] }), /صورة/);
+  api.call('pay', { orderId: o.id, payments: [{ method: 'إنستاباي', amount: 100, photo: 'data:image/jpeg;base64,AAAA' }] });
+  const day = api.call('order', { id: o.id }).paid_at.slice(0, 10);
+  const w = api.call('walletPayments', { from: day, to: day });
+  assert.deepEqual([w.length, w[0].method, w[0].amount, !!w[0].photo], [1, 'إنستاباي', 100, true]);
+});

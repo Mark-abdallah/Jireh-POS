@@ -3,10 +3,11 @@ export const isTablet = !window.pos;
 
 if (isTablet) {
   window.pos = {
+    remote: true,
     call: async (name, args) => {
       if (name === 'print') return null; // الطباعة بيعملها جهاز الكاشير
       // الملفات والطابعات والأكواد على جهاز الكاشير بس
-      if (['printReport', 'exportReport', 'backup', 'importSheet', 'printers', 'network', 'qrCodes', 'printQr', 'openQr'].includes(name)) {
+      if (['printReport', 'exportReport', 'backup', 'importSheet', 'printers', 'network', 'qrCodes', 'printQr', 'openQr', 'photoQr', 'exportCount', 'importCount'].includes(name)) {
         throw new Error('العملية دي من جهاز الكاشير بس');
       }
       let reply;

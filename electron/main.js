@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { openDb } = require('./db');
 const { createApi, localDate } = require('./api');
-const { importWorkbook, importPreps, exportReport } = require('./excel');
+const { importWorkbook, importPreps, exportReport, exportCount, readCount } = require('./excel');
 const receipts = require('./receipts');
 const QRCode = require('qrcode');
 const crypto = require('node:crypto');
@@ -150,6 +150,18 @@ const native = {
     const urls = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => `http://${i.address}:${port}`);
     return { running: !!server?.listening, error: serverError, urls };
   },
+  // كود الموبايل لصورة الريسيت: لازم سيرفر الموبايل يكون شغال
+  async photoQr({ token }) {
+    requireUser();
+    if (!/^[a-f0-9]{24}$/.test(String(token || ''))) throw Object.assign(new Error(), { userMessage: 'الكود مش صالح' });
+    const settings = readSettings();
+    if (!server?.listening) throw Object.assign(new Error(), { userMessage: serverError ? `سيرفر الموبايل مش شغال: ${serverError} (الإعدادات ← الموبايل والتابلت)` : 'شغّل «الدخول من الموبايل والتابلت» من الإعدادات ← الموبايل والتابلت الأول، والموبايل يكون على واي فاي المحل' });
+    const ips = lanAddresses();
+    const ip = ips.includes(settings.hostIp) ? settings.hostIp : ips[0];
+    if (!ip) throw Object.assign(new Error(), { userMessage: 'الجهاز مش متوصل بشبكة' });
+    const url = `http://${ip}:${portOf(settings)}/?page=snap&s=${token}`;
+    return { url, img: await QRCode.toDataURL(url, { margin: 1, width: 360 }) };
+  },
   async qrCodes() {
     requireUser('settings');
     const settings = readSettings();
@@ -170,7 +182,7 @@ const native = {
   },
   // تقرير الفترة: A4 (بالعرض لو الجدول عريض) أو على ورق الريسيت
   async printReport({ paper, doc }) {
-    requireUser('reports', 'employees');
+    requireUser('reports', 'employees', 'inventory');
     const settings = api.call('settings');
     if (paper === 'slip') return printHtml(receipts.reportSlip(doc, settings), settings.cashierPrinter);
     const landscape = doc.tables.some((t) => t.headers.length + (t.bars ? 1 : 0) > 8);
@@ -206,6 +218,30 @@ const native = {
     const { salaries, rents } = api.call('payroll');
     await exportReport({ ...report, salaries, rents }, picked.filePath);
     return picked.filePath;
+  },
+  // الجرد: تصدير ورقة للعدّ، واستيرادها بعد ما تتملى (بتتحمّل في الشاشة للمراجعة قبل الاعتماد)
+  async exportCount({ actual = {} } = {}) {
+    requireUser('inventory');
+    const rows = api.call('stockCountData').rows.map((r) => ({ ...r, actual: actual[r.id] }));
+    const picked = await dialog.showSaveDialog(win, { defaultPath: `جرد-${localDate()}.xlsx`, filters: [{ name: 'Excel', extensions: ['xlsx'] }] });
+    if (picked.canceled) return null;
+    await exportCount(rows, picked.filePath);
+    return picked.filePath;
+  },
+  async importCount() {
+    requireUser('inventory');
+    const picked = await dialog.showOpenDialog(win, { filters: [{ name: 'Excel', extensions: ['xlsx'] }], properties: ['openFile'] });
+    if (picked.canceled) return null;
+    const rows = api.call('stockCountData').rows;
+    const found = {};
+    const unknown = [];
+    for (const r of await readCount(picked.filePaths[0])) {
+      const ing = rows.find((x) => x.id === r.id && (!r.name || x.name === r.name)) || rows.find((x) => x.name === r.name);
+      if (!ing) unknown.push(r.name || String(r.id));
+      else if (r.actual < 0) unknown.push(`${ing.name} (رقم بالسالب)`);
+      else found[ing.id] = String(r.actual);
+    }
+    return { actual: found, unknown };
   },
   async backup() {
     requireUser('settings');

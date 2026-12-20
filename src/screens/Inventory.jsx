@@ -1,51 +1,110 @@
 import { Loader } from '../Logo';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Field, Modal, call, fmt, today, useUi } from '../ui';
 
 const price = (v) => (v === null || v === undefined ? '—' : `${Math.round(v * 10000) / 10000}`);
 
 // جرد الخامات: اكتب الرصيد الفعلي اللي اتعد، والبرنامج بيحسب الفرق وقيمته
+// إنتر بينقل للخانة اللي بعدها، والفرق الكبير لازم يتعد تاني قبل الاعتماد
 export function Count() {
   const { run, toast, prompt } = useUi();
   const [data, setData] = useState(null);
   const [actual, setActual] = useState({});
   const [search, setSearch] = useState('');
-  const load = () => run(async () => { setData(await call('stockCountData')); setActual({}); });
+  const [limit, setLimit] = useState(20);
+  const [confirmed, setConfirmed] = useState({});
+  const [recount, setRecount] = useState(null); // { [id]: '' }
+  const inputs = useRef([]);
+  const load = () => run(async () => {
+    setData(await call('stockCountData')); setActual({}); setConfirmed({});
+    setLimit(Number((await call('settings')).countReviewPct ?? 20) || 20);
+  });
   useEffect(() => { load(); }, []);
   if (!data) return <Loader />;
-  const counted = data.rows.filter((r) => actual[r.id] !== undefined && actual[r.id] !== '');
+  const has = (r) => actual[r.id] !== undefined && actual[r.id] !== '';
+  const counted = data.rows.filter(has);
   const diff = (r) => Number(actual[r.id]) - r.stock;
   const worth = counted.reduce((s, r) => s + diff(r) * r.unit_cost, 0);
+  // فرق كبير: أكتر من النسبة المتحددة من رصيد البرنامج (أو رصيد البرنامج صفر والفعلي مش صفر)
+  const big = (r) => has(r) && Math.abs(diff(r)) > 1e-9 && (r.stock > 0 ? Math.abs(diff(r)) / r.stock * 100 > limit : true);
+  const toCheck = counted.filter((r) => big(r) && confirmed[r.id] !== actual[r.id]);
   const rows = data.rows.filter((r) => r.name.includes(search));
-  const apply = async () => {
-    if (!(await prompt(`اعتماد جرد ${counted.length} خامة؟ الرصيد هيتغير للفعلي، وفرق القيمة ${fmt(worth)} ج`, false))) return;
-    run(async () => { const r = await call('applyCount', { rows: counted.map((c) => ({ id: c.id, actual: actual[c.id] })) }); toast(`اتسجل الجرد — فرق القيمة ${fmt(r.value)} ج${r.charges?.length ? ` — العجز ${fmt(r.shortage)} ج اتخصم من: ${r.charges.map((c) => `${c.name} ${fmt(c.amount)}`).join("، ")}` : ""}`); load(); });
+  const setValue = (id, v) => setActual((a) => ({ ...a, [id]: v }));
+  const next = (e, i) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const el = inputs.current[i + 1];
+    if (el) { el.focus(); el.select(); } else e.target.blur();
   };
+  const commit = async () => {
+    if (!(await prompt(`اعتماد جرد ${counted.length} خامة؟ الرصيد هيتغير للفعلي، وفرق القيمة ${fmt(worth)} ج`, false))) return;
+    run(async () => { const r = await call('applyCount', { rows: counted.map((c) => ({ id: c.id, actual: actual[c.id] })) }); toast(`اتسجل الجرد — فرق القيمة ${fmt(r.value)} ج${r.charges?.length ? ` — العجز ${fmt(r.shortage)} ج اتخصم من: ${r.charges.map((c) => `${c.name} ${fmt(c.amount)}`).join('، ')}` : ''}`); load(); });
+  };
+  const apply = () => (toCheck.length ? setRecount(Object.fromEntries(toCheck.map((r) => [r.id, '']))) : commit());
+  // العدّ التاني: لو طلع زي الأول يتأكد، ولو اختلف ياخد الرقم الجديد ويتراجع تاني لو لسه فرقه كبير
+  const saveRecount = () => {
+    const nextActual = { ...actual };
+    const nextConfirmed = { ...confirmed };
+    let changed = 0;
+    for (const [id, v] of Object.entries(recount)) {
+      if (v === '') return toast('اكتب العدّ التاني لكل الخامات', true);
+      if (Number(v) === Number(actual[id])) nextConfirmed[id] = actual[id];
+      else { nextActual[id] = v; nextConfirmed[id] = v; changed += 1; }
+    }
+    setActual(nextActual); setConfirmed(nextConfirmed); setRecount(null);
+    toast(changed ? `${changed} خامة اتعدلت بالعدّ التاني — راجع الفرق واعتمد` : 'العدّ التاني زي الأول — تقدر تعتمد');
+  };
+  const sheet = (withActual) => ({
+    title: 'ورقة الجرد', range: new Date().toLocaleString('ar-EG-u-nu-latn'),
+    kpis: withActual && counted.length ? [['خامات اتعدت', counted.length], ['فرق القيمة', Math.round(worth * 100) / 100]] : [],
+    tables: [{ title: 'الخامات', headers: ['الخامة', 'الوحدة', 'رصيد البرنامج', 'الرصيد الفعلي', 'الفرق', 'قيمة الفرق'], nums: [2, 3, 4, 5],
+      rows: data.rows.map((r) => (withActual && has(r) ? [r.name, r.unit || '', r.stock, Number(actual[r.id]), Math.round(diff(r) * 1000) / 1000, Math.round(diff(r) * r.unit_cost * 100) / 100] : [r.name, r.unit || '', r.stock, '', '', ''])) }],
+  });
+  const importFile = () => run(async () => {
+    const r = await call('importCount');
+    if (!r) return;
+    setActual({ ...actual, ...r.actual }); setConfirmed({});
+    toast(`اتحمّل ${Object.keys(r.actual).length} خامة من الملف — راجع واعتمد${r.unknown.length ? ` — مش معروف: ${r.unknown.slice(0, 5).join('، ')}` : ''}`, !!r.unknown.length);
+  });
   return (
     <div className="page">
       <div className="card">
         <div className="row">
           <input placeholder="بحث" value={search} onChange={(e) => setSearch(e.target.value)} />
           <b>اتعد: {counted.length} · فرق القيمة: <span className={worth < 0 ? 'warn' : ''}>{fmt(worth)} ج</span></b>
+          <button onClick={() => run(async () => { const f = await call('exportCount', { actual }); if (f) toast(`اتحفظ: ${f}`); })}>تصدير إكسيل</button>
+          <button onClick={importFile}>استيراد إكسيل</button>
+          <button onClick={() => run(() => call('printReport', { paper: 'a4', doc: sheet(false) }))}>طباعة ورقة العدّ</button>
+          <button disabled={!counted.length} onClick={() => run(() => call('printReport', { paper: 'a4', doc: sheet(true) }))}>طباعة نتيجة الجرد</button>
           <button className="primary" disabled={!counted.length} onClick={apply}>اعتماد الجرد</button>
         </div>
+        <p className="muted-line">اكتب الرقم ودوس إنتر يروح للخانة اللي بعدها. أي فرق أكبر من {limit}% بيتعلّم بالأحمر ولازم يتعد تاني قبل الاعتماد (النسبة من الإعدادات ← الهالك).</p>
         <table>
           <thead><tr><th>الخامة</th><th>الوحدة</th><th>رصيد البرنامج</th><th>الرصيد الفعلي</th><th>الفرق</th><th>قيمة الفرق</th></tr></thead>
           <tbody>
-            {rows.map((r) => {
-              const has = actual[r.id] !== undefined && actual[r.id] !== '';
-              return (
-                <tr key={r.id}>
-                  <td>{r.name}</td><td>{r.unit}</td><td>{fmt(r.stock)}</td>
-                  <td><input type="number" min="0" step="any" value={actual[r.id] ?? ''} onChange={(e) => setActual({ ...actual, [r.id]: e.target.value })} /></td>
-                  <td className={has && diff(r) < 0 ? 'warn' : ''}>{has ? fmt(diff(r)) : ''}</td>
-                  <td className={has && diff(r) < 0 ? 'warn' : ''}>{has ? `${fmt(diff(r) * r.unit_cost)} ج` : ''}</td>
-                </tr>
-              );
-            })}
+            {rows.map((r, i) => (
+              <tr key={r.id} className={big(r) ? (confirmed[r.id] === actual[r.id] ? 'checked' : 'recount') : ''}>
+                <td>{r.name}{big(r) && <small className="warn"> {confirmed[r.id] === actual[r.id] ? '✔ اتعد تاني' : '⚠ فرق كبير'}</small>}</td><td>{r.unit}</td><td>{fmt(r.stock)}</td>
+                <td><input ref={(el) => { inputs.current[i] = el; }} type="number" min="0" step="any" value={actual[r.id] ?? ''} onKeyDown={(e) => next(e, i)} onChange={(e) => setValue(r.id, e.target.value)} /></td>
+                <td className={has(r) && diff(r) < 0 ? 'warn' : ''}>{has(r) ? fmt(diff(r)) : ''}</td>
+                <td className={has(r) && diff(r) < 0 ? 'warn' : ''}>{has(r) ? `${fmt(diff(r) * r.unit_cost)} ج` : ''}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
+      {recount && (
+        <Modal title="عدّ تاني للفروق الكبيرة" onClose={() => setRecount(null)}>
+          <p>الخامات دي فرقها كبير. عدّها تاني واكتب الرقم من غير ما تبص على الأول:</p>
+          {data.rows.filter((r) => r.id in recount).map((r) => (
+            <label className="field" key={r.id}><span>{r.name} ({r.unit}) — رصيد البرنامج {fmt(r.stock)}</span>
+              <input type="number" min="0" step="any" autoFocus={r.id === toCheck[0]?.id} value={recount[r.id]} onChange={(e) => setRecount({ ...recount, [r.id]: e.target.value })}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); const all = [...e.target.closest('.modal').querySelectorAll('input')]; const at = all.indexOf(e.target); if (all[at + 1]) all[at + 1].focus(); else saveRecount(); } }} />
+            </label>
+          ))}
+          <button className="primary big" onClick={saveRecount}>تأكيد العدّ التاني</button>
+        </Modal>
+      )}
       {!!data.history.length && (
         <div className="card">
           <h2>آخر جردات</h2>
