@@ -6,7 +6,7 @@ const FEATURES = [
   { id: 'manage', label: 'إلغاء الأوردرات والأصناف بعد المطبخ وتغيير الويتر', handlers: ['cancelOrder', 'saveWaiter', 'removeWaiter'] },
   { id: 'sales', label: 'المبيعات والفريق', handlers: ['salesReport'] },
   { id: 'purchases', label: 'فواتير المشتريات', handlers: ['purchaseLists', 'checkPurchase', 'addPurchase', 'voidPurchase', 'proofPhoto'] },
-  { id: 'drawer', label: 'الدرج وتقفيل اليوم', handlers: ['drawer', 'addDrawerExpense', 'voidDrawerExpense', 'drawerSalaries', 'drawerSalary', 'payPayout', 'openingCash', 'closeShift', 'dayReport'] },
+  { id: 'drawer', label: 'الدرج وتقفيل اليوم', handlers: ['drawer', 'addDrawerExpense', 'voidDrawerExpense', 'drawerSalaries', 'drawerSalary', 'payPayout', 'openingCash', 'closeShift', 'dayReport', 'addOwnerEntry', 'voidOwnerEntry'] },
   { id: 'expenses', label: 'المصروفات ومراجعة المشتريات والعهدة', handlers: ['expenseLists', 'addExpense', 'voidExpense', 'shift', 'reviewPriceLine'] },
   { id: 'inventory', label: 'الجرد وأسعار الخامات', handlers: ['ingredientPrices', 'setIngredientPrice', 'priceHistory', 'stockCountData', 'applyCount'] },
   { id: 'suppliers', label: 'الموردين والآجل', handlers: ['suppliers', 'saveSupplier', 'addSupplierInvoice', 'paySupplier', 'voidSupplierTxn', 'editSupplierInvoice'] },
@@ -14,7 +14,7 @@ const FEATURES = [
   { id: 'payroll_pay', label: 'صرف المرتبات والسلف والإيجارات', handlers: ['addAdjustment', 'voidAdjustment', 'paySalary', 'payRent', 'payoutRequests', 'decidePayout'] },
   { id: 'employees', label: 'شؤون العاملين: الموظفين والهيكل والإجازات وتقريرهم', handlers: ['employeesList', 'saveEmployee', 'disableEmployee', 'leaves', 'decideLeaveDesk', 'addLeaveDesk', 'leaveFileDesk', 'hrReport', 'saveHrPolicy'] },
   { id: 'attendance', label: 'سجل الحضور والانصراف', handlers: ['attendance', 'attendancePhoto'] },
-  { id: 'reports', label: 'التقارير والأرباح والتكلفة', handlers: ['report', 'books', 'assets', 'saveAsset', 'deleteAsset', 'audit'] },
+  { id: 'reports', label: 'التقارير والأرباح والتكلفة', handlers: ['report', 'books', 'taxService', 'shiftDiffs', 'assets', 'saveAsset', 'deleteAsset', 'audit'] },
   { id: 'recipes', label: 'الوصفات والمخزن والمنتجات والأسعار', handlers: ['kitchenData', 'pricingData', 'saveRise', 'saveMinMargin', 'setProductPrice', 'saveRecipe', 'createRecipe', 'addIngredient', 'savePrep', 'makeBatch', 'deleteBatch', 'renameIngredient', 'deleteIngredient', 'deleteProduct', 'recipe', 'stock', 'saveIngredient', 'saveProduct'] },
   { id: 'settings', label: 'الإعدادات والمستخدمين والطابعات والنسخ الاحتياطي', handlers: ['users', 'saveUser', 'disableUser', 'saveSettings', 'tableKeys'] },
 ];

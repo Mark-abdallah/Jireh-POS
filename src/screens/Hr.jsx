@@ -1,7 +1,7 @@
 // شؤون العاملين: الموظفين والهيكل، والإجازات وموافقاتها، وتقرير العاملين، والقواعد
 import { Loader } from '../Logo';
 import { useEffect, useState } from 'react';
-import { Field, Modal, call, fmt, shrinkImage, today, useUi } from '../ui';
+import { PasswordInput, Field, Modal, call, fmt, shrinkImage, today, useUi } from '../ui';
 
 export const SUBS = ['الموظفين والهيكل', 'الإجازات', 'تقرير العاملين', 'القواعد'];
 
@@ -89,7 +89,7 @@ function Employees() {
             <Field label="تاريخ التعيين" type="date" value={form.hiredOn} onChange={set('hiredOn')} />
             <Field label="المرتب الأساسي" type="number" min="0" value={form.baseSalary} onChange={set('baseSalary')} />
             <Field label="ضيافة أثناء أيام العمل (قيمة شهرية — بتتفتح ÷ 30 × أيام الشغل الفعلية)" type="number" min="0" value={form.mealAllowance} onChange={set('mealAllowance')} />
-            <Field label="رقم سري للموبايل (4 لـ 8 أرقام — سيبه فاضي لو مش هتغيّره)" type="password" inputMode="numeric" value={form.pin} onChange={set('pin')} />
+            <PasswordInput label="باسورد الموبايل (8 حروف على الأقل: حرف ورقم ورمز — سيبه فاضي لو مش هتغيّره)" value={form.pin} onChange={set('pin')} />
             <button className="primary">حفظ</button>
           </form>
         </Modal>

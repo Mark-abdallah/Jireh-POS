@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Field, Modal, call, useUi } from '../ui';
+import { PasswordInput, Field, Modal, call, useUi } from '../ui';
 
 function General() {
   const { run, toast } = useUi();
@@ -141,18 +141,21 @@ function Users() {
   useEffect(() => { load(); }, []);
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
   return (
-    <div className="card narrow">
-      <table><tbody>
-        {list.filter((u) => u.active).map((u) => (
-          <tr key={u.id}>
-            <td>{u.name}</td><td>{ROLE_NAMES[u.role]}</td>
-            <td><button className="danger" onClick={async () => { if (await prompt(`إيقاف ${u.name}؟`, false)) run(async () => { await call('disableUser', { id: u.id }); load(); }); }}>إيقاف</button></td>
+    <div className="card">
+      <h3>الباسوردات وتفاصيلها</h3>
+      <p className="muted-line">الباسورد نفسه بيتخزن مشفر ومبيتعرضش لحد — اللي بيتعرض تفاصيله: مين غيّره وإمتى وقوته وآخر دخول. لو حد نسي، غيّره من تحت وشوف اللي بتكتبه بالعين.</p>
+      <table><thead><tr><th>المستخدم</th><th>الصلاحية</th><th>آخر تغيير</th><th>بواسطة</th><th>القوة</th><th>آخر دخول</th><th /></tr></thead><tbody>
+        {list.map((u) => (
+          <tr key={u.id} className={u.active ? '' : 'muted'}>
+            <td>{u.name}{!u.active && <small> (موقوف)</small>}</td><td>{ROLE_NAMES[u.role]}</td><td>{u.pw_changed_at || 'قديم'}</td><td>{u.pw_changed_by || '—'}</td>
+            <td className={u.pw_strength === 'ضعيف' || !u.pw_strength ? 'neg' : ''}>{u.pw_strength || 'ضعيف (قديم) — غيّره'}</td><td>{u.last_login || '—'}</td>
+            <td>{u.active && <><button onClick={() => setForm({ name: u.name, pin: '', role: u.role })}>غيّر الباسورد</button> <button className="danger" onClick={async () => { if (await prompt(`إيقاف ${u.name}؟`, false)) run(async () => { await call('disableUser', { id: u.id }); load(); }); }}>إيقاف</button></>}</td>
           </tr>
         ))}
       </tbody></table>
-      <h3>مستخدم جديد أو تغيير رقم سري (بنفس الاسم)</h3>
+      <h3>مستخدم جديد أو تغيير باسورد (بنفس الاسم)</h3>
       <Field label="الاسم" value={form.name} onChange={set('name')} />
-      <Field label="الرقم السري" type="password" value={form.pin} onChange={set('pin')} />
+      <PasswordInput label="الباسورد (8 حروف على الأقل: حرف ورقم ورمز، عربي أو إنجليزي)" value={form.pin} onChange={set('pin')} />
       <label className="field"><span>الصلاحية</span>
         <select value={form.role} onChange={set('role')}>
           <option value="waiter">ويتر — طلبات من التابلت</option><option value="cashier">كاشير — بيع ومشتريات ودرج</option><option value="manager">مدير — مبيعات وإلغاء وخصم</option>

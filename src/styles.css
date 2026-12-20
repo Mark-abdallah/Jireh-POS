@@ -358,3 +358,7 @@ tr.off td { opacity: .45; text-decoration: line-through; }
 .proof-thumb { max-height: 90px; border-radius: 8px; margin: 4px 0; cursor: pointer; border: 1px solid #ddd; }
 .proof-full { max-width: 100%; max-height: 70vh; display: block; margin: 0 auto; }
 .good { color: #1f7a5a; }
+.stat.click { cursor: pointer; }
+.pw-wrap { position: relative; display: block; }
+.pw-wrap input { width: 100%; padding-inline-end: 44px; }
+.pw-wrap .eye { position: absolute; inset-inline-end: 6px; top: 50%; transform: translateY(-50%); padding: 4px 8px; background: none; border: 0; font-size: 18px; }

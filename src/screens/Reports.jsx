@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Field, Modal, call, fmt, today, useUi } from '../ui';
 import { BarList, Columns } from '../Charts';
 import { Loader } from '../Logo';
+import InvoiceView from '../InvoiceView';
 import { lang, tr } from '../i18n';
 
 const BRAND = '#b0502f';
@@ -118,10 +119,36 @@ function Kpi({ label, value, tone, children }) {
   );
 }
 
-function Summary({ data, books }) {
+// الفروق والملاحظات: كل يوم فيه فرق أو ملاحظة، ومنين جت
+function DiffModal({ range, onClose }) {
+  const { run } = useUi();
+  const [rows, setRows] = useState(null);
+  useEffect(() => { run(async () => setRows(await call('shiftDiffs', range))); }, []);
+  const sign = (v) => (v === 0 ? '—' : v > 0 ? `زيادة ${fmt(v)}` : `عجز ${fmt(-v)}`);
+  return (
+    <Modal title="الفروق والملاحظات" wide onClose={onClose}>
+      {!rows ? <Loader /> : !rows.length ? <p>مفيش فروق ولا ملاحظات في الفترة دي</p> : rows.map((s) => (
+        <div className="card" key={s.id}>
+          <h3>{s.business_date} — قفل {s.closed_by}</h3>
+          <table><tbody>
+            <tr><td>الكاش: المفروض {fmt(s.expected_cash)} / الفعلي {fmt(s.actual_cash)}</td><td className={s.cashDiff < 0 ? 'neg' : ''}>{sign(s.cashDiff)}</td></tr>
+            <tr><td>الإلكتروني: المفروض {fmt(s.expected_electronic)} / الفعلي {fmt(s.actual_electronic)}</td><td className={s.electronicDiff < 0 ? 'neg' : ''}>{sign(s.electronicDiff)}</td></tr>
+          </tbody></table>
+          {s.note && <p><b>ملاحظة الكاشير:</b> {s.note}</p>}
+          {s.owner.length > 0 && <p><b>خاص بصاحب الكافيه:</b> {s.owner.map((r) => `${r.kind} ${fmt(r.amount)} — ${r.details}${r.note ? ` (${r.note})` : ''}`).join('؛ ')}</p>}
+          {s.held.length > 0 && <p><b>ضيافة معلقة وقت التقفيل:</b> {s.held.map((h) => `#${h.id} ${h.hosp_reason} (${h.hosp_by})`).join('؛ ')}</p>}
+        </div>
+      ))}
+    </Modal>
+  );
+}
+
+function Summary({ data, books, range }) {
   const { avg } = numbers(data);
+  const [diffs, setDiffs] = useState(false);
   return (
     <>
+      {diffs && <DiffModal range={range} onClose={() => setDiffs(false)} />}
       <div className="kpis">
         <Kpi label="صافي المبيعات" value={data.net}><span>أوردرات</span> {data.orders} · <span>متوسط الأوردر</span> {fmt(avg)}</Kpi>
         <Kpi label="مجمل الربح" value={data.grossProfit}><span dir="ltr">{fmt(pct(data.grossProfit, data.net))}</span><span>% من صافي المبيعات</span></Kpi>
@@ -130,7 +157,7 @@ function Summary({ data, books }) {
       </div>
       <div className="stats small">
         {kpiList(data).slice(6).map(([label, value]) => (
-          <div className={`stat${(label.startsWith('فرق') && value < 0) ? ' bad' : ''}`} key={label}><small>{label}</small><b dir="ltr">{fmt(value)}</b></div>
+          <div className={`stat${(label.startsWith('فرق') && value < 0) ? ' bad' : ''}${label.startsWith('فرق') ? ' click' : ''}`} key={label} onClick={label.startsWith('فرق') ? () => setDiffs(true) : undefined}><small>{label}</small><b dir="ltr">{fmt(value)}</b>{label.startsWith('فرق') && <small>دوس تشوف منين</small>}</div>
         ))}
       </div>
       <div className="grid">
@@ -193,10 +220,13 @@ const DAILY_FULL = [
 ];
 const dailySpec = (books, full) => ({ title: 'التقفيل اليومي', note: 'صافي اليوم = صافي المبيعات − تكلفة الخامات − المصروفات. العجز بالسالب والزيادة بالموجب.', rows: books.daily, cols: full ? DAILY_FULL : DAILY });
 
-function Daily({ books }) {
+function Daily({ books, range }) {
   const [full, setFull] = useState(false);
+  const [diffs, setDiffs] = useState(false);
   return (
     <>
+      {diffs && <DiffModal range={range} onClose={() => setDiffs(false)} />}
+      <button onClick={() => setDiffs(true)}>الفروق والملاحظات</button>
       <label className="check inline"><input type="checkbox" checked={full} onChange={(e) => setFull(e.target.checked)} /> كل الأعمدة (زي الشيت)</label>
       <SpecTable spec={dailySpec(books, full)} />
     </>
@@ -308,10 +338,37 @@ function Audit() {
   return rows ? <SpecTable spec={auditSpec(rows)} /> : <Loader />;
 }
 
+// ===== الخدمة والضريبة =====
+const taxSpec = (d) => ({ title: 'أوردرات فيها خدمة أو ضريبة', note: 'دوس على أي أوردر تفتح فاتورته', rows: d.rows, cols: [
+  ['#', (r) => r.id], ['الوقت', (r) => r.at], ['النوع', (r) => (r.table_no ? `ترابيزة ${r.table_no}` : r.type)], ['الكاشير', (r) => r.by],
+  ['قبل الخدمة والضريبة', (r) => r.net, 'money', true], ['الخدمة', (r) => r.service, 'money', true], ['الضريبة', (r) => r.tax, 'money', true], ['الإجمالي', (r) => r.total, 'money', true]] });
+const taxDaysSpec = (d) => ({ title: 'يومياً', rows: d.days, cols: [['اليوم', (r) => r.day], ['أوردرات', (r) => r.orders, 'qty', true], ['الخدمة', (r) => r.service, 'money', true], ['الضريبة', (r) => r.tax, 'money', true]] });
+
+function TaxService({ range }) {
+  const { run } = useUi();
+  const [d, setD] = useState(null);
+  const [invoice, setInvoice] = useState(null);
+  useEffect(() => { setD(null); run(async () => setD(await call('taxService', range))); }, [range.from, range.to]);
+  if (!d) return <Loader />;
+  return (
+    <>
+      <div className="stats">
+        <div className="stat"><small>إجمالي الخدمة</small><b dir="ltr">{fmt(d.service)}</b></div>
+        <div className="stat"><small>إجمالي الضريبة</small><b dir="ltr">{fmt(d.tax)}</b></div>
+        <div className="stat"><small>الاتنين</small><b dir="ltr">{fmt(d.service + d.tax)}</b></div>
+      </div>
+      <SpecTable spec={taxDaysSpec(d)} />
+      <SpecTable spec={taxSpec(d)} onRow={(i) => setInvoice(d.rows[i].id)} />
+      {invoice && <InvoiceView id={invoice} onClose={() => setInvoice(null)} />}
+    </>
+  );
+}
+
 // كل قسم: شكله على الشاشة + اللي بيتطبع
 const one = (spec) => ({ title: spec.title, tables: [printTable(spec)] });
 const SECTIONS = {
   'الملخص': { view: Summary, doc: summaryDoc },
+  'الخدمة والضريبة': { view: ({ range }) => <TaxService range={range} />, doc: async ({ range }) => { const d = await call('taxService', range); return { title: 'الخدمة والضريبة', kpis: [['إجمالي الخدمة', show(d.service, 'money')], ['إجمالي الضريبة', show(d.tax, 'money')]], tables: [printTable(taxDaysSpec(d)), printTable(taxSpec(d))] }; } },
   'التقفيل اليومي': { view: Daily, doc: ({ books }) => one(dailySpec(books, false)) },
   'التقفيل الشهري': { view: ({ books }) => <SpecTable spec={monthlySpec(books)} />, doc: ({ books }) => one(monthlySpec(books)) },
   'تحليل الصرف': { view: Spend, doc: ({ books }) => one(spendSpec(books)) },
@@ -372,7 +429,7 @@ export default function Reports({ sub }) {
           <button className="primary" onClick={() => run(async () => { if (await call('exportReport', range)) toast('اتحفظ'); })}>تصدير Excel</button>
         </div>
       </div>
-      {state ? <View data={state.data} books={state.books} /> : <Loader />}
+      {state ? <View data={state.data} books={state.books} range={range} /> : <Loader />}
     </div>
   );
 }

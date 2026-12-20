@@ -1,5 +1,6 @@
 import { Loader } from '../Logo';
 import { useEffect, useRef, useState } from 'react';
+import InvoiceView from '../InvoiceView';
 import { Modal, Field, ProofPhoto, call, can, fmt, useUi } from '../ui';
 
 
@@ -96,6 +97,8 @@ export default function Pos() {
   const [picking, setPicking] = useState(null);
   const [paying, setPaying] = useState(false);
   const [history, setHistory] = useState(null);
+  const [invoice, setInvoice] = useState(null);
+  const [held, setHeld] = useState(null);
   const [waiters, setWaiters] = useState([]);
   const [tableCount, setTableCount] = useState(20);
   const guestItems = useRef(null);
@@ -168,12 +171,17 @@ export default function Pos() {
   const requestHosp = async () => {
     const reason = await prompt(`سبب الضيافة على أوردر #${order.id}`);
     if (!reason) return;
-    act(async () => { setOrder(await call('requestHospitality', { orderId: order.id, reason })); setPaying(false); toast('الطلب راح للمدير — الأوردر معلق لحد الموافقة'); });
+    act(async () => { await call('requestHospitality', { orderId: order.id, reason }); setPaying(false); setOrder(null); toast('الطلب راح للمدير — الترابيزة فضيت والمبلغ معلق على الكاشير لحد القرار'); });
   };
   const decideHosp = async (approve) => {
     const note = approve ? '' : await prompt('سبب الرفض');
     if (!approve && !note) return;
     act(async () => { const r = await call('decideHospitality', { orderId: order.id, approve, note }); setOrder(approve ? null : r); toast(approve ? 'اتعملت ضيافة' : 'اترفضت'); });
+  };
+  const decideHeld = async (o, approve) => {
+    const note = approve ? '' : await prompt('سبب الرفض');
+    if (!approve && !note) return;
+    act(async () => { await call('decideHospitality', { orderId: o.id, approve, note }); setHeld(await call('hospitalityRequests')); toast(approve ? 'اتعملت ضيافة' : 'اترفضت — رجع أوردر مفتوح للكاشير'); });
   };
   const pay = (data) => act(async () => {
     // الأصناف اللي لسه متبعتتش (تيك أواي) تتطبع للمطبخ مع الدفع
@@ -212,6 +220,7 @@ export default function Pos() {
             <div className="row">
               <button className="primary big" onClick={() => start('تيك أواي')}>+ تيك أواي</button>
               {!isWaiter && <button onClick={() => run(async () => setHistory(await call('recentOrders')))}>الأوردرات السابقة</button>}
+              {canDiscount && <button onClick={() => run(async () => setHeld(await call('hospitalityRequests')))}>ضيافة معلقة</button>}
             </div>
             <h3>الصالة</h3>
             <div className="tables">
@@ -297,18 +306,33 @@ export default function Pos() {
       )}
       {picking && <OptionsModal product={picking} menu={menu} onClose={() => setPicking(null)} onAdd={(o) => add(picking.id, o)} />}
       {paying && <PayModal order={order} methods={menu.methods} rates={menu.rates} canDiscount={canDiscount} onClose={() => setPaying(false)} onPay={pay} onRequestHosp={requestHosp} />}
+      {invoice && <InvoiceView id={invoice} onClose={() => setInvoice(null)} />}
+      {held && (
+        <Modal title="ضيافة معلقة" wide onClose={() => setHeld(null)}>
+          <table>
+            <thead><tr><th>#</th><th>الترابيزة</th><th>المبلغ</th><th>السبب</th><th>طلبها</th><th /></tr></thead>
+            <tbody>
+              {held.map((o) => (
+                <tr key={o.id}><td>{o.id}</td><td>{o.table_no || 'تيك أواي'}</td><td>{fmt(o.due)}</td><td>{o.hosp_reason}</td><td>{o.hosp_by}</td>
+                  <td><button onClick={() => setInvoice(o.id)}>الفاتورة</button> <button className="primary" onClick={() => decideHeld(o, true)}>موافقة</button> <button className="danger" onClick={() => decideHeld(o, false)}>رفض</button></td></tr>
+              ))}
+            </tbody>
+          </table>
+          {!held.length && <p>مفيش طلبات معلقة</p>}
+        </Modal>
+      )}
       {history && (
         <Modal title="الأوردرات السابقة" wide onClose={() => setHistory(null)}>
           <table>
             <thead><tr><th>#</th><th>الوقت</th><th>النوع</th><th>الإجمالي</th><th>الحالة</th><th /></tr></thead>
             <tbody>
               {history.map((o) => (
-                <tr key={o.id}>
+                <tr key={o.id} className="click" onClick={() => setInvoice(o.id)}>
                   <td>{o.id}</td><td>{o.paid_at || o.created_at}</td><td>{o.type}</td><td>{fmt(o.total)}</td>
-                  <td>{o.status === 'paid' ? 'مدفوع' : 'ملغي'}</td>
+                  <td>{o.status === 'paid' ? 'مدفوع' : o.status === 'hosp' ? 'ضيافة معلقة' : 'ملغي'}</td>
                   <td>
-                    {o.status === 'paid' && <button onClick={() => run(() => call('print', { kind: 'customer', orderId: o.id }))}>إعادة طباعة</button>}
-                    {o.status === 'paid' && isManager && <button className="danger" onClick={() => cancel(o.id)}>إلغاء</button>}
+                    {o.status === 'paid' && <button onClick={(e) => { e.stopPropagation(); run(() => call('print', { kind: 'customer', orderId: o.id })); }}>إعادة طباعة</button>}
+                    {o.status === 'paid' && isManager && <button className="danger" onClick={(e) => { e.stopPropagation(); cancel(o.id); }}>إلغاء</button>}
                   </td>
                 </tr>
               ))}

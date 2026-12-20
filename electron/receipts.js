@@ -83,6 +83,8 @@ tr{break-inside:avoid}.cols{display:grid;grid-template-columns:1fr 1fr;gap:0 14p
 <div>${table('الدرج', ['البند', 'القيمة'], [['العهدة', n(s.opening_cash)], ['مبيعات كاش', n(s.cashSales)], ['مصروفات من الدرج', n(s.cashSpent)], ['المفروض كاش', n(s.expectedCash)], ['الفعلي كاش', closed ? n(s.actual_cash) : '—'], ['عجز / زيادة الكاش', diff(s.actual_cash, s.expected_cash)], ['المفروض إلكتروني', n(s.expectedElectronic)], ['الفعلي إلكتروني', closed ? n(s.actual_electronic) : '—'], ['عجز / زيادة الإلكتروني', diff(s.actual_electronic, s.expected_electronic)]])}</div>
 <div>${table('جرد الدرج بالفئات', ['الفئة', 'العدد', 'الإجمالي'], s.count.map(([d, c]) => [d, c, n(d * c)]))}</div>
 <div>${table('مصروفات الدرج', ['البند', 'المبلغ', 'بواسطة', 'ملاحظة'], s.expenses.map((e) => [e.category, n(e.amount), e.by, e.note]))}</div>
+<div>${table('خاص بصاحب الكافيه', ['النوع', 'القيمة', 'التفاصيل', 'ملاحظة'], (s.owner || []).map((r) => [r.kind, n(r.amount), r.details, r.note]))}</div>
+<div>${table('ضيافة معلقة على الكاشير', ['الأوردر', 'المبلغ', 'السبب', 'طلبها'], (s.held || []).map((h) => [`#${h.id}`, n(h.due), h.reason, h.by]))}</div>
 <div>${table('أداء الويترز', ['الويتر', 'الأوردرات', 'المبيعات'], s.waiters.map((w) => [w.name, w.orders, n(w.sales)]))}</div>
 <div>${table('أداء الكاشير', ['الكاشير', 'الأوردرات', 'المبيعات'], s.cashiers.map((w) => [w.name, w.orders, n(w.sales)]))}</div>
 </div>
@@ -117,6 +119,8 @@ ${part('الدرج', [line('العهدة', n(s.opening_cash)), line('مبيعا�
 ${part('اللي دخل', s.receipts.map((r) => line(`#${r.id} ${r.table_no ? `ترابيزة ${r.table_no}` : 'تيك أواي'} — ${r.method}`, n(r.amount))))}
 ${part('الأصناف المباعة', s.products.map((p) => line(`${p.qty} × ${p.name}`, n(p.sales))))}
 ${part('مصروفات الدرج', s.expenses.map((e) => line(e.note ? `${e.category} (${e.note})` : e.category, n(e.amount))))}
+${part('خاص بصاحب الكافيه', (s.owner || []).map((r) => line(`${r.kind}: ${r.details}`, n(r.amount))))}
+${part('ضيافة معلقة', (s.held || []).map((h) => line(`#${h.id} ${h.reason}`, n(h.due))))}
 ${part('الويترز', s.waiters.map((w) => line(`${w.name} (${w.orders})`, n(w.sales))))}
 ${part('الكاشير', s.cashiers.map((w) => line(`${w.name} (${w.orders})`, n(w.sales))))}
 ${s.note ? `<hr><div>${esc(s.note)}</div>` : ''}`, settings);

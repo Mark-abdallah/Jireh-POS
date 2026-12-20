@@ -6,6 +6,7 @@ const { createServer } = require('../electron/server');
 
 test('milk surcharge, guest QR order with ingredients, and attendance with photo', async (t) => {
   const db = openDb(':memory:');
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')").run();
   db.exec(`INSERT INTO products (id, name, price) VALUES (1, 'لاتيه', 80);
     INSERT INTO ingredients (id, name, unit, unit_cost) VALUES (1, 'لبن كامل الدسم', 'مل', 0.05), (2, 'لبن لوز', 'مل', 0.12), (3, 'لبن خالي الدسم', 'مل', 0.05);
     INSERT INTO recipes VALUES (1, 1, 200);`);

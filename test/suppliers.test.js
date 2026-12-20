@@ -6,6 +6,7 @@ const { createApi } = require('../electron/api');
 test('supplier credit, part payment, payment and void', () => {
   const db = openDb(':memory:');
   db.prepare("INSERT OR REPLACE INTO settings VALUES ('requirePhotos','0')").run();
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')").run();
   db.exec("INSERT INTO ingredients (id, name, unit) VALUES (1, 'بن', 'جرام')");
   const api = createApi(db);
   api.call('setup', { name: 'محاسب', pin: '1234' });
@@ -31,6 +32,7 @@ test('supplier credit, part payment, payment and void', () => {
 test('cash purchase picked from the supplier list shows in the statement', () => {
   const db = openDb(':memory:');
   db.prepare("INSERT OR REPLACE INTO settings VALUES ('requirePhotos','0')").run();
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')").run();
   db.exec("INSERT INTO ingredients (id, name, unit) VALUES (1, 'لبن', 'مل')");
   const api = createApi(db);
   api.call('setup', { name: 'محاسب', pin: '1234' });
@@ -49,6 +51,7 @@ test('cash purchase picked from the supplier list shows in the statement', () =>
 test('credit purchases need a due date and alert the accountant before it', () => {
   const db = openDb(':memory:');
   db.prepare("INSERT OR REPLACE INTO settings VALUES ('requirePhotos','0')").run();
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')").run();
   const api = createApi(db);
   api.call('setup', { name: 'محاسب', pin: '1234' });
   api.call('login', { name: 'محاسب', pin: '1234' });
@@ -76,6 +79,7 @@ test('credit purchases need a due date and alert the accountant before it', () =
 
 test('accountant edits a supplier invoice: value, due date and note; logged', () => {
   const db = openDb(':memory:');
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')").run();
   const api = createApi(db);
   api.call('setup', { name: 'محاسب', pin: '1234' });
   api.call('login', { name: 'محاسب', pin: '1234' });

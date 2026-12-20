@@ -8,6 +8,7 @@ const inDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return
 function setup() {
   const db = openDb(':memory:');
   db.prepare("INSERT OR REPLACE INTO settings VALUES ('requirePhotos','0')").run();
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')").run();
   db.exec(`INSERT INTO ingredients (id, name, unit, unit_cost, stock) VALUES (1, 'لبن كامل الدسم', 'مل', 0.05, 0), (2, 'بن إسبريسو', 'جرام', 1, 0), (3, 'شاي فتلة', 'فتلة', 0.5, 0);
     INSERT INTO suppliers (id, name) VALUES (1, 'جهينة');`);
   const api = createApi(db);

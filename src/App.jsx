@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Ui, Modal, call, can } from './ui';
+import { PasswordInput, Ui, Modal, call, can } from './ui';
 import { isTablet } from './transport';
 import Purchases from './screens/Purchases';
 import Hr, { SUBS as hrSubs } from './screens/Hr';
@@ -132,7 +132,7 @@ function Login({ status, onDone, run }) {
     e.preventDefault();
     run(async () => {
       if (status.needsSetup) {
-        if (pin !== confirm) throw new Error('الرقمين مش زي بعض');
+        if (pin !== confirm) throw new Error('الباسوردين مش زي بعض');
         await call('setup', { name, pin });
       }
       await call('login', { name, pin });
@@ -145,7 +145,7 @@ function Login({ status, onDone, run }) {
       <Logo animate />
       {status.needsSetup ? (
         <>
-          <p>أول تشغيل: اعمل رقم سري للمحاسب (4 لـ 8 أرقام)</p>
+          <p>أول تشغيل: اعمل باسورد للمحاسب (8 حروف على الأقل فيها حرف ورقم ورمز، عربي أو إنجليزي)</p>
           <input value={name} onChange={(e) => setName(e.target.value)} />
         </>
       ) : (
@@ -153,8 +153,8 @@ function Login({ status, onDone, run }) {
           {status.users.map((u) => <option key={u.name}>{u.name}</option>)}
         </select>
       )}
-      <input type="password" inputMode="numeric" placeholder="الرقم السري" value={pin} onChange={(e) => setPin(e.target.value)} autoFocus />
-      {status.needsSetup && <input type="password" inputMode="numeric" placeholder="تأكيد الرقم السري" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}
+      <PasswordInput placeholder="الباسورد" value={pin} onChange={(e) => setPin(e.target.value)} autoFocus />
+      {status.needsSetup && <PasswordInput placeholder="تأكيد الباسورد" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}
       <button className="primary big">دخول</button>
       {isTablet && <a className="ghost" href="?page=attendance">الحضور والإجازات (للموظفين) ←</a>}
       <button type="button" className="ghost" data-keep="1" onClick={toggleLang}>{lang === 'en' ? 'عربي' : 'English'}</button>

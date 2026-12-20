@@ -1,7 +1,7 @@
 // بوابة الموظف من الموبايل: تسجيل دخول وخروج بالوقت الفعلي، وطلب إجازة، وموافقات المدير المباشر
 import { useEffect, useState } from 'react';
 import { ask } from './api';
-import { shrinkImage } from '../ui';
+import { PasswordInput, shrinkImage } from '../ui';
 
 const STATUS = { pending: '⏳ مستنية', approved: '✔ موافق عليها', rejected: '✖ مرفوضة' };
 const today = () => new Date().toLocaleDateString('en-CA');
@@ -84,7 +84,7 @@ export default function Attendance() {
               {employees.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select>
           </label>
-          <label className="field"><span>الرقم السري</span><input type="password" inputMode="numeric" value={login.pin} onChange={(e) => setLogin({ ...login, pin: e.target.value })} /></label>
+          <PasswordInput label="الباسورد" value={login.pin} onChange={(e) => setLogin({ ...login, pin: e.target.value })} />
           <button className="primary big" disabled={!login.id || !login.pin}>دخول</button>
           <a className="ghost" href="./">دخول حسابات البرنامج ←</a>
         </form>

@@ -6,6 +6,7 @@ const { createApi } = require('../electron/api');
 test('advances, bonuses, deductions, raises and shift hours feed the salary', () => {
   const db = openDb(':memory:');
   db.prepare("INSERT OR REPLACE INTO settings VALUES ('requirePhotos','0')").run();
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')").run();
   const api = createApi(db);
   api.call('setup', { name: 'محاسب', pin: '1234' });
   api.call('login', { name: 'محاسب', pin: '1234' });
@@ -32,6 +33,7 @@ test('advances, bonuses, deductions, raises and shift hours feed the salary', ()
 test('absence beyond four paid days is deducted at salary ÷ 30', () => {
   const db = openDb(':memory:');
   db.prepare("INSERT OR REPLACE INTO settings VALUES ('requirePhotos','0')").run();
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')").run();
   const api = createApi(db);
   api.call('setup', { name: 'محاسب', pin: '1234' });
   api.call('login', { name: 'محاسب', pin: '1234' });
@@ -51,6 +53,7 @@ test('absence beyond four paid days is deducted at salary ÷ 30', () => {
 test('cashier purchase adds stock, raises an odd-price alert and can be undone', () => {
   const db = openDb(':memory:');
   db.prepare("INSERT OR REPLACE INTO settings VALUES ('requirePhotos','0')").run();
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')").run();
   db.exec("INSERT INTO ingredients (id, name, unit, unit_cost, stock) VALUES (1, 'لبن', 'مل', 0.05, 100)");
   const api = createApi(db);
   api.call('setup', { name: 'محاسب', pin: '1234' });
@@ -70,6 +73,7 @@ test('bill shows no payment lines and money in is logged per order', () => {
   const receipts = require('../electron/receipts');
   const db = openDb(':memory:');
   db.prepare("INSERT OR REPLACE INTO settings VALUES ('requirePhotos','0')").run();
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')").run();
   db.exec("INSERT INTO products (id, name, price) VALUES (1, 'شاي', 40)");
   const api = createApi(db);
   api.call('setup', { name: 'محاسب', pin: '1234' });

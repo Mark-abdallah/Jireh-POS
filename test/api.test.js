@@ -6,6 +6,7 @@ const { createApi } = require('../electron/api');
 function setup() {
   const db = openDb(':memory:');
   db.prepare("INSERT OR REPLACE INTO settings VALUES ('requirePhotos','0')").run();
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')").run();
   db.exec(`INSERT INTO products (id, name, price) VALUES (1, 'لاتيه', 100);
     INSERT INTO ingredients (id, name, unit_cost, stock, sweetener_dose) VALUES
       (1, 'لبن كامل الدسم', 0.05, 1000, 0), (2, 'لبن لوز', 0.12, 1000, 0), (3, 'سكر بني', 0.1, 100, 5), (4, 'ستيفيا', 2, 10, 1);
@@ -362,7 +363,9 @@ test('service and tax on dine-in; hospitality waits for manager approval; suppli
   assert.throws(() => api.call('pay', { orderId: away.id, hospitality: true }), /من المدير/);
   assert.throws(() => api.call('requestHospitality', { orderId: away.id }), /سبب/);
   api.call('requestHospitality', { orderId: away.id, reason: 'ضيف مهم' });
-  assert.equal(api.call('order', { id: away.id }).status, 'open');
+  assert.equal(api.call('order', { id: away.id }).status, 'hosp');
+  assert.ok(!api.call('openOrders').some((o) => o.id === away.id));
+  assert.equal(api.call('drawer').heldTotal, 114);
   assert.throws(() => api.call('decideHospitality', { orderId: away.id, approve: true }), /مش مسموح/);
   api.call('login', { name: 'مدير', pin: '1234' });
   assert.ok(api.call('alerts').some((a) => a.key.startsWith('hosp-')));
@@ -374,4 +377,27 @@ test('service and tax on dine-in; hospitality waits for manager approval; suppli
   assert.throws(() => api.call('addDrawerExpense', { category: 'غاز', amount: 50 }), /صورة/);
   api.call('addDrawerExpense', { category: 'غاز', amount: 50, photo });
   assert.equal(db.prepare("SELECT photo FROM expenses WHERE category='غاز'").get().photo, 'photo.jpg');
+});
+
+test('strong passwords (Arabic or English), owner entries, tax/service totals, held hospitality in the drawer', () => {
+  const db = openDb(':memory:');
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('requirePhotos','0')").run();
+  const api = createApi(db);
+  assert.throws(() => api.call('setup', { name: 'محاسب', pin: '1234' }), /الباسورد لازم/);
+  api.call('setup', { name: 'محاسب', pin: 'كلمة-سر#2026' });
+  api.call('login', { name: 'محاسب', pin: 'كلمة-سر#2026' });
+  assert.throws(() => api.call('saveUser', { name: 'كاشير', pin: 'abcdefgh', role: 'cashier' }), /رقم/);
+  api.call('saveUser', { name: 'كاشير', pin: 'Strong#pass9', role: 'cashier' });
+  const info = api.call('users').find((u) => u.name === 'كاشير');
+  assert.deepEqual([info.pw_strength, info.pw_changed_by], ['قوي جداً', 'محاسب']);
+  assert.ok(!JSON.stringify(info).includes('Strong#pass9'));
+  api.call('saveSettings', { taxOn: '1', taxRate: '10' });
+  api.call('login', { name: 'كاشير', pin: 'Strong#pass9' });
+  api.call('openingCash', { amount: 100 });
+  api.call('addOwnerEntry', { kind: 'مسحوبات شخصية', amount: 40, details: 'سحب شخصي', note: 'ملاحظة' });
+  assert.throws(() => api.call('addOwnerEntry', { kind: 'ضيافة', amount: 10, details: '' }), /التفاصيل/);
+  const d = api.call('drawer');
+  assert.deepEqual([d.owner.length, d.expectedCash], [1, 60]);
+  api.call('voidOwnerEntry', { id: d.owner[0].id });
+  assert.equal(api.call('drawer').expectedCash, 100);
 });

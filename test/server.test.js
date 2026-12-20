@@ -6,6 +6,7 @@ const { createServer } = require('../electron/server');
 
 test('tablet and phones: every account logs in with its own role, kitchen printed by the server', async (t) => {
   const db = openDb(':memory:');
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')").run();
   db.exec("INSERT INTO products (id, name, price) VALUES (1, 'لاتيه', 100)");
   const api = createApi(db);
   api.call('setup', { name: 'محاسب', pin: '1234' });

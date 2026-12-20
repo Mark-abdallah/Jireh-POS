@@ -9,6 +9,7 @@ const PHOTO = 'data:image/jpeg;base64,AAAA';
 function setup() {
   const db = openDb(':memory:');
   db.prepare("INSERT OR REPLACE INTO settings VALUES ('requirePhotos','0')").run();
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')").run();
   const saved = [];
   const api = createApi(db, { save: (x) => { saved.push(x); return `f${saved.length}.jpg`; }, read: () => PHOTO });
   api.call('setup', { name: 'محاسب', pin: '1234' });

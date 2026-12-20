@@ -1,6 +1,7 @@
 // درج الكاشير: العهدة والمصروفات وجرد الفئات والتقفيل
 import { Loader } from '../Logo';
 import { useEffect, useState } from 'react';
+import InvoiceView from '../InvoiceView';
 import { SupplierSelect, Field, ProofPhoto, ProofView, call, fmt, useUi } from '../ui';
 
 const NOTES = [200, 100, 50, 20, 10, 5, 1, 0.5];
@@ -19,6 +20,8 @@ export default function Drawer() {
   const [note, setNote] = useState('');
   const [closedId, setClosedId] = useState(null);
   const [salaries, setSalaries] = useState(null);
+  const [invoice, setInvoice] = useState(null);
+  const [owner, setOwner] = useState({ kind: 'مسحوبات شخصية', amount: '', details: '', note: '' });
   const load = () => run(async () => { setDrawer(await call('drawer')); setSalaries(await call('drawerSalaries')); });
   useEffect(() => { load(); }, []);
   if (!drawer) return <Loader />;
@@ -75,6 +78,7 @@ export default function Drawer() {
             {row('مبيعات كاش', drawer.cashSales)}
             {row('مصروفاتي ومشترياتي من الدرج', drawer.expenses.reduce((s, e) => s + e.amount, 0))}
             {drawer.otherSpent > 0 && row('مسحوبات من الدرج (غيرك)', drawer.otherSpent)}
+            {drawer.ownerCash > 0 && row('مسحوبات صاحب الكافيه (كاش)', drawer.ownerCash)}
             {row('المفروض في الدرج', drawer.expectedCash, true)}
             {row('المفروض إلكتروني', drawer.expectedElectronic)}
           </tbody></table>
@@ -164,12 +168,32 @@ export default function Drawer() {
             <thead><tr><th>الوقت</th><th>الأوردر</th><th>الدفع</th><th>المبلغ</th><th>سجّله</th></tr></thead>
             <tbody>
               {drawer.receipts.map((r, i) => (
-                <tr key={i}><td>{r.at.slice(11, 16)}</td><td>#{r.id} {r.table_no ? `ترابيزة ${r.table_no}` : 'تيك أواي'}</td><td>{r.method}</td><td>{fmt(r.amount)}</td><td>{r.by}</td></tr>
+                <tr key={i} className="click" onClick={() => setInvoice(r.id)}><td>{r.at.slice(11, 16)}</td><td>#{r.id} {r.table_no ? `ترابيزة ${r.table_no}` : 'تيك أواي'}</td><td>{r.method}</td><td>{fmt(r.amount)}</td><td>{r.by}</td></tr>
               ))}
             </tbody>
           </table>
           {!drawer.receipts.length && <p>لسه مفيش</p>}
           {drawer.payments.map((p) => <div className="line" key={p.method}><span>إجمالي {p.method}</span><b>{fmt(p.amount)} ج</b></div>)}
+        </div>
+
+        <div className="card">
+          <h2>خاص بصاحب الكافيه</h2>
+          <p><small>مسحوبات شخصية (كاش بيخرج من الدرج) أو ضيافات لصاحب الكافيه — بتتسجل بالتفاصيل علشان تتراجع.</small></p>
+          <form onSubmit={(e) => { e.preventDefault(); run(async () => { await call('addOwnerEntry', owner); setOwner({ ...owner, amount: '', details: '', note: '' }); toast('اتسجل'); load(); }); }}>
+            <label className="field"><span>النوع</span>
+              <select value={owner.kind} onChange={(e) => setOwner({ ...owner, kind: e.target.value })}><option>مسحوبات شخصية</option><option>ضيافة</option></select>
+            </label>
+            <Field label="المبلغ / القيمة" type="number" min="0" step="any" value={owner.amount} onChange={(e) => setOwner({ ...owner, amount: e.target.value })} />
+            <Field label="التفاصيل (إيه اللي اتسحب / اتقدم ولمين)" value={owner.details} onChange={(e) => setOwner({ ...owner, details: e.target.value })} />
+            <Field label="ملاحظات" value={owner.note} onChange={(e) => setOwner({ ...owner, note: e.target.value })} />
+            <button className="primary">تسجيل</button>
+          </form>
+          <table><tbody>
+            {drawer.owner.map((r) => (
+              <tr key={r.id}><td>{r.at.slice(11, 16)}</td><td><b>{r.kind}</b> {r.details} <small>{r.note}</small></td><td>{fmt(r.amount)}</td>
+                <td><button className="danger" onClick={async () => { if (await prompt(`إلغاء ${r.kind} ${fmt(r.amount)} ج؟`, false)) run(async () => { await call('voidOwnerEntry', { id: r.id }); load(); }); }}>إلغاء</button></td></tr>
+            ))}
+          </tbody></table>
         </div>
 
         <div className="card">
@@ -186,10 +210,14 @@ export default function Drawer() {
           {Object.values(count).some((v) => v !== '') && <div className={`total${diff ? ' warn' : ''}`}>{diff === 0 ? 'مظبوط' : diff > 0 ? `زيادة ${fmt(diff)} ج` : `عجز ${fmt(-diff)} ج`}</div>}
           <Field label="الإلكتروني الفعلي (فيزا + إنستاباي + فودافون)" type="number" min="0" step="any" value={electronic} onChange={(e) => setElectronic(e.target.value)} />
           <Field label="ملاحظات" value={note} onChange={(e) => setNote(e.target.value)} />
+          {drawer.heldTotal > 0 && (
+            <div className="warn-line">ضيافة معلقة على الكاشير بمبلغ {fmt(drawer.heldTotal)} ج (مستنية قرار المحاسب أو صاحب الكافيه): {drawer.held.map((h) => `#${h.id}${h.table_no ? ` ترابيزة ${h.table_no}` : ''} ${fmt(h.due)}`).join('، ')}. لو اترفضت المبلغ ده بيبقى عليك.</div>
+          )}
           {drawer.openOrders > 0 && <p className="warn">{`في ${drawer.openOrders} أوردر مفتوح — لازم يتدفعوا الأول`}</p>}
           <button className="primary big" disabled={drawer.openOrders > 0} onClick={close}>تقفيل اليوم وطباعة</button>
         </div>
       </div>
+      {invoice && <InvoiceView id={invoice} onClose={() => setInvoice(null)} />}
     </div>
   );
 }

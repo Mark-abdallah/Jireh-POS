@@ -299,7 +299,7 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
       log('إلغاء ' + row.kind, `${row.employee_id}: ${row.amount}`);
     }),
     saveEmployee: ({ id, name, job, phone, baseSalary, hiredOn, pin, managerId, workFrom, workTo, mealAllowance }) => {
-      if (pin && !/^\d{4,8}$/.test(String(pin))) fail('الرقم السري من 4 لـ 8 أرقام');
+      if (pin) require('./passwords').check(pin, { get, fail }, name);
       const time = /^([01]\d|2[0-3]):[0-5]\d$/;
       const from = workFrom || '09:00';
       const to = workTo || '17:00';

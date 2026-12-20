@@ -88,6 +88,18 @@ export function Field({ label, ...props }) {
   return <label className="field"><span>{label}</span><input {...props} /></label>;
 }
 
+// خانة باسورد فيها عين: بتورّي اللي اتكتب (عربي أو إنجليزي)
+export function PasswordInput({ label, ...props }) {
+  const [shown, setShown] = useState(false);
+  const input = (
+    <span className="pw-wrap">
+      <input {...props} type={shown ? 'text' : 'password'} autoComplete="off" />
+      <button type="button" className="eye" title="إظهار / إخفاء" onClick={() => setShown(!shown)}>{shown ? '🙈' : '👁'}</button>
+    </span>
+  );
+  return label ? <label className="field"><span>{label}</span>{input}</label> : input;
+}
+
 // صورة إثبات (فاتورة أو إيصال دفع): بتتصور أو بتتاخد من المعرض وبتتصغّر قبل الحفظ
 export function ProofPhoto({ value, onChange, label = 'صورة الفاتورة / الإيصال', required = false }) {
   const [busy, setBusy] = useState(false);
