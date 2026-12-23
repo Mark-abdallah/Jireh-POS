@@ -537,3 +537,34 @@ test('account tree: 4 branches tied to the income statement; accounts added, ren
   api.call('deleteAccount', { name: 'غاز' });
   assert.ok(!api.call('accountTree', range).branches.some((b) => b.accounts.some((a) => a.name === 'غاز')));
 });
+
+test('fixed assets: depreciation over the chosen years, scrap value, deducted from profit every month and shown in the account tree', () => {
+  const { api } = setup();
+  const month = new Date().toLocaleDateString('en-CA').slice(0, 7);
+  const days = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
+  const full = { from: `${month}-01`, to: `${month}-${String(days).padStart(2, '0')}` };
+  const before = api.call('report', full).profit;
+  api.call('saveAsset', { name: 'ماكينة إسبريسو', category: 'معدات', boughtOn: `${month}-01`, cost: 12000, lifeYears: 1 });
+  assert.equal(api.call('report', full).depreciation, 1000);
+  assert.equal(api.call('report', full).profit, Math.round((before - 1000) * 100) / 100);
+  const oneDay = api.call('report', { from: `${month}-01`, to: `${month}-01` }).depreciation;
+  assert.equal(oneDay, Math.round((1000 / days) * 100) / 100);
+  // خردة 2400 على سنتين: (12000 − 2400) ÷ 24 = 400 في الشهر
+  const [a] = api.call('assets');
+  assert.equal(a.totalMonths, 12);
+  api.call('saveAsset', { id: a.id, name: a.name, boughtOn: a.bought_on, cost: 12000, lifeYears: 2, salvage: 2400 });
+  assert.equal(api.call('assets')[0].monthly, 400);
+  assert.equal(api.call('report', full).depreciation, 400);
+  // قبل الشراء مفيش إهلاك، وبعد ما المدة تخلص مفيش
+  const prev = new Date(`${month}-01T00:00:00`); prev.setMonth(prev.getMonth() - 1);
+  const pm = prev.toLocaleDateString('en-CA').slice(0, 7);
+  assert.equal(api.call('report', { from: `${pm}-01`, to: `${pm}-28` }).depreciation, 0);
+  const later = new Date(`${month}-01T00:00:00`); later.setMonth(later.getMonth() + 30);
+  const lm = later.toLocaleDateString('en-CA').slice(0, 7);
+  assert.equal(api.call('report', { from: `${lm}-01`, to: `${lm}-28` }).depreciation, 0);
+  const tree = api.call('accountTree', full);
+  assert.equal(tree.check, 0);
+  assert.equal(tree.branches.find((b) => b.key === 'fixed').accounts.find((x) => x.key === 'dep:assets').balance, 400);
+  assert.throws(() => api.call('saveAsset', { name: 'x', boughtOn: `${month}-01`, cost: 100, lifeYears: 1, salvage: 100 }), /الخردة/);
+  assert.throws(() => api.call('saveAsset', { name: 'x', boughtOn: `${month}-01`, cost: 100, lifeYears: 60 }), /50 سنة/);
+});

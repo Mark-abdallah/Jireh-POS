@@ -20,6 +20,7 @@ module.exports = ({ all, get, run, log, fail, money, tx, db, report }) => {
     const used = all(`SELECT e.category AS name, e.kind, COUNT(*) AS count, SUM(e.amount) AS balance FROM expenses e JOIN shifts s ON s.id=e.shift_id
       WHERE e.voided=0 AND e.is_purchase=0 AND s.business_date BETWEEN ? AND ? GROUP BY e.category`, ...range);
     const types = all('SELECT name, kind FROM expense_types ORDER BY name');
+    const depreciation = { key: 'dep:assets', name: 'إهلاك الأصول الثابتة', kind: 'ثابت', balance: money(r.depreciation || 0), system: true };
     const leaf = (name, kind) => {
       const u = used.find((x) => x.name === name);
       return { key: `exp:${name}`, name, kind, count: u?.count || 0, balance: money(u?.balance || 0), locked: LOCKED.includes(name) };
@@ -31,7 +32,7 @@ module.exports = ({ all, get, run, log, fail, money, tx, db, report }) => {
     const branches = [
       branch('revenue', 'الإيرادات', revenue, 1),
       branch('cost', 'تكلفة المبيعات', cost, -1),
-      branch('fixed', 'مصروفات ثابتة', expenses.filter((a) => a.kind === 'ثابت'), -1),
+      branch('fixed', 'مصروفات ثابتة', [...expenses.filter((a) => a.kind === 'ثابت'), depreciation], -1),
       branch('variable', 'مصروفات متغيرة', expenses.filter((a) => a.kind !== 'ثابت'), -1),
     ];
     const profit = money(branches.reduce((s, b) => s + b.sign * b.total, 0));
@@ -50,6 +51,9 @@ module.exports = ({ all, get, run, log, fail, money, tx, db, report }) => {
     if (type === 'rev') {
       return { headers: ['الوقت', 'أوردر', 'الترابيزة', 'صافي المبيعات'], rows: all(`SELECT o.paid_at, '#' || o.id, COALESCE(o.table_no,''), ROUND(o.total - o.service - o.tax, 2) FROM orders o JOIN shifts s ON s.id=o.shift_id
         WHERE o.status='paid' AND o.type=? AND s.business_date BETWEEN ? AND ? ORDER BY o.paid_at DESC LIMIT 1000`, name, ...range).map(Object.values) };
+    }
+    if (key === 'dep:assets') {
+      return { headers: ['الأصل', 'تاريخ الشراء', 'التكلفة', 'الخردة', 'المدة (سنين)', 'الإهلاك الشهري'], rows: all('SELECT name, bought_on, cost, salvage, life_years, ROUND((cost - salvage) / (life_years * 12), 2) FROM assets ORDER BY bought_on').map(Object.values) };
     }
     if (key === 'cost:waste') {
       return { headers: ['الوقت', 'الصنف', 'الكمية', 'النوع', 'التكلفة'], rows: all(`SELECT w.at, w.item, w.qty, w.kind, w.cost FROM waste w JOIN shifts s ON s.id=w.shift_id

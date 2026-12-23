@@ -271,13 +271,16 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     // الهالك وفرق الجرد خسارة في المخزن من غير بيع، فبيتخصموا من الربح
     const waste = money(get('SELECT COALESCE(SUM(w.cost),0) AS v FROM waste w JOIN shifts s ON s.id=w.shift_id WHERE w.voided=0 AND s.business_date BETWEEN ? AND ?', ...range).v);
     const countDiff = money(get('SELECT COALESCE(SUM((actual_qty - system_qty) * unit_cost),0) AS v FROM stock_counts WHERE substr(at,1,10) BETWEEN ? AND ?', ...range).v);
+    // إهلاك الأصول الثابتة بيتخصم من الربح كل شهر لحد ما الأصل يخلص عمره
+    const depreciation = depreciationRange(from, to);
     const shortage = get('SELECT COALESCE(SUM(actual_cash - expected_cash),0) AS cash, COALESCE(SUM(actual_electronic - expected_electronic),0) AS electronic FROM shifts WHERE closed_at IS NOT NULL AND business_date BETWEEN ? AND ?', ...range);
     return {
       from, to, ...Object.fromEntries(Object.entries(totals).map(([k, v]) => [k, k === 'orders' ? v : money(v)])), expenses: money(spend.expenses), purchases: money(spend.purchases),
       grossProfit: money(totals.net - totals.cost),
       waste,
       countDiff,
-      profit: money(totals.net - totals.cost - spend.expenses - waste + countDiff),
+      depreciation,
+      profit: money(totals.net - totals.cost - spend.expenses - waste + countDiff - depreciation),
       cashDiff: money(shortage.cash),
       electronicDiff: money(shortage.electronic),
       owed: money(openDues().reduce((s, d) => s + d.remaining, 0)),
@@ -296,7 +299,23 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     const [y2, m2] = to.split('-').map(Number);
     return (y2 - y1) * 12 + (m2 - m1);
   };
-  const monthlyDepreciation = (a) => (a.life_years > 0 ? a.cost / (a.life_years * 12) : 0);
+  // الإهلاك بيتوزع بالتساوي على شهور العمر: (التكلفة − قيمة الخردة) ÷ عدد الشهور
+  const monthlyDepreciation = (a) => (a.life_years > 0 ? Math.max(0, a.cost - (a.salvage || 0)) / (a.life_years * 12) : 0);
+  // إهلاك فترة: كل شهر فيها بنصيبه من الأيام، فالتقرير اليومي بياخد يومه والشهري بياخد الشهر كله
+  function depreciationRange(from, to) {
+    const assets = all('SELECT * FROM assets');
+    if (!assets.length) return 0;
+    let total = 0;
+    const end = new Date(`${to}T00:00:00`);
+    for (let d = new Date(`${from.slice(0, 7)}-01T00:00:00`); d <= end; d.setMonth(d.getMonth() + 1, 1)) {
+      const month = d.toLocaleDateString('en-CA').slice(0, 7);
+      const days = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      const first = month === from.slice(0, 7) ? Number(from.slice(8, 10)) : 1;
+      const last = month === to.slice(0, 7) ? Number(to.slice(8, 10)) : days;
+      total += depreciationIn(assets, month) * ((last - first + 1) / days);
+    }
+    return money(total);
+  }
   // الإهلاك في شهر معين: من شهر الشراء لحد نهاية العمر
   const depreciationIn = (assets, month) => money(assets.reduce((s, a) => {
     const n = monthsBetween(a.bought_on, month);
@@ -307,7 +326,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     return all('SELECT * FROM assets ORDER BY bought_on, id').map((a) => {
       const months = Math.max(0, Math.min(monthsBetween(a.bought_on, localDate()), a.life_years * 12));
       const accumulated = money(monthlyDepreciation(a) * months);
-      return { ...a, monthly: money(monthlyDepreciation(a)), months, accumulated, bookValue: money(a.cost - accumulated) };
+      return { ...a, monthly: money(monthlyDepreciation(a)), months, totalMonths: Math.round(a.life_years * 12), accumulated, bookValue: money(a.cost - accumulated), done: months >= a.life_years * 12 };
     });
   }
 
@@ -757,14 +776,25 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     books: ['accountant', books],
     recipe: ['accountant', ({ id }) => all('SELECT i.name, i.unit, r.qty, r.qty*i.unit_cost AS cost FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=?', id)],
     assets: ['accountant', assetList],
-    saveAsset: ['accountant', ({ name, category, boughtOn, cost, lifeYears, note }) => {
+    // أصل جديد أو تعديل أصل: التكلفة، مدة الإهلاك بالسنين، وقيمة الخردة اللي هيتباع بيها في الآخر
+    saveAsset: ['accountant', ({ id, name, category, boughtOn, cost, lifeYears, salvage, note }) => {
       if (!String(name || '').trim()) fail('اكتب اسم الأصل');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(boughtOn || '')) fail('اختار تاريخ الشراء');
       const value = amountOf(cost, 'التكلفة');
-      const life = amountOf(lifeYears, 'العمر بالسنين');
-      if (!value || !life) fail('اكتب التكلفة والعمر');
-      run('INSERT INTO assets (name, category, bought_on, cost, life_years, note) VALUES (?,?,?,?,?,?)', name.trim(), category || '', boughtOn, value, life, note || '');
-      log('إضافة أصل', `${name}: ${value}`);
+      const life = amountOf(lifeYears, 'مدة الإهلاك بالسنين');
+      if (!value || !life) fail('اكتب التكلفة ومدة الإهلاك');
+      if (life > 50) fail('مدة الإهلاك من 1 شهر لـ 50 سنة');
+      if (life * 12 < 1) fail('مدة الإهلاك أقل حاجة شهر');
+      const scrap = salvage === '' || salvage === undefined || salvage === null ? 0 : amountOf(salvage, 'قيمة الخردة');
+      if (scrap >= value) fail('قيمة الخردة لازم تكون أقل من التكلفة');
+      if (id) {
+        const a = get('SELECT * FROM assets WHERE id=?', id) || fail('مش موجود');
+        run('UPDATE assets SET name=?, category=?, bought_on=?, cost=?, life_years=?, salvage=?, note=? WHERE id=?', name.trim(), category || '', boughtOn, value, life, scrap, note || '', id);
+        log('تعديل أصل', `${a.name}: ${a.cost} على ${a.life_years} سنة ← ${value} على ${life} سنة، خردة ${scrap}`);
+        return;
+      }
+      run('INSERT INTO assets (name, category, bought_on, cost, life_years, salvage, note) VALUES (?,?,?,?,?,?,?)', name.trim(), category || '', boughtOn, value, life, scrap, note || '');
+      log('إضافة أصل', `${name}: ${value} على ${life} سنة، خردة ${scrap}`);
     }],
     deleteAsset: ['accountant', ({ id }) => {
       const a = get('SELECT * FROM assets WHERE id=?', id) || fail('مش موجود');

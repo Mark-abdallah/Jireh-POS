@@ -1,5 +1,5 @@
 // بداية جديدة قبل الافتتاح: بيمسح كل العمليات (مبيعات، مدفوعات، مشتريات، مصروفات، مرتبات، حضور، هالك، جرد، سجل)
-// ويسيب المنيو والأسعار والوصفات والتحضيرات والخامات وتكلفتها والإعدادات والمستخدمين والموظفين والموردين.
+// ويسيب المنيو والأسعار والوصفات والتحضيرات والخامات وتكلفتها والإعدادات والمستخدمين والموظفين والموردين والأصول الثابتة.
 // بياخد نسخة احتياطي الأول. الاستخدام: node scripts/fresh-start.js "%APPDATA%\JirehPOS"   (البرنامج لازم يكون مقفول)
 const fs = require('fs');
 const path = require('path');
@@ -7,11 +7,11 @@ const { DatabaseSync } = require('node:sqlite');
 
 const OPERATIONS = ['order_items', 'payments', 'orders', 'shifts', 'stock_moves', 'expenses', 'purchase_lines', 'purchases', 'supplier_txns',
   'adjustments', 'salaries', 'rents', 'attendance', 'leaves', 'audit_log', 'owner_draws', 'waste', 'expiry_lots', 'payout_requests',
-  'stock_counts', 'price_history', 'batches', 'assets'];
+  'stock_counts', 'price_history', 'batches'];
 
 // "المنيو بس": بيمسح كمان المستخدمين والموظفين والموردين والويترز وأنواع المصروفات والإعدادات،
 // ويفضل المنيو والوصفات والتحضيرات والخامات اللي الوصفات مبنية عليها. البرنامج بيفتح على شاشة أول تشغيل
-const PEOPLE_AND_SETTINGS = ['users', 'employees', 'suppliers', 'waiters', 'expense_types', 'settings'];
+const PEOPLE_AND_SETTINGS = ['users', 'employees', 'suppliers', 'waiters', 'expense_types', 'settings', 'assets'];
 
 function freshStart(dir, stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-'), { menuOnly = false } = {}) {
   const file = path.join(dir, 'jireh.db');

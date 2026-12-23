@@ -5,6 +5,7 @@ import Settings from './Settings';
 import Hr from './Hr';
 import Suppliers from './Suppliers';
 import { Waiters } from './Sales';
+import { Assets } from './Reports';
 
 // معالج الافتتاح: كل الداتا الافتتاحية خطوة بخطوة، وآخر خطوة جرد أول المدة اللي بيفتح البرنامج
 const STEPS = [
@@ -14,6 +15,7 @@ const STEPS = [
   { title: 'الموظفين', hint: 'تسجيل العاملين بالوظيفة والمرتب ومواعيد الشغل', view: () => <Hr sub="الموظفين والهيكل" /> },
   { title: 'الموردين', hint: 'الموردين اللي هتشتري منهم', view: () => <Suppliers /> },
   { title: 'الويترز', hint: 'أسماء الويترز اللي بتتحسب عليهم الطلبات', view: () => <Waiters /> },
+  { title: 'الأصول الثابتة', hint: 'الأجهزة والمعدات والفرش بتكلفتها ومدة إهلاكها بالسنين، والإهلاك بيتخصم كل شهر لوحده', view: () => <div className="card"><Assets /></div> },
   { title: 'جرد أول المدة', hint: 'رصيد المخزن اللي البرنامج بيبدأ بيه' },
 ];
 

@@ -83,6 +83,7 @@ const incomeRows = (data) => [
   { label: 'المصروفات', value: -data.expenses },
   ...(data.waste ? [{ label: 'الهالك (بالتكلفة)', value: -data.waste }] : []),
   ...(data.countDiff ? [{ label: 'فرق الجرد', value: data.countDiff }] : []),
+  ...(data.depreciation ? [{ label: 'إهلاك الأصول الثابتة', value: -data.depreciation }] : []),
   { label: 'صافي الربح', value: data.profit, strong: true, final: true },
 ].map((r) => ({ ...r, pct: pct(r.value, data.net) }));
 
@@ -298,14 +299,14 @@ const salesSpec = (books) => ({ title: 'سجل المبيعات (آخر 2000 س�
   ['الكمية', (s) => s.qty, 'qty', true], ['السعر', (s) => s.price, 'money'], ['الإجمالي', (s) => s.total, 'money', true], ['تكلفة الخامات', (s) => s.cost, 'money', true], ['الدفع', (s) => s.methods || 'ضيافة']] });
 
 // ===== الأصول والسجل (بيتحملوا لوحدهم) =====
-const assetsSpec = (list) => ({ title: 'الأصول الثابتة', note: 'دوس على أصل علشان تمسحه', rows: list, cols: [
-  ['الأصل', (a) => a.name], ['الفئة', (a) => a.category], ['تاريخ الشراء', (a) => a.bought_on], ['التكلفة', (a) => a.cost, 'money', true], ['العمر (سنين)', (a) => a.life_years, 'qty'],
-  ['الإهلاك الشهري', (a) => a.monthly, 'money', true], ['شهور مضت', (a) => a.months, 'qty'], ['مجمع الإهلاك', (a) => a.accumulated, 'money', true],
+const assetsSpec = (list) => ({ title: 'الأصول الثابتة', note: 'الإهلاك الشهري بيتخصم من الربح لوحده كل شهر لحد ما مدة الإهلاك تخلص. دوس على أصل علشان تعدله أو تمسحه', rows: list, cols: [
+  ['الأصل', (a) => a.name], ['الفئة', (a) => a.category], ['تاريخ الشراء', (a) => a.bought_on], ['التكلفة', (a) => a.cost, 'money', true], ['مدة الإهلاك (سنين)', (a) => a.life_years, 'qty'], ['الخردة', (a) => a.salvage, 'money', true],
+  ['الإهلاك الشهري', (a) => a.monthly, 'money', true], ['شهور مضت', (a) => `${a.months} من ${a.totalMonths}${a.done ? ' ✔' : ''}`], ['مجمع الإهلاك', (a) => a.accumulated, 'money', true],
   ['القيمة الدفترية', (a) => a.bookValue, 'money', true], ['ملاحظات', (a) => a.note]] });
 
-function Assets() {
+export function Assets() {
   const { run, prompt } = useUi();
-  const empty = { name: '', category: '', boughtOn: today(), cost: '', lifeYears: '', note: '' };
+  const empty = { name: '', category: '', boughtOn: today(), cost: '', lifeYears: '', salvage: '', note: '' };
   const [list, setList] = useState(null);
   const [form, setForm] = useState(null);
   const load = () => run(async () => setList(await call('assets')));
@@ -316,16 +317,23 @@ function Assets() {
     <>
       <div className="row"><button className="primary" onClick={() => setForm(empty)}>+ أصل جديد</button></div>
       <SpecTable spec={assetsSpec(list)}
-        onRow={async (i) => { if (await prompt(`مسح "${list[i].name}"؟`, false)) run(async () => { await call('deleteAsset', { id: list[i].id }); load(); }); }} />
+        onRow={(i) => { const a = list[i]; setForm({ id: a.id, name: a.name, category: a.category || '', boughtOn: a.bought_on, cost: String(a.cost), lifeYears: String(a.life_years), salvage: a.salvage ? String(a.salvage) : '', note: a.note || '' }); }} />
       {form && (
-        <Modal title="أصل جديد" onClose={() => setForm(null)}>
+        <Modal title={form.id ? `تعديل: ${form.name}` : 'أصل جديد'} onClose={() => setForm(null)}>
           <Field label="الأصل" value={form.name} onChange={set('name')} />
           <Field label="الفئة" value={form.category} onChange={set('category')} />
           <Field label="تاريخ الشراء" type="date" value={form.boughtOn} onChange={set('boughtOn')} />
           <Field label="التكلفة" type="number" min="0" value={form.cost} onChange={set('cost')} />
-          <Field label="العمر الافتراضي (سنين)" type="number" min="0" value={form.lifeYears} onChange={set('lifeYears')} />
+          <Field label="مدة الإهلاك / التخريد (سنين — ممكن 1.5 يعني سنة ونص)" type="number" min="0" step="any" value={form.lifeYears} onChange={set('lifeYears')} />
+          <Field label="قيمة الخردة في الآخر (اختياري)" type="number" min="0" value={form.salvage} onChange={set('salvage')} />
+          {Number(form.cost) > 0 && Number(form.lifeYears) > 0 && (
+            <p className="muted-line">هيتخصم كل شهر <b>{fmt((Number(form.cost) - (Number(form.salvage) || 0)) / (Number(form.lifeYears) * 12))} ج</b> لمدة {Math.round(Number(form.lifeYears) * 12)} شهر من تاريخ الشراء</p>
+          )}
           <Field label="المورد / ملاحظات" value={form.note} onChange={set('note')} />
-          <button className="primary" onClick={() => run(async () => { await call('saveAsset', form); setForm(null); load(); })}>حفظ</button>
+          <div className="row">
+            <button className="primary" onClick={() => run(async () => { await call('saveAsset', form); setForm(null); load(); })}>حفظ</button>
+            {form.id && <button className="danger" onClick={async () => { if (await prompt(`مسح "${form.name}"؟ إهلاكه هيتشال من كل التقارير`, false)) run(async () => { await call('deleteAsset', { id: form.id }); setForm(null); load(); }); }}>مسح الأصل</button>}
+          </div>
         </Modal>
       )}
     </>
