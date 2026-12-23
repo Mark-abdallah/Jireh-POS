@@ -568,3 +568,35 @@ test('fixed assets: depreciation over the chosen years, scrap value, deducted fr
   assert.throws(() => api.call('saveAsset', { name: 'x', boughtOn: `${month}-01`, cost: 100, lifeYears: 1, salvage: 100 }), /الخردة/);
   assert.throws(() => api.call('saveAsset', { name: 'x', boughtOn: `${month}-01`, cost: 100, lifeYears: 60 }), /50 سنة/);
 });
+
+test('asset report: the approved example (espresso machine, furniture, fridge sold) gives the same numbers', () => {
+  const { api, db } = setup();
+  api.call('saveAsset', { name: 'ماكينة إسبريسو', boughtOn: '2025-01-01', cost: 120000, lifeYears: 5 });
+  api.call('saveAsset', { name: 'فرش وديكور', boughtOn: '2026-06-01', cost: 24000, lifeYears: 3 });
+  api.call('saveAsset', { name: 'تلاجة', boughtOn: '2024-01-01', cost: 30000, lifeYears: 4 });
+  const fridge = db.prepare("SELECT id FROM assets WHERE name='تلاجة'").get().id;
+  const sold = api.call('disposeAsset', { id: fridge, on: '2026-12-10', value: 12000 });
+  assert.deepEqual(sold, { gain: 4500, bookValue: 7500 });
+  const r = api.call('assetReport', { from: '2026-01-01', to: '2026-12-31' });
+  assert.deepEqual({ ...r.totals }, { count: 2, cost: 144000, accumulated: 52666.67, bookValue: 91333.33, monthlyNow: 3291.67, period: 36166.67, bought: 24000, sold: 12000, gain: 4500 });
+  assert.deepEqual(r.months.map((m) => m.depreciation), [2625, 2625, 2625, 2625, 2625, 3291.67, 3291.67, 3291.67, 3291.67, 3291.67, 3291.67, 3291.67]);
+  const byName = Object.fromEntries(r.list.map((a) => [a.name, a]));
+  assert.equal(byName['ماكينة إسبريسو'].months, 24);
+  assert.equal(byName['ماكينة إسبريسو'].bookValue, 72000);
+  assert.equal(byName['فرش وديكور'].months, 7);
+  assert.equal(byName['تلاجة'].status, 'اتباع');
+  assert.equal(byName['تلاجة'].months, 36);
+  // يناير 2027: التلاجة خرجت، فالقسط 2,666.67
+  assert.equal(api.call('assetReport', { from: '2027-01-01', to: '2027-01-31' }).totals.monthlyNow, 2666.67);
+  // ربح البيع بيدخل صافي ربح ديسمبر، والإهلاك بيتخصم
+  const dec = api.call('report', { from: '2026-12-01', to: '2026-12-31' });
+  assert.equal(dec.assetGain, 4500);
+  assert.equal(dec.depreciation, 3291.67);
+  assert.equal(dec.profit, Math.round((dec.net - dec.cost - dec.expenses - 3291.67 + 4500) * 100) / 100);
+  assert.equal(api.call('accountTree', { from: '2026-12-01', to: '2026-12-31' }).check, 0);
+  // تخريد من غير فلوس: القيمة الدفترية كلها خسارة. وإلغاء البيع بيرجّع الإهلاك
+  assert.deepEqual(api.call('disposeAsset', { id: fridge, on: '2026-12-10', value: 0 }), { gain: -7500, bookValue: 7500 });
+  assert.throws(() => api.call('disposeAsset', { id: fridge, on: '2023-01-01', value: 1 }), /قبل تاريخ الشراء/);
+  api.call('undisposeAsset', { id: fridge });
+  assert.equal(api.call('assetReport', { from: '2027-01-01', to: '2027-01-31' }).totals.monthlyNow, 3291.67);
+});

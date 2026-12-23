@@ -299,41 +299,75 @@ const salesSpec = (books) => ({ title: 'سجل المبيعات (آخر 2000 س�
   ['الكمية', (s) => s.qty, 'qty', true], ['السعر', (s) => s.price, 'money'], ['الإجمالي', (s) => s.total, 'money', true], ['تكلفة الخامات', (s) => s.cost, 'money', true], ['الدفع', (s) => s.methods || 'ضيافة']] });
 
 // ===== الأصول والسجل (بيتحملوا لوحدهم) =====
-const assetsSpec = (list) => ({ title: 'الأصول الثابتة', note: 'الإهلاك الشهري بيتخصم من الربح لوحده كل شهر لحد ما مدة الإهلاك تخلص. دوس على أصل علشان تعدله أو تمسحه', rows: list, cols: [
-  ['الأصل', (a) => a.name], ['الفئة', (a) => a.category], ['تاريخ الشراء', (a) => a.bought_on], ['التكلفة', (a) => a.cost, 'money', true], ['مدة الإهلاك (سنين)', (a) => a.life_years, 'qty'], ['الخردة', (a) => a.salvage, 'money', true],
-  ['الإهلاك الشهري', (a) => a.monthly, 'money', true], ['شهور مضت', (a) => `${a.months} من ${a.totalMonths}${a.done ? ' ✔' : ''}`], ['مجمع الإهلاك', (a) => a.accumulated, 'money', true],
-  ['القيمة الدفترية', (a) => a.bookValue, 'money', true], ['ملاحظات', (a) => a.note]] });
+// ===== الأصول الثابتة والإهلاكات =====
+// الإهلاك على التكلفة كلها بالتساوي على شهور المدة. لو الأصل اتباع أو اتخرد، الفرق بين سعره والقيمة الدفترية ربح أو خسارة
+const assetsSpec = (list) => ({ title: 'الأصول', note: 'دوس على أصل علشان تعدله أو تبيعه أو تخرده', rows: list, cols: [
+  ['الأصل', (a) => a.name], ['الفئة', (a) => a.category], ['اتشرى', (a) => a.bought_on], ['التكلفة', (a) => a.cost, 'money'], ['المدة (سنين)', (a) => a.life_years, 'qty'],
+  ['القسط الشهري', (a) => a.monthly, 'money'], ['شهور اتحسبت', (a) => `${a.months} من ${a.totalMonths}`], ['مجمع الإهلاك', (a) => a.accumulated, 'money'],
+  ['القيمة الدفترية', (a) => (a.gone ? null : a.bookValue), 'money', true], ['الحالة', (a) => a.status], ['تاريخ البيع', (a) => a.disposed_on || '']] });
+const assetMonthsSpec = (r) => ({ title: 'الإهلاك كل شهر', rows: r.months, cols: [['الشهر', (m) => monthName(m.month)], ['أصول', (m) => m.assets, 'qty'], ['الإهلاك (الشهر كامل)', (m) => m.depreciation, 'money']] });
+const disposalsSpec = (r) => ({ title: 'بيع / تخريد', rows: r.disposed, cols: [['الأصل', (a) => a.name], ['التاريخ', (a) => a.disposed_on], ['اتباع بـ', (a) => a.disposed_value, 'money', true],
+  ['الدفترية', (a) => Math.round((a.disposed_value - a.gain) * 100) / 100, 'money', true], ['ربح / خسارة', (a) => a.gain, 'money', true]] });
+const assetKpis = (t) => [['الأصول الشغالة', t.count, 'qty'], ['إجمالي التكلفة', t.cost], ['مجمع الإهلاك', t.accumulated], ['القيمة الدفترية', t.bookValue],
+  ['إهلاك الفترة', t.period], ['القسط الشهري دلوقتي', t.monthlyNow], ['أصول اتشرت في الفترة', t.bought], ['ربح / خسارة بيع أصول', t.gain]];
+const assetDoc = (r) => ({ title: 'الأصول الثابتة والإهلاكات', kpis: assetKpis(r.totals).map(([l, v, type]) => [l, type === 'qty' ? v : fmt(v)]),
+  tables: [printTable(assetsSpec(r.list)), printTable(assetMonthsSpec(r), { half: true }), ...(r.disposed.length ? [printTable(disposalsSpec(r), { half: true })] : [])] });
 
-export function Assets() {
-  const { run, prompt } = useUi();
-  const empty = { name: '', category: '', boughtOn: today(), cost: '', lifeYears: '', salvage: '', note: '' };
-  const [list, setList] = useState(null);
+const yearToDate = () => ({ from: `${today().slice(0, 4)}-01-01`, to: today() });
+
+export function Assets({ range = yearToDate() }) {
+  const { run, toast, prompt } = useUi();
+  const empty = { name: '', category: '', boughtOn: today(), cost: '', lifeYears: '', note: '' };
+  const [r, setR] = useState(null);
   const [form, setForm] = useState(null);
-  const load = () => run(async () => setList(await call('assets')));
-  useEffect(() => { load(); }, []);
-  if (!list) return <Loader />;
+  const [sell, setSell] = useState(null); // { id, name, bookValue, on, value }
+  const load = () => run(async () => setR(await call('assetReport', range)));
+  useEffect(() => { setR(null); load(); }, [range.from, range.to]);
+  if (!r) return <Loader />;
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  const asset = form?.id ? r.list.find((a) => a.id === form.id) : null;
   return (
     <>
       <div className="row"><button className="primary" onClick={() => setForm(empty)}>+ أصل جديد</button></div>
-      <SpecTable spec={assetsSpec(list)}
-        onRow={(i) => { const a = list[i]; setForm({ id: a.id, name: a.name, category: a.category || '', boughtOn: a.bought_on, cost: String(a.cost), lifeYears: String(a.life_years), salvage: a.salvage ? String(a.salvage) : '', note: a.note || '' }); }} />
+      <div className="kpis small">{assetKpis(r.totals).map(([l, v, type]) => (
+        <div className="kpi" key={l}><small>{l}</small><b><span dir="ltr">{type === 'qty' ? v : fmt(v)}</span>{type === 'qty' ? '' : ' ج'}</b></div>
+      ))}</div>
+      <SpecTable spec={assetsSpec(r.list)} onRow={(i) => { const a = r.list[i]; setForm({ id: a.id, name: a.name, category: a.category || '', boughtOn: a.bought_on, cost: String(a.cost), lifeYears: String(a.life_years), note: a.note || '' }); }} />
+      <div className="two-cols">
+        <SpecTable spec={assetMonthsSpec(r)} />
+        <SpecTable spec={disposalsSpec(r)} />
+      </div>
       {form && (
-        <Modal title={form.id ? `تعديل: ${form.name}` : 'أصل جديد'} onClose={() => setForm(null)}>
+        <Modal title={form.id ? `${form.name}${asset?.gone ? ` — ${asset.status} ${asset.disposed_on}` : ''}` : 'أصل جديد'} onClose={() => setForm(null)}>
           <Field label="الأصل" value={form.name} onChange={set('name')} />
           <Field label="الفئة" value={form.category} onChange={set('category')} />
           <Field label="تاريخ الشراء" type="date" value={form.boughtOn} onChange={set('boughtOn')} />
           <Field label="التكلفة" type="number" min="0" value={form.cost} onChange={set('cost')} />
-          <Field label="مدة الإهلاك / التخريد (سنين — ممكن 1.5 يعني سنة ونص)" type="number" min="0" step="any" value={form.lifeYears} onChange={set('lifeYears')} />
-          <Field label="قيمة الخردة في الآخر (اختياري)" type="number" min="0" value={form.salvage} onChange={set('salvage')} />
+          <Field label="مدة الإهلاك (سنين — ممكن 1.5 يعني سنة ونص)" type="number" min="0" step="any" value={form.lifeYears} onChange={set('lifeYears')} />
           {Number(form.cost) > 0 && Number(form.lifeYears) > 0 && (
-            <p className="muted-line">هيتخصم كل شهر <b>{fmt((Number(form.cost) - (Number(form.salvage) || 0)) / (Number(form.lifeYears) * 12))} ج</b> لمدة {Math.round(Number(form.lifeYears) * 12)} شهر من تاريخ الشراء</p>
+            <p className="muted-line">هيتخصم كل شهر <b>{fmt(Number(form.cost) / Math.max(1, Math.round(Number(form.lifeYears) * 12)))} ج</b> لمدة {Math.max(1, Math.round(Number(form.lifeYears) * 12))} شهر من شهر الشراء</p>
           )}
           <Field label="المورد / ملاحظات" value={form.note} onChange={set('note')} />
+          {asset?.gone && <p className="warn-line">{asset.status} بـ {fmt(asset.disposed_value)} ج — {asset.gain >= 0 ? 'ربح' : 'خسارة'} {fmt(Math.abs(asset.gain))} ج</p>}
           <div className="row">
-            <button className="primary" onClick={() => run(async () => { await call('saveAsset', form); setForm(null); load(); })}>حفظ</button>
+            <button className="primary" onClick={() => run(async () => { await call('saveAsset', form); setForm(null); toast('اتحفظ'); load(); })}>حفظ</button>
+            {asset && !asset.gone && <button onClick={() => setSell({ id: asset.id, name: asset.name, bookValue: asset.bookValue, on: today(), value: '' })}>بيع / تخريد</button>}
+            {asset?.gone && <button onClick={async () => { if (await prompt(`إلغاء بيع "${asset.name}"؟ الإهلاك هيرجع يتحسب`, false)) run(async () => { await call('undisposeAsset', { id: asset.id }); setForm(null); load(); }); }}>إلغاء البيع</button>}
             {form.id && <button className="danger" onClick={async () => { if (await prompt(`مسح "${form.name}"؟ إهلاكه هيتشال من كل التقارير`, false)) run(async () => { await call('deleteAsset', { id: form.id }); setForm(null); load(); }); }}>مسح الأصل</button>}
           </div>
+        </Modal>
+      )}
+      {sell && (
+        <Modal title={`بيع / تخريد: ${sell.name}`} onClose={() => setSell(null)}>
+          <p className="muted-line">القيمة الدفترية دلوقتي {fmt(sell.bookValue)} ج. الإهلاك بيقف في شهر البيع، والفرق بين سعر البيع والقيمة الدفترية بيدخل الربح.</p>
+          <Field label="تاريخ البيع" type="date" value={sell.on} max={today()} onChange={(e) => setSell({ ...sell, on: e.target.value })} />
+          <Field label="اتباع بكام (اكتب 0 لو اتخرد من غير فلوس)" type="number" min="0" value={sell.value} onChange={(e) => setSell({ ...sell, value: e.target.value })} />
+          <button className="primary big" onClick={() => run(async () => {
+            if (sell.value === '') throw new Error('اكتب اتباع بكام، أو 0 لو اتخرد');
+            const res = await call('disposeAsset', { id: sell.id, on: sell.on, value: sell.value });
+            toast(`اتسجل — القيمة الدفترية ${fmt(res.bookValue)} ج، ${res.gain >= 0 ? 'ربح' : 'خسارة'} ${fmt(Math.abs(res.gain))} ج`);
+            setSell(null); setForm(null); load();
+          })}>تسجيل البيع</button>
         </Modal>
       )}
     </>
@@ -387,7 +421,7 @@ const SECTIONS = {
   'المبيعات': { view: ({ books }) => <SpecTable spec={salesSpec(books)} />, doc: ({ books }) => one(salesSpec(books)) },
   'المنتجات': { view: Products, doc: ({ books }) => one(productsSpec(books)) },
   'الخامات': { view: ({ books }) => <SpecTable spec={stockSpec(books)} />, doc: ({ books }) => one(stockSpec(books)) },
-  'الأصول': { view: Assets, doc: async () => one(assetsSpec(await call('assets'))) },
+  'الأصول': { view: ({ range }) => <Assets range={range} />, doc: async ({ range }) => assetDoc(await call('assetReport', range)) },
   'سجل العمليات': { view: Audit, doc: async () => one(auditSpec(await call('audit'))) },
 };
 

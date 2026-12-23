@@ -393,3 +393,8 @@ tr.checked td { background: #eef7ee; }
 .account-tree .leaf .tools button { padding: 3px 10px; font-size: 13px; }
 .account-tree button.link { background: none; border: 0; padding: 0; color: var(--ink); text-decoration: underline dotted; cursor: pointer; font-size: 15px; }
 .account-tree button.add { margin: 6px 0; font-size: 14px; }
+/* تقرير الأصول */
+.two-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 900px) { .two-cols { grid-template-columns: 1fr; } }
+.kpis.small { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.kpis.small .kpi b { font-size: 20px; }

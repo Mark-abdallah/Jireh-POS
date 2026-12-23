@@ -1,6 +1,6 @@
 // الشجرة المحاسبية البسيطة: 4 فروع بس (الإيرادات، تكلفة المبيعات، مصروفات ثابتة، مصروفات متغيرة)
 // كل حساب مربوط بقيوده: أرصدة الشجرة هي نفس أرقام قائمة الدخل. حسابات المصروفات بتتضاف وتتعدل وتتنقل وتتدمج من جوه البرنامج
-module.exports = ({ all, get, run, log, fail, money, tx, db, report }) => {
+module.exports = ({ all, get, run, log, fail, money, tx, db, report, assetList }) => {
   const KINDS = { ثابت: 'fixed', متغير: 'variable' };
   // مرتبات وإيجار بيستخدمهم المرتبات والإيجارات، فبيتنقلوا بس من غير تغيير اسم ولا حذف
   const LOCKED = ['مرتبات', 'إيجار', 'سلف'];
@@ -12,6 +12,7 @@ module.exports = ({ all, get, run, log, fail, money, tx, db, report }) => {
     const revenue = all(`SELECT o.type AS name, COUNT(*) AS count, COALESCE(SUM(o.total - o.service - o.tax),0) AS balance
       FROM orders o JOIN shifts s ON s.id=o.shift_id WHERE o.status='paid' AND s.business_date BETWEEN ? AND ? GROUP BY o.type ORDER BY balance DESC`, ...range)
       .map((x) => ({ ...x, key: `rev:${x.name}`, name: `مبيعات ${x.name}`, balance: money(x.balance), system: true }));
+    if (r.assetGain) revenue.push({ key: 'asset:gain', name: 'ربح / خسارة بيع أصول', balance: money(r.assetGain), system: true });
     const cost = [
       { key: 'cost:materials', name: 'خامات (من الوصفات)', balance: money(r.cost), system: true },
       { key: 'cost:waste', name: 'هالك', balance: money(r.waste), system: true },
@@ -53,7 +54,10 @@ module.exports = ({ all, get, run, log, fail, money, tx, db, report }) => {
         WHERE o.status='paid' AND o.type=? AND s.business_date BETWEEN ? AND ? ORDER BY o.paid_at DESC LIMIT 1000`, name, ...range).map(Object.values) };
     }
     if (key === 'dep:assets') {
-      return { headers: ['الأصل', 'تاريخ الشراء', 'التكلفة', 'الخردة', 'المدة (سنين)', 'الإهلاك الشهري'], rows: all('SELECT name, bought_on, cost, salvage, life_years, ROUND((cost - salvage) / (life_years * 12), 2) FROM assets ORDER BY bought_on').map(Object.values) };
+      return { headers: ['الأصل', 'تاريخ الشراء', 'التكلفة', 'المدة (سنين)', 'الإهلاك الشهري', 'الحالة'], rows: assetList(to).map((a) => [a.name, a.bought_on, a.cost, a.life_years, a.monthly, a.status]) };
+    }
+    if (key === 'asset:gain') {
+      return { headers: ['الأصل', 'تاريخ البيع', 'اتباع بـ', 'ربح / خسارة'], rows: assetList(to).filter((a) => a.disposed_on && a.disposed_on >= from && a.disposed_on <= to).map((a) => [a.name, a.disposed_on, a.disposed_value, a.gain]) };
     }
     if (key === 'cost:waste') {
       return { headers: ['الوقت', 'الصنف', 'الكمية', 'النوع', 'التكلفة'], rows: all(`SELECT w.at, w.item, w.qty, w.kind, w.cost FROM waste w JOIN shifts s ON s.id=w.shift_id

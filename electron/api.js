@@ -273,6 +273,8 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     const countDiff = money(get('SELECT COALESCE(SUM((actual_qty - system_qty) * unit_cost),0) AS v FROM stock_counts WHERE substr(at,1,10) BETWEEN ? AND ?', ...range).v);
     // إهلاك الأصول الثابتة بيتخصم من الربح كل شهر لحد ما الأصل يخلص عمره
     const depreciation = depreciationRange(from, to);
+    // بيع أو تخريد أصل: الفرق بين اللي اتباع بيه وقيمته الدفترية بيدخل الربح
+    const assetGain = money(all('SELECT * FROM assets WHERE disposed_on BETWEEN ? AND ?', ...range).reduce((t, a) => t + disposalGain(a), 0));
     const shortage = get('SELECT COALESCE(SUM(actual_cash - expected_cash),0) AS cash, COALESCE(SUM(actual_electronic - expected_electronic),0) AS electronic FROM shifts WHERE closed_at IS NOT NULL AND business_date BETWEEN ? AND ?', ...range);
     return {
       from, to, ...Object.fromEntries(Object.entries(totals).map(([k, v]) => [k, k === 'orders' ? v : money(v)])), expenses: money(spend.expenses), purchases: money(spend.purchases),
@@ -280,7 +282,8 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       waste,
       countDiff,
       depreciation,
-      profit: money(totals.net - totals.cost - spend.expenses - waste + countDiff - depreciation),
+      assetGain,
+      profit: money(totals.net - totals.cost - spend.expenses - waste + countDiff - depreciation + assetGain),
       cashDiff: money(shortage.cash),
       electronicDiff: money(shortage.electronic),
       owed: money(openDues().reduce((s, d) => s + d.remaining, 0)),
@@ -299,8 +302,21 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     const [y2, m2] = to.split('-').map(Number);
     return (y2 - y1) * 12 + (m2 - m1);
   };
-  // الإهلاك بيتوزع بالتساوي على شهور العمر: (التكلفة − قيمة الخردة) ÷ عدد الشهور
-  const monthlyDepreciation = (a) => (a.life_years > 0 ? Math.max(0, a.cost - (a.salvage || 0)) / (a.life_years * 12) : 0);
+  // الإهلاك بالتساوي على شهور المدة: التكلفة كلها ÷ عدد الشهور، من شهر الشراء.
+  // لو الأصل اتباع أو اتخرد الإهلاك بيقف في شهرها، والفرق بين سعر البيع والقيمة الدفترية ربح أو خسارة
+  const lifeMonths = (a) => Math.max(1, Math.round(a.life_years * 12));
+  const monthlyDepreciation = (a) => (a.life_years > 0 ? Math.max(0, a.cost - (a.salvage || 0)) / lifeMonths(a) : 0);
+  const chargedIn = (a, month) => {
+    const n = monthsBetween(a.bought_on, month);
+    return n >= 0 && n < lifeMonths(a) && (!a.disposed_on || month <= a.disposed_on.slice(0, 7));
+  };
+  // عدد الشهور اللي اتحسب إهلاكها لحد تاريخ معين (شهره داخل)
+  const chargedMonths = (a, date) => {
+    const end = a.disposed_on && a.disposed_on < date ? a.disposed_on : date;
+    return Math.max(0, Math.min(monthsBetween(a.bought_on, end) + 1, lifeMonths(a)));
+  };
+  const bookValueAt = (a, date) => money(a.cost - money(monthlyDepreciation(a) * chargedMonths(a, date)));
+  const disposalGain = (a) => (a.disposed_on ? money(a.disposed_value - bookValueAt(a, a.disposed_on)) : 0);
   // إهلاك فترة: كل شهر فيها بنصيبه من الأيام، فالتقرير اليومي بياخد يومه والشهري بياخد الشهر كله
   function depreciationRange(from, to) {
     const assets = all('SELECT * FROM assets');
@@ -312,22 +328,46 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       const days = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
       const first = month === from.slice(0, 7) ? Number(from.slice(8, 10)) : 1;
       const last = month === to.slice(0, 7) ? Number(to.slice(8, 10)) : days;
-      total += depreciationIn(assets, month) * ((last - first + 1) / days);
+      total += depreciationRaw(assets, month) * ((last - first + 1) / days);
     }
     return money(total);
   }
-  // الإهلاك في شهر معين: من شهر الشراء لحد نهاية العمر
-  const depreciationIn = (assets, month) => money(assets.reduce((s, a) => {
-    const n = monthsBetween(a.bought_on, month);
-    return s + (n >= 0 && n < a.life_years * 12 ? monthlyDepreciation(a) : 0);
-  }, 0));
+  const depreciationRaw = (assets, month) => assets.reduce((t, a) => t + (chargedIn(a, month) ? monthlyDepreciation(a) : 0), 0);
+  const depreciationIn = (assets, month) => money(depreciationRaw(assets, month));
 
-  function assetList() {
+  function assetList(asOf = localDate()) {
     return all('SELECT * FROM assets ORDER BY bought_on, id').map((a) => {
-      const months = Math.max(0, Math.min(monthsBetween(a.bought_on, localDate()), a.life_years * 12));
+      const months = chargedMonths(a, asOf);
       const accumulated = money(monthlyDepreciation(a) * months);
-      return { ...a, monthly: money(monthlyDepreciation(a)), months, totalMonths: Math.round(a.life_years * 12), accumulated, bookValue: money(a.cost - accumulated), done: months >= a.life_years * 12 };
+      const gone = !!a.disposed_on && a.disposed_on <= asOf;
+      const status = gone ? (a.disposed_value > 0 ? 'اتباع' : 'اتخرد') : months >= lifeMonths(a) ? 'خلص إهلاكه' : 'شغال';
+      return { ...a, monthly: money(monthlyDepreciation(a)), months, totalMonths: lifeMonths(a), accumulated, bookValue: money(a.cost - accumulated),
+        done: months >= lifeMonths(a), gone, status, gain: gone ? disposalGain(a) : null };
     });
+  }
+
+  // تقرير الأصول والإهلاكات لفترة: الأرصدة في آخر الفترة، إهلاك كل شهر، المشتريات والمبيعات
+  function assetReport({ from, to }) {
+    const list = assetList(to).filter((a) => a.bought_on <= to);
+    const raw = all('SELECT * FROM assets');
+    const live = list.filter((a) => !a.gone);
+    const months = [];
+    const end = new Date(`${to}T00:00:00`);
+    for (let d = new Date(`${from.slice(0, 7)}-01T00:00:00`); d <= end; d.setMonth(d.getMonth() + 1, 1)) {
+      const month = d.toLocaleDateString('en-CA').slice(0, 7);
+      months.push({ month, depreciation: depreciationIn(raw, month), assets: raw.filter((x) => chargedIn(x, month)).length });
+    }
+    const sum = (rows, k) => money(rows.reduce((t, r) => t + (r[k] || 0), 0));
+    const disposed = list.filter((a) => a.disposed_on && a.disposed_on >= from && a.disposed_on <= to);
+    const bought = list.filter((a) => a.bought_on >= from);
+    return {
+      from, to, list, months, disposed, bought,
+      totals: {
+        count: live.length, cost: sum(live, 'cost'), accumulated: sum(live, 'accumulated'), bookValue: sum(live, 'bookValue'),
+        monthlyNow: depreciationIn(raw, to.slice(0, 7)), period: depreciationRange(from, to),
+        bought: sum(bought, 'cost'), sold: sum(disposed, 'disposed_value'), gain: sum(disposed, 'gain'),
+      },
+    };
   }
 
   // دفاتر زي صفحات الشيت: اليومي والشهري وتحليل الصرف وتفاصيل المبيعات
@@ -775,7 +815,25 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     report: ['accountant', report],
     books: ['accountant', books],
     recipe: ['accountant', ({ id }) => all('SELECT i.name, i.unit, r.qty, r.qty*i.unit_cost AS cost FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=?', id)],
-    assets: ['accountant', assetList],
+    assets: ['accountant', () => assetList()],
+    assetReport: ['accountant', assetReport],
+    // بيع أو تخريد أصل: تكتب التاريخ واتباع بكام (صفر لو اتخرد من غير فلوس)
+    disposeAsset: ['accountant', ({ id, on, value }) => {
+      const a = get('SELECT * FROM assets WHERE id=?', id) || fail('مش موجود');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(on || '')) fail('اختار تاريخ البيع');
+      if (on < a.bought_on) fail('تاريخ البيع قبل تاريخ الشراء');
+      if (on > localDate()) fail('تاريخ البيع لسه مجاش');
+      const price = amountOf(value === '' || value === undefined ? 0 : value, 'سعر البيع');
+      run('UPDATE assets SET disposed_on=?, disposed_value=? WHERE id=?', on, price, id);
+      const gain = disposalGain({ ...a, disposed_on: on, disposed_value: price });
+      log(price ? 'بيع أصل' : 'تخريد أصل', `${a.name}: اتباع بـ ${price} — القيمة الدفترية ${bookValueAt(a, on)} — ${gain >= 0 ? 'ربح' : 'خسارة'} ${Math.abs(gain)}`);
+      return { gain, bookValue: bookValueAt(a, on) };
+    }],
+    undisposeAsset: ['accountant', ({ id }) => {
+      const a = get('SELECT * FROM assets WHERE id=?', id) || fail('مش موجود');
+      run('UPDATE assets SET disposed_on=NULL, disposed_value=NULL WHERE id=?', id);
+      log('إلغاء بيع أصل', a.name);
+    }],
     // أصل جديد أو تعديل أصل: التكلفة، مدة الإهلاك بالسنين، وقيمة الخردة اللي هيتباع بيها في الآخر
     saveAsset: ['accountant', ({ id, name, category, boughtOn, cost, lifeYears, salvage, note }) => {
       if (!String(name || '').trim()) fail('اكتب اسم الأصل');
@@ -1090,7 +1148,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   Object.assign(handlers, inventory.handlers);
   const waste = require('./waste')({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, user: () => user, recipeOf, priceOf: (p) => extras.priceFor(p, null, null), moveStock, reverseMoves, currentShift, settings: settingsObject });
   Object.assign(handlers, waste.handlers);
-  Object.assign(handlers, require('./accounts')({ all, get, run, log, fail, money, tx, db, report }).handlers);
+  Object.assign(handlers, require('./accounts')({ all, get, run, log, fail, money, tx, db, report, assetList }).handlers);
   // هالك من الأوردر: صنف اتعمل غلط. يا إما يتعمل تاني للزبون (الحساب زي ما هو)، يا إما يتشال من الحساب
   handlers.wasteItem = ['cashier', ({ itemId, qty = 1, kind = 'خطأ', employeeId, note, remake = true }) => tx(db, () => {
     if (!String(note || '').trim()) fail('اكتب سبب الهالك');
