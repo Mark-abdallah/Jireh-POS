@@ -38,3 +38,27 @@ test('fresh start: operations wiped and numbering restarts, menu, recipes, costs
   assert.equal(again.call('newOrder', { type: 'تيك أواي' }).id, 1);
   db.close();
 });
+
+test('fresh start menu-only: only menu, recipes, preps and ingredients stay; the app goes back to first-run setup', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jireh-menu-'));
+  const file = path.join(dir, 'jireh.db');
+  let db = openDb(file);
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')").run();
+  db.exec("INSERT INTO products (id, name, price) VALUES (1, 'لاتيه', 100); INSERT INTO ingredients (id, name, unit, unit_cost, stock) VALUES (1, 'لبن', 'مل', 0.05, 2000); INSERT INTO recipes (product_id, ingredient_id, qty) VALUES (1, 1, 200)");
+  db.exec("INSERT INTO suppliers (name) VALUES ('بولا'); INSERT INTO waiters (name) VALUES ('بيتر'); INSERT INTO employees (name, job) VALUES ('أمل', 'محاسب')");
+  const api = createApi(db, { save: () => 'x.jpg', read: () => null });
+  api.call('setup', { name: 'م', pin: '1234' });
+  db.close();
+  freshStart(dir, 'y', { menuOnly: true });
+  db = openDb(file);
+  for (const t of ['users', 'employees', 'suppliers', 'waiters', 'settings']) assert.equal(db.prepare(`SELECT COUNT(*) c FROM ${t}`).get().c, 0, t);
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM products').get().c, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM recipes').get().c, 1);
+  assert.equal(db.prepare('SELECT unit_cost FROM ingredients').get().unit_cost, 0.05);
+  assert.ok(db.prepare('SELECT COUNT(*) c FROM expense_types').get().c > 0);
+  const again = createApi(db, { save: () => 'x.jpg', read: () => null });
+  again.call('setup', { name: 'منال', pin: 'Jireh@2027' });
+  again.call('login', { name: 'منال', pin: 'Jireh@2027' });
+  assert.equal(again.call('newOrder', { type: 'تيك أواي' }).id, 1);
+  db.close();
+});
