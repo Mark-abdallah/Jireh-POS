@@ -7,7 +7,7 @@ const FEATURES = [
   { id: 'sales', label: 'المبيعات والفريق', handlers: ['salesReport'] },
   { id: 'purchases', label: 'فواتير المشتريات', handlers: ['purchaseLists', 'checkPurchase', 'addPurchase', 'voidPurchase', 'proofPhoto'] },
   { id: 'drawer', label: 'الدرج وتقفيل اليوم', handlers: ['drawer', 'addDrawerExpense', 'voidDrawerExpense', 'drawerSalaries', 'drawerSalary', 'payPayout', 'openingCash', 'closeShift', 'dayReport', 'addOwnerEntry', 'voidOwnerEntry'] },
-  { id: 'expenses', label: 'المصروفات ومراجعة المشتريات والعهدة', handlers: ['expenseLists', 'addExpense', 'voidExpense', 'shift', 'reviewPriceLine', 'cashierOps', 'reviewOps', 'walletPayments'] },
+  { id: 'expenses', label: 'المصروفات ومراجعة المشتريات والعهدة', handlers: ['expenseLists', 'addExpense', 'voidExpense', 'shift', 'reviewPriceLine', 'cashierOps', 'reviewOps', 'walletPayments', 'saveAccount', 'mergeAccount', 'deleteAccount'] },
   { id: 'waste_add', label: 'تسجيل الهالك', handlers: ['wasteLists', 'addWaste', 'wasteItem'] },
   { id: 'waste', label: 'مراجعة الهالك وتواريخ الصلاحية والخصم من المرتب', handlers: ['wasteReport', 'voidWaste', 'deductWaste', 'expiryLots', 'addLot', 'removeLot', 'expireLot'] },
   { id: 'inventory', label: 'الجرد وأسعار الخامات', handlers: ['ingredientPrices', 'setIngredientPrice', 'priceHistory', 'stockCountData', 'applyCount'] },
@@ -16,7 +16,7 @@ const FEATURES = [
   { id: 'payroll_pay', label: 'صرف المرتبات والسلف والإيجارات', handlers: ['addAdjustment', 'voidAdjustment', 'paySalary', 'payRent', 'payoutRequests', 'decidePayout'] },
   { id: 'employees', label: 'شؤون العاملين: الموظفين والهيكل والإجازات وتقريرهم', handlers: ['employeesList', 'saveEmployee', 'disableEmployee', 'leaves', 'decideLeaveDesk', 'addLeaveDesk', 'leaveFileDesk', 'hrReport', 'saveHrPolicy'] },
   { id: 'attendance', label: 'سجل الحضور والانصراف', handlers: ['attendance', 'attendancePhoto'] },
-  { id: 'reports', label: 'التقارير والأرباح والتكلفة', handlers: ['report', 'books', 'salesSheet', 'taxService', 'shiftDiffs', 'assets', 'saveAsset', 'deleteAsset', 'audit'] },
+  { id: 'reports', label: 'التقارير والأرباح والتكلفة', handlers: ['report', 'books', 'salesSheet', 'accountTree', 'accountEntries', 'taxService', 'shiftDiffs', 'assets', 'saveAsset', 'deleteAsset', 'audit'] },
   { id: 'recipes', label: 'الوصفات والمخزن والمنتجات والأسعار', handlers: ['kitchenData', 'pricingData', 'saveRise', 'saveMinMargin', 'setProductPrice', 'saveRecipe', 'createRecipe', 'addIngredient', 'savePrep', 'makeBatch', 'deleteBatch', 'renameIngredient', 'deleteIngredient', 'deleteProduct', 'recipe', 'stock', 'saveIngredient', 'saveProduct'] },
   { id: 'settings', label: 'الإعدادات والمستخدمين والطابعات والنسخ الاحتياطي', handlers: ['users', 'saveUser', 'disableUser', 'saveSettings', 'tableKeys'] },
 ];

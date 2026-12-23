@@ -3,6 +3,7 @@ import { Field, Modal, call, fmt, today, useUi } from '../ui';
 import { BarList, Columns } from '../Charts';
 import { Loader } from '../Logo';
 import InvoiceView from '../InvoiceView';
+import AccountTree, { treeDoc } from './AccountTree';
 import { lang, tr } from '../i18n';
 
 const BRAND = '#b0502f';
@@ -370,6 +371,7 @@ function TaxService({ range }) {
 const one = (spec) => ({ title: spec.title, tables: [printTable(spec)] });
 const SECTIONS = {
   'الملخص': { view: Summary, doc: summaryDoc },
+  'الشجرة المحاسبية': { view: ({ range }) => <AccountTree range={range} />, doc: async ({ range }) => treeDoc(await call('accountTree', range)) },
   'الخدمة والضريبة': { view: ({ range }) => <TaxService range={range} />, doc: async ({ range }) => { const d = await call('taxService', range); return { title: 'الخدمة والضريبة', kpis: [['إجمالي الخدمة', show(d.service, 'money')], ['إجمالي الضريبة', show(d.tax, 'money')]], tables: [printTable(taxDaysSpec(d)), printTable(taxSpec(d))] }; } },
   'التقفيل اليومي': { view: Daily, doc: ({ books }) => one(dailySpec(books, false)) },
   'التقفيل الشهري': { view: ({ books }) => <SpecTable spec={monthlySpec(books)} />, doc: ({ books }) => one(monthlySpec(books)) },

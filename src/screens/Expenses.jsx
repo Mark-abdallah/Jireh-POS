@@ -48,7 +48,7 @@ export default function Expenses() {
           <label className="field"><span>البند</span>
             <select value={form.category} onChange={set('category')}>
               <option value="">— اختار —</option>
-              {lists.types.filter((t) => !['مرتبات', 'إيجار'].includes(t.name)).map((t) => <option key={t.name} value={t.name}>{t.name} ({t.kind})</option>)}
+              {lists.types.filter((t) => !['مرتبات', 'إيجار', 'سلف'].includes(t.name)).map((t) => <option key={t.name} value={t.name}>{t.name} ({t.kind})</option>)}
             </select>
           </label>
         )}

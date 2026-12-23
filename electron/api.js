@@ -778,7 +778,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
         expectedCash: s.expectedCash, expectedElectronic: s.expectedElectronic, openOrders: s.openOrders, expenses: rows, held: s.held, heldTotal: s.heldTotal,
         owner: ownerRows(s.id), ownerCash: s.ownerCash,
         otherSpent: money(s.cashSpent - rows.reduce((sum, r) => sum + r.amount, 0)),
-        types: all("SELECT name FROM expense_types WHERE name NOT IN ('مرتبات','إيجار')").map((t) => t.name),
+        types: all("SELECT name FROM expense_types WHERE name NOT IN ('مرتبات','إيجار','سلف')").map((t) => t.name),
         suppliers: supplierNames(),
         ingredients: all('SELECT id, name, unit FROM ingredients ORDER BY name') };
     }],
@@ -816,7 +816,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       if (ing && !quantity) fail('اكتب الكمية');
       const name = isPurchase ? ing?.name ?? String(category || '').trim() : category;
       if (!name) fail(isPurchase ? 'اكتب اسم المشتريات' : 'اختار البند');
-      if (!isPurchase && !get("SELECT 1 FROM expense_types WHERE name=? AND name NOT IN ('مرتبات','إيجار')", name)) fail('اختار البند');
+      if (!isPurchase && !get("SELECT 1 FROM expense_types WHERE name=? AND name NOT IN ('مرتبات','إيجار','سلف')", name)) fail('اختار البند');
       const r = run('INSERT INTO expenses (category, kind, amount, method, supplier, note, is_purchase, ingredient_id, qty, shift_id, at, by, from_drawer) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1)',
         name, isPurchase ? 'مشتريات' : 'متغير', value, 'كاش', supplier || '', note || '', isPurchase ? 1 : 0, ing?.id ?? null, quantity, currentShift().id, stamp(), user.name);
       run('UPDATE expenses SET photo=? WHERE id=?', file, Number(r.lastInsertRowid));
@@ -1060,6 +1060,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   Object.assign(handlers, inventory.handlers);
   const waste = require('./waste')({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, user: () => user, recipeOf, priceOf: (p) => extras.priceFor(p, null, null), moveStock, reverseMoves, currentShift, settings: settingsObject });
   Object.assign(handlers, waste.handlers);
+  Object.assign(handlers, require('./accounts')({ all, get, run, log, fail, money, tx, db, report }).handlers);
   // هالك من الأوردر: صنف اتعمل غلط. يا إما يتعمل تاني للزبون (الحساب زي ما هو)، يا إما يتشال من الحساب
   handlers.wasteItem = ['cashier', ({ itemId, qty = 1, kind = 'خطأ', employeeId, note, remake = true }) => tx(db, () => {
     if (!String(note || '').trim()) fail('اكتب سبب الهالك');

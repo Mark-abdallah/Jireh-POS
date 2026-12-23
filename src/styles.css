@@ -379,3 +379,17 @@ tr.checked td { background: #eef7ee; }
 .opening-gate { max-width: 520px; margin: 12vh auto; text-align: center; padding: 28px; }
 .opening-head .chips { margin: 10px 0; flex-wrap: wrap; }
 .opening-head .chips button.done { opacity: .8; }
+/* الشجرة المحاسبية */
+.account-tree .branch { border-bottom: 1px solid #efe5d6; padding: 6px 0; }
+.account-tree .branch-head { display: flex; justify-content: space-between; align-items: center; font-size: 18px; font-weight: 700; padding: 10px 6px; cursor: pointer; }
+.account-tree .branch-head.total { cursor: default; border-top: 2px solid var(--brand); margin-top: 8px; font-size: 20px; }
+.account-tree .minus { color: #a33; }
+.account-tree .leaves { padding-inline-start: 26px; }
+.account-tree .leaf { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 8px; }
+.account-tree .leaf:hover { background: #f7efe4; }
+.account-tree .leaf.empty { opacity: .6; }
+.account-tree .leaf .tools { display: none; gap: 6px; }
+.account-tree .leaf:hover .tools { display: inline-flex; }
+.account-tree .leaf .tools button { padding: 3px 10px; font-size: 13px; }
+.account-tree button.link { background: none; border: 0; padding: 0; color: var(--ink); text-decoration: underline dotted; cursor: pointer; font-size: 15px; }
+.account-tree button.add { margin: 6px 0; font-size: 14px; }

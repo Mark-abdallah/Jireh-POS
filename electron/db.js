@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS leaves (id INTEGER PRIMARY KEY, employee_id INTEGER N
 `;
 
 const DEFAULT_EXPENSES = [
-  ['إيجار', 'ثابت'], ['مرتبات', 'ثابت'], ['كهرباء', 'متغير'], ['مياه', 'متغير'], ['غاز', 'متغير'],
+  ['إيجار', 'ثابت'], ['مرتبات', 'ثابت'], ['سلف', 'ثابت'], ['كهرباء', 'متغير'], ['مياه', 'متغير'], ['غاز', 'متغير'],
   ['إنترنت وتليفون', 'ثابت'], ['يوميات عمال', 'متغير'], ['صيانة', 'متغير'], ['نظافة ومنظفات', 'متغير'],
   ['مناديل وتغليف', 'متغير'], ['أخرى', 'متغير'],
 ];
@@ -68,6 +68,8 @@ function openDb(file) {
     const ins = db.prepare('INSERT INTO expense_types VALUES (?, ?)');
     for (const row of DEFAULT_EXPENSES) ins.run(...row);
   }
+  // حسابات بيستخدمها البرنامج نفسه (المرتبات والسلف والإيجار) لازم تبقى موجودة في الشجرة
+  for (const [name, kind] of [['مرتبات', 'ثابت'], ['إيجار', 'ثابت'], ['سلف', 'ثابت']]) db.prepare('INSERT OR IGNORE INTO expense_types VALUES (?, ?)').run(name, kind);
   return db;
 }
 

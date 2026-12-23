@@ -501,3 +501,39 @@ test('programmer account: every permission, including permissions and settings',
   api.call('savePermissions', { roles: { cashier: ['pos'] } });
   assert.ok(me.features.includes('settings') && me.features.includes('reports'));
 });
+
+test('account tree: 4 branches tied to the income statement; accounts added, renamed, moved, merged and deleted in-app', () => {
+  const { db, api } = setup();
+  const o = api.call('newOrder', { type: 'تيك أواي' });
+  api.call('addItem', { orderId: o.id, productId: 1 });
+  api.call('pay', { orderId: o.id, payments: [{ method: 'كاش', amount: api.call('order', { id: o.id }).due }] });
+  api.call('addExpense', { category: 'كهرباء', amount: 300, method: 'كاش' });
+  api.call('addExpense', { category: 'إنترنت وتليفون', amount: 200, method: 'كاش' });
+  const day = db.prepare('SELECT business_date d FROM shifts').get().d;
+  const range = { from: day, to: day };
+  let t = api.call('accountTree', range);
+  assert.deepEqual(t.branches.map((b) => b.name), ['الإيرادات', 'تكلفة المبيعات', 'مصروفات ثابتة', 'مصروفات متغيرة']);
+  assert.equal(t.check, 0);
+  assert.equal(t.profit, api.call('report', range).profit);
+  const branch = (k) => t.branches.find((b) => b.key === k);
+  assert.equal(branch('fixed').total, 200);
+  assert.equal(branch('variable').total, 300);
+  assert.equal(api.call('accountEntries', { key: 'exp:كهرباء', ...range }).rows.length, 1);
+  assert.equal(api.call('accountEntries', { key: 'rev:تيك أواي', ...range }).rows.length, 1);
+  // نقل الكهرباء للثابت، وتغيير اسمها: القيود القديمة بتمشي معاها
+  api.call('saveAccount', { oldName: 'كهرباء', name: 'كهرباء المحل', kind: 'ثابت' });
+  t = api.call('accountTree', range);
+  assert.equal(branch('fixed').total, 500);
+  assert.equal(db.prepare("SELECT COUNT(*) c FROM expenses WHERE category='كهرباء المحل' AND kind='ثابت'").get().c, 1);
+  api.call('saveAccount', { name: 'مرافق', kind: 'ثابت' });
+  assert.throws(() => api.call('saveAccount', { name: 'مرافق', kind: 'متغير' }), /موجود/);
+  assert.throws(() => api.call('saveAccount', { oldName: 'مرتبات', name: 'رواتب', kind: 'ثابت' }), /المرتبات/);
+  assert.throws(() => api.call('deleteAccount', { name: 'كهرباء المحل' }), /عليه قيود/);
+  assert.equal(api.call('mergeAccount', { from: 'كهرباء المحل', into: 'مرافق' }).moved, 1);
+  api.call('mergeAccount', { from: 'إنترنت وتليفون', into: 'مرافق' });
+  t = api.call('accountTree', range);
+  assert.deepEqual(branch('fixed').accounts.filter((a) => a.balance).map((a) => [a.name, a.balance]), [['مرافق', 500]]);
+  assert.equal(t.check, 0);
+  api.call('deleteAccount', { name: 'غاز' });
+  assert.ok(!api.call('accountTree', range).branches.some((b) => b.accounts.some((a) => a.name === 'غاز')));
+});
