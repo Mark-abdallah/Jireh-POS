@@ -34,7 +34,8 @@ function freshStart(dir, stamp = new Date().toISOString().slice(0, 19).replace(/
   db.exec('UPDATE ingredients SET stock=0');
   // أرقام الأوردرات والفواتير تبدأ من 1
   if (tables.has('sqlite_sequence')) db.exec(`DELETE FROM sqlite_sequence WHERE name IN (${wipe.map((t) => `'${t}'`).join(',')})`);
-  db.exec("DELETE FROM settings WHERE key IN ('lastBackup')");
+  db.exec("DELETE FROM settings WHERE key IN ('lastBackup', 'openingAt', 'openingValue', 'openingBy')");
+  db.exec("INSERT OR REPLACE INTO settings VALUES ('openingRequired', '1')");
   db.exec('COMMIT');
   db.exec('VACUUM');
   db.close();

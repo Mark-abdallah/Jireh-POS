@@ -430,7 +430,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
 
   // [الصلاحية, الدالة] — public من غير دخول
   const handlers = {
-    status: ['public', () => ({ needsSetup: !get('SELECT 1 FROM users'), users: all('SELECT name, role FROM users WHERE active=1'), user: withFeatures(user) })],
+    status: ['public', () => ({ needsSetup: !get('SELECT 1 FROM users'), users: all('SELECT name, role FROM users WHERE active=1'), user: withFeatures(user), needsOpening: needsOpening() })],
     setup: ['public', ({ name, pin }) => {
       if (get('SELECT 1 FROM users')) fail('البرنامج متظبط قبل كده');
       addUser({ name, pin, role: 'accountant' });
@@ -1089,8 +1089,12 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   // الصلاحية: دور واحد (وكل اللي فوقه) أو قايمة أدوار. صاحب البيزنس مسموح له كل حاجة
   const allowed = (need, role) => role === 'owner' || role === 'programmer' || [].concat(need).some((r) => r === role || (ROLES.includes(r) && ROLES.indexOf(role) >= ROLES.indexOf(r)));
 
+  // البرنامج المتصفّر بيبدأ بجرد أول المدة: قبله مفيش بيع ولا مشتريات ولا حركة مخزن
+  const needsOpening = () => get("SELECT value FROM settings WHERE key='openingRequired'")?.value === '1' && !get("SELECT 1 FROM settings WHERE key='openingAt'");
+  const BEFORE_OPENING = new Set(['newOrder', 'addItem', 'pay', 'openingCash', 'addPurchase', 'addExpense', 'addSupplierInvoice', 'applyCount', 'addWaste', 'wasteItem', 'makeBatch']);
   function call(name, args = {}) {
     const entry = Object.hasOwn(handlers, name) ? handlers[name] : fail('عملية غير معروفة');
+    if (BEFORE_OPENING.has(name) && needsOpening()) fail('البرنامج لسه مفتحش: لازم جرد أول المدة الأول (المحاسب)');
     const [role, fn] = entry;
     // لو الحساب اتوقف أو صلاحيته اتغيرت، الجلسة تقف
     if (user && !get('SELECT 1 FROM users WHERE name=? AND role=? AND active=1', user.name, user.role)) user = null;
@@ -1129,7 +1133,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   handlers.savePermissions = ['owner', (values) => { perms.save(values); log('تعديل الصلاحيات'); }];
 
   return { call, log, flag, createSession, currentUser: () => user, can, has: (name) => Object.hasOwn(handlers, name),
-    public: { ...extras.public, ...hr.public, uploadSlot }, withIngredients: extras.withIngredients };
+    public: { ...extras.public, guestOrder: (a) => (needsOpening() ? fail('الطلب من الموبايل هيشتغل بعد ما الكافيه يفتح') : extras.public.guestOrder(a)), ...hr.public, uploadSlot }, withIngredients: extras.withIngredients };
 }
 
 module.exports = { createApi, localDate };

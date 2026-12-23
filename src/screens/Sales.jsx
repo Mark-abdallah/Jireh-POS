@@ -35,7 +35,7 @@ function Leaderboard({ title, data }) {
   );
 }
 
-function Waiters() {
+export function Waiters() {
   const { run, prompt } = useUi();
   const [list, setList] = useState([]);
   const [name, setName] = useState('');

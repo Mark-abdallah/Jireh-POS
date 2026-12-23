@@ -374,3 +374,8 @@ tr.checked td { background: #eef7ee; }
 .snap .ok { font-size: 18px; color: #2d7a3a; }
 /* طباعة أي صفحة A4 */
 .topbar .print-page { margin-inline-start: auto; font-size: 14px; padding: 6px 12px; }
+/* بداية فتح البرنامج */
+.opening { padding: 20px; max-width: 1200px; margin: 0 auto; }
+.opening-gate { max-width: 520px; margin: 12vh auto; text-align: center; padding: 28px; }
+.opening-head .chips { margin: 10px 0; flex-wrap: wrap; }
+.opening-head .chips button.done { opacity: .8; }

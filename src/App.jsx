@@ -10,6 +10,7 @@ import Drawer from './screens/Drawer';
 import Waste from './screens/Waste';
 import CashierReview from './screens/CashierReview';
 import { pageDoc } from './printPage';
+import Opening from './screens/Opening';
 import { WasteErrors } from './screens/Inventory';
 import Reports, { SUBS as reportSubs } from './screens/Reports';
 import Settings, { SUBS as settingsSubs } from './screens/Settings';
@@ -221,7 +222,9 @@ export default function App() {
 
   return (
     <Ui.Provider value={ui}>
-      {status && (!status.user ? <Login status={status} onDone={() => { setNav({ tab: 'pos', sub: null }); refresh(); }} run={run} /> : (
+      {status && (!status.user ? <Login status={status} onDone={() => { setNav({ tab: 'pos', sub: null }); refresh(); }} run={run} /> : status.needsOpening ? (
+        <Opening user={status.user} onDone={refresh} onLogout={() => run(async () => { await call('logout'); refresh(); })} />
+      ) : (
         <div className={collapsed ? 'shell small' : 'shell'}>
           <aside className="side">
             <div className="side-head">

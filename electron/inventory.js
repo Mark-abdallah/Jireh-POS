@@ -84,6 +84,30 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
         log('جرد', `${n} خامة — فرق القيمة ${money(v)} ج${charges.length ? ` — العجز ${shortage} على: ${charges.map((c) => `${c.name} ${c.amount}`).join('، ')}` : ''}`);
         return { items: n, value: money(v), shortage, charges };
       })],
+      // رصيد أول المدة: أول جرد بعد فتح البرنامج جديد، هو الرصيد اللي البرنامج بيبدأ بيه (مش فرق جرد ومش مكسب)
+      applyOpening: ['accountant', ({ rows }) => tx(db, () => {
+        if (get("SELECT 1 FROM settings WHERE key='openingAt'")) fail('رصيد أول المدة اتسجل قبل كده — أي تعديل بعد كده بيبقى جرد عادي');
+        if (!Array.isArray(rows)) fail('مفيش جرد');
+        const given = new Map(rows.map((r) => [Number(r.id), r.actual]));
+        const list = all('SELECT * FROM ingredients ORDER BY name');
+        const missing = list.filter((i) => given.get(i.id) === undefined || given.get(i.id) === null || given.get(i.id) === '');
+        if (missing.length) fail(`لازم تكتب رصيد كل الخامات (اكتب 0 للي مش موجود) — ناقص ${missing.length}: ${missing.slice(0, 5).map((i) => i.name).join('، ')}`);
+        const at = stamp();
+        let value = 0;
+        for (const ing of list) {
+          const qty = Number(given.get(ing.id));
+          if (!Number.isFinite(qty) || qty < 0 || qty > 9999999) fail(`رصيد ${ing.name} لازم يكون رقم من 0 لـ 9,999,999`);
+          run('UPDATE ingredients SET stock=? WHERE id=?', qty, ing.id);
+          if (qty) run('INSERT INTO stock_moves (ingredient_id, qty, at) VALUES (?,?,?)', ing.id, qty, at);
+          value += qty * ing.unit_cost;
+        }
+        value = money(value);
+        run("INSERT OR REPLACE INTO settings VALUES ('openingAt', ?)", at);
+        run("INSERT OR REPLACE INTO settings VALUES ('openingValue', ?)", String(value));
+        run("INSERT OR REPLACE INTO settings VALUES ('openingBy', ?)", user().name);
+        log('رصيد أول المدة', `${list.length} خامة — القيمة ${value} ج`);
+        return { items: list.length, value, at };
+      })],
       proofPhoto: ['cashier', ({ file }) => (file ? photos.read(String(file)) : null)],
     },
   };

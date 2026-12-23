@@ -35,6 +35,9 @@ test('fresh start: operations wiped and numbering restarts, menu, recipes, costs
   assert.equal(new (require('node:sqlite').DatabaseSync)(path.join(keep, 'jireh.db')).prepare('SELECT COUNT(*) c FROM orders').get().c, 3);
   const again = createApi(db, { save: () => 'x.jpg', read: () => null });
   again.call('login', { name: 'م', pin: '1234' });
+  assert.equal(again.call('status').needsOpening, true);
+  assert.throws(() => again.call('newOrder', { type: 'تيك أواي' }), /جرد أول المدة/);
+  again.call('applyOpening', { rows: [{ id: 1, actual: 1500 }] });
   assert.equal(again.call('newOrder', { type: 'تيك أواي' }).id, 1);
   db.close();
 });
@@ -51,7 +54,8 @@ test('fresh start menu-only: only menu, recipes, preps and ingredients stay; the
   db.close();
   freshStart(dir, 'y', { menuOnly: true });
   db = openDb(file);
-  for (const t of ['users', 'employees', 'suppliers', 'waiters', 'settings']) assert.equal(db.prepare(`SELECT COUNT(*) c FROM ${t}`).get().c, 0, t);
+  assert.deepEqual(db.prepare('SELECT key, value FROM settings').all().map((r) => [r.key, r.value]), [['openingRequired', '1']]);
+  for (const t of ['users', 'employees', 'suppliers', 'waiters']) assert.equal(db.prepare(`SELECT COUNT(*) c FROM ${t}`).get().c, 0, t);
   assert.equal(db.prepare('SELECT COUNT(*) c FROM products').get().c, 1);
   assert.equal(db.prepare('SELECT COUNT(*) c FROM recipes').get().c, 1);
   assert.equal(db.prepare('SELECT unit_cost FROM ingredients').get().unit_cost, 0.05);
@@ -59,6 +63,25 @@ test('fresh start menu-only: only menu, recipes, preps and ingredients stay; the
   const again = createApi(db, { save: () => 'x.jpg', read: () => null });
   again.call('setup', { name: 'منال', pin: 'Jireh@2027' });
   again.call('login', { name: 'منال', pin: 'Jireh@2027' });
-  assert.equal(again.call('newOrder', { type: 'تيك أواي' }).id, 1);
+  // أول حاجة جرد أول المدة: قبله مفيش بيع ولا مشتريات
+  assert.equal(again.call('status').needsOpening, true);
+  for (const name of ['newOrder', 'addPurchase', 'openingCash', 'applyCount']) assert.throws(() => again.call(name, { type: 'تيك أواي' }), /جرد أول المدة/, name);
+  assert.throws(() => again.call('applyOpening', { rows: [] }), /لازم تكتب رصيد كل الخامات/);
+  assert.throws(() => again.call('applyOpening', { rows: [{ id: 1, actual: -3 }] }), /رقم من 0/);
+  const r = again.call('applyOpening', { rows: [{ id: 1, actual: 2000 }] });
+  assert.equal(r.value, 100);
+  assert.equal(db.prepare('SELECT stock FROM ingredients WHERE id=1').get().stock, 2000);
+  assert.equal(again.call('status').needsOpening, false);
+  assert.throws(() => again.call('applyOpening', { rows: [{ id: 1, actual: 5 }] }), /اتسجل قبل كده/);
+  // رصيد أول المدة مش مكسب ولا فرق جرد
+  const o = again.call('newOrder', { type: 'تيك أواي' });
+  assert.equal(o.id, 1);
+  again.call('addItem', { orderId: o.id, productId: 1 });
+  again.call('pay', { orderId: o.id, payments: [{ method: 'كاش', amount: again.call('order', { id: o.id }).due }] });
+  assert.equal(db.prepare('SELECT stock FROM ingredients WHERE id=1').get().stock, 1800);
+  const day = db.prepare('SELECT business_date d FROM shifts').get().d;
+  const rep = again.call('report', { from: day, to: day });
+  assert.equal(rep.countDiff, 0);
+  assert.equal(rep.profit, rep.net - rep.cost);
   db.close();
 });
