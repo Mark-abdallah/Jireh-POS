@@ -86,6 +86,19 @@ module.exports = ({ all, get, run, log, fail, money, amountOf, stamp, localDate,
     const now = minute(new Date());
     return all("SELECT * FROM events WHERE status='active' AND starts_at <= ? AND ends_at > ?", now, now).map(shape).find((e) => !e.billed && e.tables.includes(Number(tableNo))) || null;
   };
+  // الترابيزات اللي زبون من غير حجز يقدر يقعد عليها: مفيش عليها أوردر، ومش محجوزة دلوقتي ولا خلال الساعة الجاية
+  const HOUR = 60 * 60 * 1000;
+  const freeTables = () => {
+    const busy = busyTables(minute(new Date()), minute(new Date(Date.now() + HOUR)));
+    const open = new Set(all("SELECT table_no FROM orders WHERE status IN ('open','hosp') AND table_no IS NOT NULL").map((o) => o.table_no));
+    return Array.from({ length: tableCount() }, (_, i) => i + 1).filter((t) => !busy[t] && !open.has(t));
+  };
+  // الزبون صوّر كود ترابيزة محجوزة ولسه الفريق مفتحهاش لصاحب الحجز
+  const heldFor = (tableNo) => {
+    const booked = reservedNow(tableNo);
+    if (!booked || get("SELECT 1 FROM orders WHERE status='open' AND table_no=?", Number(tableNo))) return null;
+    return { until: booked.ends_at.slice(11), free: freeTables() };
+  };
   // أول أوردر للحجز بياخد الرسوم، وباقي ترابيزات نفس الحجز بتتربط بيه من غير رسوم
   const link = (orderId, eventId) => run('UPDATE orders SET event_id=?, event_main=? WHERE id=?', eventId, get(LIVE_BILL, eventId) ? 0 : 1, orderId);
 
@@ -186,6 +199,6 @@ module.exports = ({ all, get, run, log, fail, money, amountOf, stamp, localDate,
     log('إضافة رسوم حجز', `أوردر ${order.id}: ${e.kind} — ${e.customer}، ${e.fee} ج`);
   }
 
-  return { handlers, forOrder, reservedNow, link, attach, FEE_NAME };
+  return { handlers, heldFor, freeTables, forOrder, reservedNow, link, attach, FEE_NAME };
 };
 module.exports.FEE_NAME = FEE_NAME;

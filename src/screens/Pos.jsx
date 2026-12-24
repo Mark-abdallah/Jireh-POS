@@ -217,7 +217,8 @@ export default function Pos() {
   const openTable = async (tableNo) => {
     const b = bookingOf(tableNo);
     // الترابيزة المحجوزة بتتفتح لصاحب الحجز بس
-    if (b?.now && !openByTable[tableNo] && !(await prompt(`ترابيزة ${tableNo} محجوزة لـ ${b.customer} (${b.kind}) من ${b.from} لـ ${b.to}. تفتحها لصاحب الحجز؟`, false))) return;
+    const free = Array.from({ length: tableCount }, (_, i) => i + 1).filter((t) => !openByTable[t] && !bookingOf(t));
+    if (b?.now && !openByTable[tableNo] && !(await prompt(`ترابيزة ${tableNo} محجوزة لـ ${b.customer} (${b.kind}) من ${b.from} لـ ${b.to}. لو زبون تاني، ${free.length ? `المتاح: ${free.join('، ')}` : 'مفيش ترابيزات فاضية'}. تأكيد = تفتحها لصاحب الحجز`, false))) return;
     pickTable(tableNo);
   };
   const pickTable = (tableNo) => (openByTable[tableNo] || !waiters.length || user.role === 'waiter' ? start('صالة', tableNo) : setChoosing({ tableNo }));

@@ -149,3 +149,25 @@ test('technical errors come out in Arabic with the screen action and what to do'
   assert.match(explain(new Error('weird thing')), /مشكلة غير متوقعة/);
   assert.equal(explain({ userMessage: 'اكتب السبب' }, 'pay'), 'اكتب السبب');
 });
+
+test('guest scanning a booked table gets an apology and the free tables; the booking guests can order once staff open it', () => {
+  const { api } = setup();
+  api.call('saveSettings', { guestOrders: '1', tableCount: '6' });
+  const keys = Object.fromEntries(api.call('tableKeys').map((k, i) => [i + 1, k.key]));
+  const e = api.call('saveEvent', booking());
+  const soon = new Date(Date.now() + 30 * 60000);
+  api.call('saveEvent', booking({ customer: 'قريب', day: day(soon), time: time(soon), tables: [5] }));
+  api.call('newOrder', { type: 'صالة', tableNo: 1 });
+  const order = (table) => api.public.guestOrder({ table, key: keys[table], items: [{ productId: 1, qty: 1 }] });
+  const menu = api.public.guestMenu({ table: 3, key: keys[3] });
+  // 1 عليها أوردر، 3 و4 محجوزين، 5 محجوزة بعد نص ساعة
+  assert.deepEqual(menu.held.free, [2, 6]);
+  assert.equal(menu.products, undefined);
+  assert.ok(!JSON.stringify(menu).includes('سامي'));
+  assert.throws(() => order(3), /آسفين.*محجوزة.*المتاحة: 2، 6/);
+  assert.throws(() => api.public.guestMenu({ table: 3, key: 'x' }), /الكود/);
+  assert.ok(order(2).order.id);
+  const mine = api.call('newOrder', { type: 'صالة', tableNo: 3, eventId: e.id });
+  assert.ok(api.public.guestMenu({ table: 3, key: keys[3] }).products.length);
+  assert.equal(order(3).order.id, mine.id);
+});

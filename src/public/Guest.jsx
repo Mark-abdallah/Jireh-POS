@@ -17,8 +17,36 @@ export default function Guest({ table, tableKey }) {
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
 
-  const load = () => ask('guestMenu', { table, key: tableKey }).then(setMenu).catch((e) => setMessage(e.message));
+  const load = () => ask('guestMenu', { table, key: tableKey }).then((m) => { setMenu(m); }).catch((e) => setMessage(e.message));
   useEffect(() => { load(); }, []);
+  // الترابيزة محجوزة: الصفحة بتجرب لوحدها، ولو الفريق فتحها لصاحب الحجز المنيو بيظهر
+  const held = menu?.held;
+  useEffect(() => {
+    if (!held) return undefined;
+    const timer = setInterval(load, 10000);
+    return () => clearInterval(timer);
+  }, [!!held]);
+  if (held) {
+    return (
+      <div className="public">
+        <header><h1>Jireh</h1><b>ترابيزة / Table {table}</b></header>
+        <div className="card held">
+          <h2>آسفين، الترابيزة دي محجوزة</h2>
+          <p>ترابيزة {table} محجوزة لحد الساعة {held.until}.</p>
+          <p className="en" dir="ltr" data-keep="1">Sorry, table {table} is reserved until {held.until}.</p>
+          {held.free.length > 0 ? (
+            <>
+              <h3>الترابيزات المتاحة / Available tables</h3>
+              <div className="free-tables">{held.free.map((t) => <b key={t}>{t}</b>)}</div>
+              <p>اتفضل اقعد على أي ترابيزة منهم، وصوّر الكود اللي عليها علشان تطلب.</p>
+              <p className="en" dir="ltr" data-keep="1">Please take any of these and scan its code to order.</p>
+            </>
+          ) : <p>مفيش ترابيزات فاضية دلوقتي، اسأل الويتر وهيساعدك. / No free tables right now, please ask our staff.</p>}
+          <p className="muted-line">الحجز باسمك؟ قول للويتر يفتح الترابيزة، والمنيو هيظهر هنا لوحده. / Your booking? Ask our staff to open the table.</p>
+        </div>
+      </div>
+    );
+  }
   if (!menu) return message ? <div className="public"><p>{message}</p></div> : <Loader full />;
 
   const categories = [...new Set(menu.products.map((p) => p.category))];
@@ -50,6 +78,7 @@ export default function Guest({ table, tableKey }) {
     } catch (e) {
       setMessage(e.message);
       setCheckout(false);
+      load();
     }
     setBusy(false);
   };

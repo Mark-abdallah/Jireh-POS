@@ -539,7 +539,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
         const existing = get("SELECT id FROM orders WHERE status='open' AND table_no=?", tableNo);
         if (existing) return orderFull(existing.id);
         booked = events.reservedNow(tableNo);
-        if (booked && Number(eventId) !== booked.id) fail(`ترابيزة ${tableNo} محجوزة لـ ${booked.customer} (${booked.kind}) من ${booked.starts_at.slice(11)} لـ ${booked.ends_at.slice(11)} — افتحها لصاحب الحجز، أو عدّل الحجز من «الحجوزات والمناسبات»`);
+        if (booked && Number(eventId) !== booked.id) fail(`ترابيزة ${tableNo} محجوزة لـ ${booked.customer} (${booked.kind}) من ${booked.starts_at.slice(11)} لـ ${booked.ends_at.slice(11)} — ${events.freeTables().length ? `الترابيزات المتاحة: ${events.freeTables().join('، ')}` : 'مفيش ترابيزات فاضية دلوقتي'}`);
         if (!waiter && user.role !== 'waiter' && get('SELECT 1 FROM waiters WHERE active=1')) fail('اختار الويتر');
       }
       if (user.role === 'waiter') {
@@ -1292,10 +1292,15 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   // الزبون أو الموظف من موبايله: من غير دخول، وبرضه بيتسجل
   function guestOrder(a) {
     if (needsOpening()) fail('الطلب من الموبايل هيشتغل بعد ما الكافيه يفتح');
-    const r = extras.public.guestOrder(a);
-    const booked = r.order.event_id ? null : events.reservedNow(r.order.table_no);
-    if (booked) events.link(r.order.id, booked.id);
-    return r;
+    const { held } = guestMenu(a);
+    if (held) fail(`آسفين، ترابيزة ${Number(a.table)} محجوزة دلوقتي. ${held.free.length ? `الترابيزات المتاحة: ${held.free.join('، ')}` : 'مفيش ترابيزات فاضية دلوقتي، اسأل الويتر'}`);
+    return extras.public.guestOrder(a);
+  }
+  // الترابيزة المحجوزة: اعتذار والترابيزات المتاحة بدل المنيو، من غير اسم صاحب الحجز
+  function guestMenu(a) {
+    const menu = extras.public.guestMenu(a);
+    const held = events.heldFor(menu.table);
+    return held ? { table: menu.table, held } : menu;
   }
   function fromPhone(name, fn, args) {
     const at = device;
@@ -1309,7 +1314,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   }
 
   return { call, log, flag, createSession, currentUser: () => user, can, has: (name) => Object.hasOwn(handlers, name),
-    public: Object.fromEntries(Object.entries({ ...extras.public, guestOrder, ...hr.public, uploadSlot }).map(([name, fn]) => [name, (args) => fromPhone(name, fn, args)])), withIngredients: extras.withIngredients };
+    public: Object.fromEntries(Object.entries({ ...extras.public, guestMenu, guestOrder, ...hr.public, uploadSlot }).map(([name, fn]) => [name, (args) => fromPhone(name, fn, args)])), withIngredients: extras.withIngredients };
 }
 
 module.exports = { createApi, localDate };
