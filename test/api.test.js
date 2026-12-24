@@ -652,3 +652,17 @@ test('discount saved on the order before printing: bill and payment are the same
   const paid = api.call('pay', { orderId: id, payments: [{ method: 'كاش', amount: 205.2 }] });
   assert.deepEqual([paid.total, paid.discount, paid.discount_pct, paid.discount_reason], [205.2, 20, 10, 'عميل دايم']);
 });
+
+test('account tree: ingredients account equals its entries to the piastre', () => {
+  const db = openDb(':memory:');
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')").run();
+  db.exec("INSERT INTO products (id, name, price) VALUES (1, 'أ', 10), (2, 'ب', 10); INSERT INTO ingredients (id, name, unit, unit_cost, stock) VALUES (1, 'خامة', 'جرام', 0.004, 100); INSERT INTO recipes (product_id, ingredient_id, qty) VALUES (1, 1, 1), (2, 1, 1)");
+  const api = createApi(db);
+  api.call('setup', { name: 'محاسب', pin: '1234' });
+  api.call('login', { name: 'محاسب', pin: '1234' });
+  const { id } = api.call('newOrder', { type: 'تيك أواي' });
+  api.call('addItem', { orderId: id, productId: 1 });
+  api.call('addItem', { orderId: id, productId: 2 });
+  const paid = api.call('pay', { orderId: id, payments: [{ method: 'كاش', amount: 20 }] });
+  assert.equal(paid.cost, paid.items.reduce((s, i) => s + i.cost, 0));
+});

@@ -119,7 +119,7 @@ function PayModal({ order, methods, rates, canDiscount, onDiscount, onPay, onReq
   return (
     <Modal title={`تسجيل دفع أوردر #${order.id}`} onClose={onClose}>
       {picked && <div className="total">ضيافة {picked.name}: {fmt(covered)} ج من الحساب <button onClick={() => { setPicked(null); setAmounts({}); }}>إلغاء</button></div>}
-      {(service > 0 || tax > 0) && <div className="muted-line">الحساب {fmt(net)}{service > 0 && ` + خدمة ${fmt(service)}`}{tax > 0 && ` + ضريبة ${fmt(tax)}`}</div>}
+      {(service > 0 || tax > 0) && <div className="muted-line">حساب الأوردر {fmt(net)}{service > 0 && ` + خدمة ${fmt(service)}`}{tax > 0 && ` + ضريبة ${fmt(tax)}`}</div>}
       {event && (
         <div className="event-fee">
           <div className="line"><span>رسوم حجز ومناسبات — {event.kind} ({event.customer})</span><b>{fmt(event.base)} ج</b></div>
@@ -130,8 +130,8 @@ function PayModal({ order, methods, rates, canDiscount, onDiscount, onPay, onReq
       )}
       <div className="total">المطلوب: {fmt(total)} ج</div>
       {stale(order) && !picked && <p className="warn-line">الحساب اتغيّر بعد الطباعة: المطبوع {fmt(order.billed_total)} ج. اطبع الحساب للعميل تاني قبل الدفع.</p>}
-      {!picked && off > 0 && <div className="line"><span>خصم{order.discount_pct ? ` ${order.discount_pct}%` : ''} — {order.discount_reason}</span><b>{fmt(off)} ج</b></div>}
-      {canDiscount && !picked && order.items.length > 0 && <button onClick={() => { setAmounts({}); onDiscount(); }}>{off > 0 ? 'تعديل الخصم' : 'خصم'}</button>}
+      {!picked && off > 0 && <div className="line"><span>الخصم{order.discount_pct ? ` ${order.discount_pct}%` : ''} — {order.discount_reason}</span><b>{fmt(off)} ج</b></div>}
+      {canDiscount && !picked && order.items.length > 0 && <button onClick={() => { setAmounts({}); onDiscount(); }}>{off > 0 ? 'تعديل الخصم' : 'الخصم'}</button>}
       {methods.map((m) => (
         <div className="pay-row" key={m}>
           <button onClick={() => setAmounts({ [m]: String(total) })}>{m} (الكل)</button>
@@ -394,10 +394,10 @@ export default function Pos() {
             )}
             {order.hosp_status === 'rejected' && <div className="warn-line">{order.hosp_reason}</div>}
             {order.event && <div className="muted-line">📅 {order.event.kind} — {order.event.customer}{order.event_fee > 0 ? `: رسوم ${fmt(order.event_fee)} ج` : ''}</div>}
-            {order.discount > 0 && <div className="line"><span>خصم{order.discount_pct ? ` ${order.discount_pct}%` : ''} — {order.discount_reason}</span><b>−{fmt(order.discount)} ج</b></div>}
+            {order.discount > 0 && <div className="line"><span>الخصم{order.discount_pct ? ` ${order.discount_pct}%` : ''} — {order.discount_reason}</span><b>−{fmt(order.discount)} ج</b></div>}
             <div className="total">الإجمالي: {fmt(order.due ?? order.subtotal)} ج</div>
             {stale(order) && <p className="warn-line">الحساب اتغيّر بعد الطباعة (المطبوع {fmt(order.billed_total)} ج) — اطبعه تاني</p>}
-            {canDiscount && order.items.length > 0 && <button onClick={() => setDiscounting(true)}>{order.discount > 0 ? 'تعديل الخصم' : 'خصم'}</button>}
+            {canDiscount && order.items.length > 0 && <button onClick={() => setDiscounting(true)}>{order.discount > 0 ? 'تعديل الخصم' : 'الخصم'}</button>}
             {!order.items.length && <button className="danger big" onClick={() => act(async () => { await call('closeEmptyOrder', { orderId: order.id }); setOrder(null); toast('الترابيزة اتقفلت'); })}>إغلاق الترابيزة (من غير طلب)</button>}
             <button disabled={!order.items.some((i) => !i.sent)} onClick={sendKitchen}>إرسال للمطبخ</button>
             {!isWaiter && order.items.some((i) => i.sent) && (

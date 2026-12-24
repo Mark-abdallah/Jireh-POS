@@ -21,6 +21,7 @@ async function productNames() {
 
 // رسايل فيها أرقام وأسماء (التنبيهات والأخطاء): الأسماء العربي بتفضل زي ما هي
 const PATTERNS = [
+  [/^(\d+) من (\d+)$/, (m) => `${m[1]} of ${m[2]}`],
   [/^المصروف من الدرج أكتر من اللي فيه \((.+) ج\) — اتأكد من العهدة$/, (m) => `Drawer spending is more than it holds (${m[1]} EGP) — check the float`],
   [/^أوردرات مفتوحة من أكتر من 3 ساعات: (.+)$/, (m, l) => `Orders open for over 3 hours: ${l(m[1])}`],
   [/^خامات خلصت أو قربت \((\d+)\): (.+)$/, (m, l) => `Ingredients out or running low (${m[1]}): ${l(m[2])}`],
@@ -91,22 +92,35 @@ const PATTERNS = [
 
 function translator(dict) {
   const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const keys = Object.keys(dict).sort((a, b) => b.length - a.length);
+  const isTemplate = (k) => /\{\d\}/.test(k);
+  const words = (k) => k.replace(/\{\d\}/g, '').length;
+  const keys = Object.keys(dict).filter((k) => !isTemplate(k)).sort((a, b) => b.length - a.length);
+  // «في {0} أوردر»: جملة فيها أرقام أو أسماء. الأطول كلاماً ثابتاً بتتجرّب الأول
+  const templates = Object.keys(dict).filter(isTemplate).sort((a, b) => words(b) - words(a)).map((k) => ({
+    re: new RegExp(`^${escape(k).replace(/\\\{(\d)\\\}/g, '([\\s\\S]*?)')}$`), order: k.match(/\{\d\}/g), to: dict[k],
+  }));
   const pattern = new RegExp(`(?<![\\u0621-\\u0652])(${keys.map(escape).join('|')})(?![\\u0621-\\u0652])`, 'g');
-  return (text) => {
+  const translate = (text) => {
     const core = text.trim();
     if (!core || (!ARABIC.test(core) && core !== '،')) return text;
     const loose = (x) => x.replace(pattern, (m) => dict[m]);
-    if (!dict[core]) {
+    if (dict[core] === undefined) {
       for (const [re, fn] of PATTERNS) {
         const m = core.match(re);
-        if (m) return text.replace(core, () => fn(m, loose));
+        if (m) return text.replace(core, () => fn(m, translate));
+      }
+      for (const { re, order, to } of templates) {
+        const m = core.match(re);
+        if (m) return text.replace(core, () => to.replace(/\{\d\}/g, (p) => translate(m[order.indexOf(p) + 1])));
       }
     }
     const out = dict[core] ?? loose(core);
-    // لو فضل عربي يبقى ده كلام المستخدم (اسم أو ملاحظة) فنسيبه زي ما هو
-    return ARABIC.test(out) ? text : text.replace(core, () => out);
+    if (!ARABIC.test(out) || dict[core] !== undefined) return text.replace(core, () => out);
+    // لو فضل عربي يبقى فيه كلام المستخدم (اسم أو ملاحظة): نترجم اللي حواليه ونسيبه زي ما هو
+    const sep = [' — ', '، ', ' · ', ': '].find((x) => core.includes(x));
+    return sep ? text.replace(core, () => core.split(sep).map(translate).join(sep === '، ' ? ', ' : sep)) : text;
   };
+  return translate;
 }
 
 export function toggleLang() {
@@ -130,7 +144,8 @@ export async function startI18n({ floating = false } = {}) {
     document.documentElement.lang = 'en';
     document.documentElement.dir = 'ltr';
     current = translator({ ...ui, ...(await productNames()) });
-    t = (text) => simple(current(text));
+    // السهم «قديم ← جديد» بيتقلب مع اتجاه الكتابة
+    t = (text) => simple(current(text)).replace(/(\S) ← /g, '$1 → ').replace('◂', '▸');
   }
   const apply = (node) => {
     if (node.nodeType === Node.TEXT_NODE) {

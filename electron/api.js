@@ -646,7 +646,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
           moveStock(ing.id, -ing.qty * item.qty, { orderId });
         }
         run('UPDATE order_items SET cost=? WHERE id=?', money(itemCost), item.id);
-        cost += itemCost;
+        cost += money(itemCost); // علشان تكلفة الأوردر تساوي مجموع أصنافه بالظبط
       }
       for (const p of lines) run('INSERT INTO payments (order_id, method, amount, photo) VALUES (?,?,?,?)', orderId, p.method, p.amount, p.method === 'كاش' ? null : proof(p.photo, 'payment', WALLETS.includes(p.method)));
       run("UPDATE orders SET status='paid', paid_at=?, subtotal=?, discount=?, hospitality=?, service=?, tax=?, event_fee=?, total=?, cost=?, shift_id=?, paid_by=? WHERE id=?",
@@ -656,7 +656,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
         run('UPDATE orders SET staff_id=? WHERE id=?', staff.id, orderId);
         log('ضيافة عاملين', `أوردر ${orderId}: ${staff.name} ${covered}${total ? ` والباقي ${total} اتدفع` : ''} (رصيده بعدها ${money(staff.remaining - covered)})`);
       } else if (hospitality) log('ضيافة', `أوردر ${orderId}: ${order.subtotal}`);
-      else if (disc && !saved) log('خصم', `أوردر ${orderId}: ${disc}${pct ? ` (${pct}%)` : ''} — ${reason}`);
+      else if (disc && !saved) log('خصم على أوردر', `أوردر ${orderId}: ${disc}${pct ? ` (${pct}%)` : ''} — ${reason}`);
       log('دفع', `أوردر ${orderId}: ${total}${fee ? ` منها رسوم حجز ${fee}` : ''} (${lines.map((p) => `${p.method} ${p.amount}`).join('، ')})`);
       return orderFull(orderId);
     })],
@@ -673,7 +673,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       if ((pct || flat) && !why) fail('اكتب سبب الخصم');
       run('UPDATE orders SET discount=?, discount_pct=?, discount_reason=? WHERE id=?', flat, pct || null, pct || flat ? why : null, orderId);
       const now = orderFull(orderId);
-      if (pct || flat) log('خصم', `أوردر ${orderId}: ${now.discount}${pct ? ` (${pct}%)` : ''} — ${why}`);
+      if (pct || flat) log('خصم على أوردر', `أوردر ${orderId}: ${now.discount}${pct ? ` (${pct}%)` : ''} — ${why}`);
       else if (order.discount) log('شيل خصم', `أوردر ${orderId}: كان ${order.discount}`);
       return now;
     })],

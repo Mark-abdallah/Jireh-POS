@@ -16,7 +16,7 @@ export default function InvoiceView({ id, onClose }) {
         <tbody>{o.items.map((i) => <tr key={i.id}><td>{i.name}<small>{i.options ? ` — ${i.options}` : ''}{i.note ? ` — ${i.note}` : ''}</small></td><td>{i.qty}</td><td>{fmt(i.price)}</td><td>{fmt(i.price * i.qty)}</td></tr>)}</tbody>
       </table>
       <div className="line"><span>المجموع</span><b>{fmt(o.subtotal)} ج</b></div>
-      {o.discount > 0 && <div className="line"><span>خصم{o.discount_pct ? ` ${o.discount_pct}%` : ''}{o.discount_reason ? ` — ${o.discount_reason}` : ''}</span><b>{fmt(o.discount)} ج</b></div>}
+      {o.discount > 0 && <div className="line"><span>الخصم{o.discount_pct ? ` ${o.discount_pct}%` : ''}{o.discount_reason ? ` — ${o.discount_reason}` : ''}</span><b>{fmt(o.discount)} ج</b></div>}
       {o.hospitality > 0 && <div className="line"><span>ضيافة</span><b>{fmt(o.hospitality)} ج</b></div>}
       {o.event_fee > 0 && <div className="line"><span>رسوم حجز ومناسبات{o.event ? ` — ${o.event.kind} (${o.event.customer})` : ''}</span><b>{fmt(o.event_fee)} ج</b></div>}
       {(o.service > 0 || o.tax > 0) && <div className="line"><span>الحساب بعد الخصم</span><b>{fmt(net)} ج</b></div>}
