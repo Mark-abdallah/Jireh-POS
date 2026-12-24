@@ -2,6 +2,13 @@
 const ExcelJS = require('exceljs');
 const { tx } = require('./db');
 
+const { simple } = require('./plain-text');
+// كل ملف بيطلع من البرنامج: نفس كلام الشاشة، من غير همزات
+async function save(wb, file) {
+  wb.eachSheet((ws) => ws.eachRow((row) => row.eachCell((cell) => { if (typeof cell.value === 'string') cell.value = simple(cell.value); })));
+  await wb.xlsx.writeFile(file);
+}
+
 function valueOf(cell) {
   let v = cell.value;
   if (v && typeof v === 'object') {
@@ -151,7 +158,7 @@ async function exportReport(report, file) {
     (report.salaries ?? []).map((s) => [s.month, s.name, s.job, s.base, s.bonus, s.deductions, s.advance, s.net, s.method, s.at, s.note]));
   sheet('الإيجارات', ['الشهر', 'البيان', 'المؤجر', 'المبلغ', 'الدفع', 'تاريخ الدفع', 'ملاحظة'],
     (report.rents ?? []).map((r) => [r.month, r.title, r.landlord, r.amount, r.method, r.at, r.note]));
-  await wb.xlsx.writeFile(file);
+  await save(wb, file);
 }
 
 // ورقة الجرد: بتطلع بالخامات ورصيد البرنامج، وبتتملى في عمود "الرصيد الفعلي" وترجع تاني
@@ -162,7 +169,7 @@ async function exportCount(rows, file) {
   rows.forEach((r) => ws.addRow([r.id, r.name, r.unit || '', r.stock, r.actual ?? '', '']));
   [8, 30, 10, 16, 16, 24].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
   ws.getColumn(5).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF6D5' } };
-  await wb.xlsx.writeFile(file);
+  await save(wb, file);
 }
 
 async function readCount(file) {
@@ -250,7 +257,7 @@ async function exportSales(data, file, readPhoto) {
   });
   if (data.expenses.length) sum(we, 2, data.expenses.length + 1, [4], 'الإجمالي');
   for (const w of [ws, wm, wp, we]) w.eachRow((r) => { r.alignment = { vertical: 'middle', wrapText: true }; });
-  await wb.xlsx.writeFile(file);
+  await save(wb, file);
 }
 
 // أي جدول (زي سجل العمليات) لملف Excel: ورقة لكل جدول
@@ -263,7 +270,7 @@ async function exportTables(doc, file) {
     ws.columns.forEach((c, i) => { c.width = Math.min(70, Math.max(12, ...[t.headers[i], ...t.rows.slice(0, 300).map((r) => r[i])].map((v) => String(v ?? '').length + 3))); });
     ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: t.headers.length } };
   }
-  await wb.xlsx.writeFile(file);
+  await save(wb, file);
 }
 
 module.exports = { exportTables, importWorkbook, importPreps, exportReport, exportCount, readCount, exportSales };

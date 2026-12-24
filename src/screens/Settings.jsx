@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { PasswordInput, Field, Modal, call, useUi } from '../ui';
+import { PasswordInput, Field, Modal, call, useUi, matches, simple } from '../ui';
 
 function General() {
   const { run, toast } = useUi();
@@ -83,16 +83,16 @@ function Products() {
       <table>
         <thead><tr><th>المنتج</th><th>القسم</th><th>السعر</th><th>ظاهر</th><th /></tr></thead>
         <tbody>
-          {list.filter((p) => p.name.includes(search)).map((p) => (
+          {list.filter((p) => matches(p.name, search)).map((p) => (
             <tr key={p.id}><td>{p.name}</td><td>{p.category}</td><td>{p.price || '—'}</td><td>{p.active ? 'أيوه' : 'لأ'}</td><td><button onClick={() => setEdit(p)}>تعديل</button></td></tr>
           ))}
         </tbody>
       </table>
       {edit && (
         <Modal title="المنتج" onClose={() => setEdit(null)}>
-          <Field label="الاسم" value={edit.name} onChange={set('name')} />
+          <Field label="الاسم" value={simple(edit.name)} onChange={set('name')} />
           <Field label="الاسم بالإنجليزي" value={edit.name_en || ''} onChange={set('name_en')} />
-          <Field label="القسم" value={edit.category} onChange={set('category')} />
+          <Field label="القسم" value={simple(edit.category)} onChange={set('category')} />
           <Field label="السعر" type="number" min="0" value={edit.price} onChange={set('price')} />
           <label className="check"><input type="checkbox" checked={!!edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked ? 1 : 0 })} /> ظاهر في المنيو</label>
           <button className="primary" onClick={() => run(async () => { await call('saveProduct', edit); setEdit(null); load(); })}>حفظ</button>
@@ -117,9 +117,9 @@ function Stock() {
       <table>
         <thead><tr><th>الخامة</th><th>الوحدة</th><th>الرصيد</th><th>حد الطلب</th><th>سعر الوحدة</th><th /></tr></thead>
         <tbody>
-          {list.filter((i) => i.name.includes(search) || i.orig?.includes(search)).map((i) => (
+          {list.filter((i) => matches(`${i.name} ${i.orig || ''}`, search)).map((i) => (
             <tr key={i.id} className={Number(i.reorder_level) > 0 && Number(i.stock) <= Number(i.reorder_level) ? 'low' : ''}>
-              <td><input value={i.name} onChange={(e) => change(i.id, 'name', e.target.value)} /></td><td>{i.unit}</td>
+              <td><input value={simple(i.name)} onChange={(e) => change(i.id, 'name', e.target.value)} /></td><td>{i.unit}</td>
               {['stock', 'reorder_level', 'unit_cost'].map((k) => (
                 <td key={k}><input type="number" step="any" value={i[k]} onChange={(e) => change(i.id, k, e.target.value)} /></td>
               ))}

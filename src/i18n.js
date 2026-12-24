@@ -2,6 +2,8 @@
 import ui from './en.json';
 
 const ARABIC = /[\u0621-\u064A]/;
+// الكلام على الشاشة بألف من غير همزة ومن غير تشكيل. الداتا المتسجلة بتفضل زي ما هي
+export const simple = (text) => String(text ?? '').replace(/[أإآ]/g, 'ا').replace(/[\u064B-\u0652]/g, '');
 let current = null;
 // ترجمة نص لوحده (للطباعة): في العربي بيرجع زي ما هو
 export const tr = (text) => (current && typeof text === 'string' ? current(text) : text);
@@ -123,16 +125,19 @@ function addSwitch() {
 
 export async function startI18n({ floating = false } = {}) {
   if (floating) addSwitch();
-  if (lang !== 'en') return;
-  document.documentElement.lang = 'en';
-  document.documentElement.dir = 'ltr';
-  const t = translator({ ...ui, ...(await productNames()) });
-  current = t;
+  let t = simple;
+  if (lang === 'en') {
+    document.documentElement.lang = 'en';
+    document.documentElement.dir = 'ltr';
+    current = translator({ ...ui, ...(await productNames()) });
+    t = (text) => simple(current(text));
+  }
   const apply = (node) => {
     if (node.nodeType === Node.TEXT_NODE) {
       const parent = node.parentElement;
-      if (!parent || parent.dataset.keep) return;
-      const next = t(node.nodeValue);
+      if (!parent) return;
+      // data-keep: أسماء بتفضل من غير ترجمة
+      const next = parent.dataset.keep ? simple(node.nodeValue) : t(node.nodeValue);
       if (next === node.nodeValue) return;
       // الاختيار من غير value قيمته هي نصه، فنثبّت العربي قبل الترجمة
       if (parent.tagName === 'OPTION' && !parent.hasAttribute('value')) parent.setAttribute('value', node.nodeValue);
@@ -140,7 +145,7 @@ export async function startI18n({ floating = false } = {}) {
       return;
     }
     if (node.nodeType !== Node.ELEMENT_NODE) return;
-    for (const name of ['placeholder', 'title']) {
+    for (const name of ['placeholder', 'title', 'label']) {
       const value = node.getAttribute(name);
       if (value && t(value) !== value) node.setAttribute(name, t(value));
     }
@@ -148,5 +153,5 @@ export async function startI18n({ floating = false } = {}) {
   };
   apply(document.body);
   new MutationObserver((changes) => changes.forEach((c) => (c.type === 'childList' ? c.addedNodes.forEach(apply) : apply(c.target))))
-    .observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title'] });
+    .observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title', 'label'] });
 }

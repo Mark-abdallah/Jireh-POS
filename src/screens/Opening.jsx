@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { call, fmt, useUi } from '../ui';
+import { call, fmt, useUi, matches } from '../ui';
 import { Loader } from '../Logo';
 import Settings from './Settings';
 import Hr from './Hr';
@@ -66,7 +66,7 @@ function OpeningCount({ user, onDone, onLogout, embedded }) {
   const has = (r) => actual[r.id] !== undefined && actual[r.id] !== '';
   const done = rows.filter(has).length;
   const value = rows.filter(has).reduce((s, r) => s + Number(actual[r.id]) * r.unit_cost, 0);
-  const shown = rows.filter((r) => r.name.includes(search));
+  const shown = rows.filter((r) => matches(r.name, search));
   const next = (e, i) => {
     if (e.key !== 'Enter') return;
     e.preventDefault();

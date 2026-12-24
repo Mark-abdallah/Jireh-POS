@@ -3,7 +3,7 @@ import { Loader } from '../Logo';
 import Pricing from './Pricing';
 import { Count, Prices, WasteErrors, WasteExpiry } from './Inventory';
 import { useEffect, useState } from 'react';
-import { Field, Modal, call, fmt, useUi } from '../ui';
+import { Field, Modal, call, fmt, useUi, matches, simple } from '../ui';
 
 const UNITS = ['جرام', 'مل', 'قطعة', 'فتلة', 'معلقة', 'علبة'];
 
@@ -94,7 +94,7 @@ export default function Recipes({ sub }) {
           <table>
             <thead><tr><th>المنتج</th><th>English</th><th>القسم</th><th>المكونات</th><th /></tr></thead>
             <tbody>
-              {data.products.filter((p) => p.name.includes(search) || p.nameEn.toLowerCase().includes(search.toLowerCase())).map((p) => (
+              {data.products.filter((p) => matches(`${p.name} ${p.nameEn || ''}`, search)).map((p) => (
                 <tr key={p.id}><td>{p.name}</td><td dir="ltr" data-keep="1">{p.nameEn}</td><td>{p.category}</td><td>{data.recipes.filter((r) => r.id === p.id).length}</td><td><button onClick={() => openRecipe(p)}>تعديل الوصفة</button></td></tr>
               ))}
             </tbody>
@@ -146,7 +146,7 @@ export default function Recipes({ sub }) {
         <Modal title={edit.title} wide onClose={() => setEdit(null)}>
           {edit.kind === 'new' && (
             <div className="new-recipe">
-              <Field label="الاسم بالعربي" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
+              <Field label="الاسم بالعربي" value={simple(edit.name)} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
               <Field label="الاسم بالإنجليزي" dir="ltr" value={edit.nameEn} onChange={(e) => setEdit({ ...edit, nameEn: e.target.value })} />
               <Field label="القسم" list="recipe-categories" value={edit.category} placeholder="اختار أو اكتب قسم جديد" onChange={(e) => setEdit({ ...edit, category: e.target.value })} />
               <datalist id="recipe-categories">{[...new Set(data.products.map((p) => p.category))].map((c) => <option key={c} value={c} />)}</datalist>
@@ -170,7 +170,7 @@ export default function Recipes({ sub }) {
       )}
       {ingredient && (
         <Modal title="خامة جديدة" onClose={() => setIngredient(null)}>
-          <Field label="الاسم" value={ingredient.name} onChange={(e) => setIngredient({ ...ingredient, name: e.target.value })} />
+          <Field label="الاسم" value={simple(ingredient.name)} onChange={(e) => setIngredient({ ...ingredient, name: e.target.value })} />
           <label className="field"><span>الوحدة</span>
             <select value={ingredient.unit} onChange={(e) => setIngredient({ ...ingredient, unit: e.target.value })}>
               {['جرام', 'مل', 'قطعة', 'فتلة', 'معلقة', 'علبة'].map((u) => <option key={u}>{u}</option>)}

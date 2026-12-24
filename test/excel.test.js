@@ -64,9 +64,9 @@ test('sales sheet: a row per order, a column per payment method, receipt photos 
   assert.deepEqual(wb.worksheets.map((w) => w.name), ['المبيعات', 'طرق الدفع', 'الأصناف', 'المصروفات والمشتريات']);
   const ws = wb.getWorksheet('المبيعات');
   const head = ws.getRow(1).values.slice(1);
-  for (const m of ['كاش', 'فيزا', 'إنستاباي', 'فودافون كاش', 'صور الدفع']) assert.ok(head.includes(m), m);
+  for (const m of ['كاش', 'فيزا', 'انستاباي', 'فودافون كاش', 'صور الدفع']) assert.ok(head.includes(m), m);
   const col = (name) => head.indexOf(name) + 1;
-  assert.equal(ws.getRow(3).getCell(col('إنستاباي')).value, 60);
+  assert.equal(ws.getRow(3).getCell(col('انستاباي')).value, 60);
   assert.equal(ws.getRow(2).getCell(col('كاش')).value, 100);
   assert.match(ws.getRow(4).getCell(col('المدفوع')).value.formula, /^SUM/);
   assert.equal(ws.getImages().length, 1);

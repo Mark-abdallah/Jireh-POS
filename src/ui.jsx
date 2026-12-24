@@ -30,6 +30,10 @@ export function arabicValidation() {
   document.addEventListener('input', clear, true);
   document.addEventListener('change', clear, true);
 }
+// البحث ميفرقش بين أ وإ وآ وا، ولا ة وه، ولا ى وي، ولا الكابيتال: "ايس تي" بتلاقي "آيس تي"
+const plain = (text) => String(text ?? '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\u064B-\u0652\u0640]/g, '');
+export { simple } from './i18n';
+export const matches = (text, search) => { const hay = plain(text); return plain(search).split(/\s+/).every((word) => hay.includes(word)); };
 export const fmt = (v) => (Math.round((Number(v) || 0) * 100) / 100).toLocaleString('en-US');
 export const today = () => new Date().toLocaleDateString('en-CA');
 // المستخدم يقدر يعمل الحاجة دي؟ (من شاشة الصلاحيات)

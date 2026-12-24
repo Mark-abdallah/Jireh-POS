@@ -1,6 +1,6 @@
 import { Loader } from '../Logo';
 import { useEffect, useRef, useState } from 'react';
-import { Field, Modal, call, fmt, today, useUi } from '../ui';
+import { Field, Modal, call, fmt, today, useUi, matches } from '../ui';
 
 const price = (v) => (v === null || v === undefined ? '—' : `${Math.round(v * 10000) / 10000}`);
 
@@ -28,7 +28,7 @@ export function Count() {
   // فرق كبير: أكتر من النسبة المتحددة من رصيد البرنامج (أو رصيد البرنامج صفر والفعلي مش صفر)
   const big = (r) => has(r) && Math.abs(diff(r)) > 1e-9 && (r.stock > 0 ? Math.abs(diff(r)) / r.stock * 100 > limit : true);
   const toCheck = counted.filter((r) => big(r) && confirmed[r.id] !== actual[r.id]);
-  const rows = data.rows.filter((r) => r.name.includes(search));
+  const rows = data.rows.filter((r) => matches(r.name, search));
   const setValue = (id, v) => setActual((a) => ({ ...a, [id]: v }));
   const next = (e, i) => {
     if (e.key !== 'Enter') return;
@@ -135,7 +135,7 @@ export function Prices() {
         <table>
           <thead><tr><th>الخامة</th><th>السعر الحالي</th><th>السعر السابق</th><th>آخر شراء</th><th>سعر آخر شراء</th><th>سعر الشراء اللي قبله</th><th /></tr></thead>
           <tbody>
-            {rows.filter((r) => r.name.includes(search)).map((r) => (
+            {rows.filter((r) => matches(r.name, search)).map((r) => (
               <tr key={r.id}>
                 <td>{r.name} <small>({r.unit})</small></td>
                 <td><b>{price(r.unit_cost)}</b></td>

@@ -145,9 +145,11 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     order.event = events.forOrder(order);
     if (order.status === 'open' || order.status === 'hosp') {
       order.event_fee = order.event?.fee || 0;
-      Object.assign(order, chargesOf(order.type, order.subtotal, order.event_fee));
+      // الخصم المتسجل على الأوردر قبل الطباعة: النسبة بتتحسب من جديد لو الأصناف اتغيرت
+      order.discount = order.status === 'hosp' ? 0 : order.discount_pct ? money((order.subtotal * order.discount_pct) / 100) : Math.min(order.discount || 0, order.subtotal);
+      Object.assign(order, chargesOf(order.type, money(order.subtotal - order.discount), order.event_fee));
     }
-    order.due = order.status === 'paid' ? order.total : money(order.subtotal + order.event_fee + order.service + order.tax);
+    order.due = order.status === 'paid' ? order.total : money(order.subtotal - (order.discount || 0) + order.event_fee + order.service + order.tax);
     if (!isBoss()) {
       delete order.cost;
       order.items.forEach((i) => delete i.cost);
@@ -619,11 +621,13 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
         covered = money(Math.min(order.subtotal, staff.remaining));
       } else if (hospitality) covered = order.subtotal;
       // الخصم بالجنيه أو بنسبة من الفاتورة، ولازم يتكتب سببه
-      const pct = covered ? 0 : amountOf(discountPct || 0, 'نسبة الخصم');
+      // من غير خصم جديد: بيتاخد المتسجل على الأوردر، اللي اتطبع للعميل
+      const saved = !covered && !Number(discountPct || 0) && !Number(discount || 0) && order.discount > 0;
+      const pct = covered ? 0 : saved ? order.discount_pct || 0 : amountOf(discountPct || 0, 'نسبة الخصم');
       if (pct > 100) fail('نسبة الخصم من 0 لـ 100%');
-      const disc = covered ? 0 : pct ? money((order.subtotal * pct) / 100) : amountOf(discount, 'الخصم');
-      const reason = String(discountReason || '').trim();
-      if ((disc || (hospitality && !staff)) && !can('discount')) fail('الخصم والضيافة من المدير');
+      const disc = covered ? 0 : saved ? order.discount : pct ? money((order.subtotal * pct) / 100) : amountOf(discount, 'الخصم');
+      const reason = saved ? order.discount_reason : String(discountReason || '').trim();
+      if (((disc && !saved) || (hospitality && !staff)) && !can('discount')) fail('الخصم والضيافة من المدير');
       if (disc && !reason) fail('اكتب سبب الخصم');
       if (disc > order.subtotal) fail('الخصم أكبر من الأوردر');
       const net = money(order.subtotal - covered - disc);
@@ -647,14 +651,31 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       for (const p of lines) run('INSERT INTO payments (order_id, method, amount, photo) VALUES (?,?,?,?)', orderId, p.method, p.amount, p.method === 'كاش' ? null : proof(p.photo, 'payment', WALLETS.includes(p.method)));
       run("UPDATE orders SET status='paid', paid_at=?, subtotal=?, discount=?, hospitality=?, service=?, tax=?, event_fee=?, total=?, cost=?, shift_id=?, paid_by=? WHERE id=?",
         stamp(), order.subtotal, disc, covered, service, tax, fee, total, money(cost), currentShift().id, user.name, orderId);
-      if (disc) run('UPDATE orders SET discount_reason=?, discount_pct=? WHERE id=?', reason, pct || null, orderId);
+      run('UPDATE orders SET discount_reason=?, discount_pct=? WHERE id=?', disc ? reason : null, disc && pct ? pct : null, orderId);
       if (staff) {
         run('UPDATE orders SET staff_id=? WHERE id=?', staff.id, orderId);
         log('ضيافة عاملين', `أوردر ${orderId}: ${staff.name} ${covered}${total ? ` والباقي ${total} اتدفع` : ''} (رصيده بعدها ${money(staff.remaining - covered)})`);
       } else if (hospitality) log('ضيافة', `أوردر ${orderId}: ${order.subtotal}`);
-      else if (disc) log('خصم', `أوردر ${orderId}: ${disc}${pct ? ` (${pct}%)` : ''} — ${reason}`);
+      else if (disc && !saved) log('خصم', `أوردر ${orderId}: ${disc}${pct ? ` (${pct}%)` : ''} — ${reason}`);
       log('دفع', `أوردر ${orderId}: ${total}${fee ? ` منها رسوم حجز ${fee}` : ''} (${lines.map((p) => `${p.method} ${p.amount}`).join('، ')})`);
       return orderFull(orderId);
+    })],
+    // خصم على الأوردر قبل طباعة الحساب: نسبة أو مبلغ بسببه، وصفر = شيل الخصم
+    setOrderDiscount: ['manager', ({ orderId, discount = 0, discountPct = 0, reason }) => tx(db, () => {
+      openOrder(orderId);
+      const order = orderFull(orderId);
+      const pct = amountOf(discountPct || 0, 'نسبة الخصم');
+      if (pct > 100) fail('نسبة الخصم من 0 لـ 100%');
+      const flat = pct ? 0 : amountOf(discount || 0, 'الخصم');
+      if (flat > order.subtotal) fail(`الخصم (${flat}) أكبر من الأصناف (${order.subtotal})`);
+      const why = String(reason || '').trim();
+      if ((pct || flat) && !order.items.length) fail('الأوردر لسه مفيهوش أصناف يتعمل عليها خصم');
+      if ((pct || flat) && !why) fail('اكتب سبب الخصم');
+      run('UPDATE orders SET discount=?, discount_pct=?, discount_reason=? WHERE id=?', flat, pct || null, pct || flat ? why : null, orderId);
+      const now = orderFull(orderId);
+      if (pct || flat) log('خصم', `أوردر ${orderId}: ${now.discount}${pct ? ` (${pct}%)` : ''} — ${why}`);
+      else if (order.discount) log('شيل خصم', `أوردر ${orderId}: كان ${order.discount}`);
+      return now;
     })],
     // رسوم حجز أو مناسبة على الفاتورة: بتتضاف أو تتشال قبل الدفع
     setOrderEvent: ['cashier', ({ orderId, eventId }) => tx(db, () => {
@@ -969,7 +990,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     })],
     alerts: [['cashier', 'hr'], () => alertList()],
     clearAlert: [['cashier', 'hr'], ({ key }) => { const i = flags.findIndex((f) => f.key === key); if (i >= 0) flags.splice(i, 1); }],
-    markBilled: ['cashier', ({ orderId }) => { openOrder(orderId); run('UPDATE orders SET billed=? WHERE id=?', stamp(), orderId); log('طباعة الحساب', `أوردر ${orderId}: ${orderFull(orderId).due}`); }],
+    markBilled: ['cashier', ({ orderId }) => { openOrder(orderId); const { due } = orderFull(orderId); run('UPDATE orders SET billed=?, billed_total=? WHERE id=?', stamp(), due, orderId); log('طباعة الحساب', `أوردر ${orderId}: ${due}`); }],
     dayReport: ['cashier', ({ shiftId }) => {
       const s = shiftSummary(shiftId);
       if (!s.id) fail('اليوم مش موجود');

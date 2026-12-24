@@ -1,7 +1,7 @@
 // الحجوزات والمناسبات: حجز ترابيزات بوقت، والسعر بيتحسب لوحده من التسعيرة، والاتفاق في الملاحظات
 import { useEffect, useState } from 'react';
 import { Loader } from '../Logo';
-import { Field, Modal, call, can, fmt, today, useUi } from '../ui';
+import { Field, Modal, call, can, fmt, today, useUi, matches, simple } from '../ui';
 
 const EMPTY = { kind: '', customer: '', phone: '', day: today(), time: '18:00', hours: '3', tables: [], guests: '', cake: false, food: false, fee: '', minPerson: '', note: '' };
 const span = (e) => `${e.starts_at.slice(0, 10)} — ${e.starts_at.slice(11)} لـ ${e.ends_at.slice(11)}`;
@@ -76,7 +76,7 @@ function PricingForm({ data, onDone, onClose }) {
           <tbody>
             {kinds.map((k, i) => (
               <tr key={i}>
-                <td><input value={k.name} onChange={(e) => put(i, 'name', e.target.value)} /></td>
+                <td><input value={simple(k.name)} onChange={(e) => put(i, 'name', e.target.value)} /></td>
                 {keys.map((r) => <td key={r}><input className="num-in" type="number" min="0" step="any" value={k[r]} onChange={(e) => put(i, r, e.target.value)} /></td>)}
                 <td><button className="danger" onClick={() => setKinds(kinds.filter((_, j) => j !== i))}>شيل</button></td>
               </tr>
@@ -102,7 +102,7 @@ export default function Events() {
   const load = () => run(async () => { setData(await call('events', past ? {} : { from: new Date(Date.now() - 86400000).toLocaleDateString('en-CA') })); setForm(null); setPricing(false); });
   useEffect(() => { load(); }, [past]);
   if (!data) return <Loader />;
-  const rows = data.rows.filter((e) => (past || e.status === 'active') && `${e.customer} ${e.phone} ${e.kind} ${e.note} ${e.starts_at}`.includes(search));
+  const rows = data.rows.filter((e) => (past || e.status === 'active') && matches(`${e.customer} ${e.phone} ${e.kind} ${e.note} ${e.starts_at}`, search));
   const live = rows.filter((e) => e.status === 'active');
   const edit = (e) => setForm({ id: e.id, kind: e.kind, customer: e.customer, phone: e.phone || '', day: e.starts_at.slice(0, 10), time: e.starts_at.slice(11), hours: String(e.hours), tables: e.tables, guests: String(e.guests), cake: !!e.cake, food: !!e.food, fee: String(e.fee), minPerson: String(e.min_person), note: e.note || '' });
   const cancel = async (e) => {

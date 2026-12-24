@@ -1,7 +1,7 @@
 // شؤون العاملين: الموظفين والهيكل، والإجازات وموافقاتها، وتقرير العاملين، والقواعد
 import { Loader } from '../Logo';
 import { useEffect, useState } from 'react';
-import { PasswordInput, Field, Modal, call, fmt, shrinkImage, today, useUi } from '../ui';
+import { PasswordInput, Field, Modal, call, fmt, shrinkImage, today, useUi, matches } from '../ui';
 
 export const SUBS = ['الموظفين والهيكل', 'الإجازات', 'تقرير العاملين', 'القواعد'];
 
@@ -57,7 +57,7 @@ function Employees() {
           <table className="data">
             <thead><tr><th>الاسم</th><th>الوظيفة</th><th>المدير المباشر</th><th>الميعاد</th><th>المرتب</th><th>ضيافة شهرية</th><th /></tr></thead>
             <tbody>
-              {list.filter((e) => `${e.name} ${e.job || ''}`.includes(search)).map((e) => (
+              {list.filter((e) => matches(`${e.name} ${e.job || ''}`, search)).map((e) => (
                 <tr key={e.id}>
                   <td>{e.name} {!e.hasPin && <small className="warn">(من غير رقم سري)</small>}</td><td>{e.job}</td><td>{e.manager || '—'}</td>
                   <td dir="ltr">{e.work_from} - {e.work_to}</td><td>{fmt(e.base_salary)}</td><td>{fmt(e.meal_allowance)}</td>

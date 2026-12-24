@@ -26,7 +26,8 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
     const quantity = amountOf(qty, 'الكمية');
     if (!quantity) fail('اكتب الكمية — رقم أكبر من صفر');
     const emp = employeeId ? get('SELECT id, name FROM employees WHERE id=? AND active=1', employeeId) || fail('الموظف مش موجود') : null;
-    if (kind === 'خطأ' && !emp) fail('اختار الموظف اللي حصل منه الهالك');
+    if (kind === 'خطأ' && !emp) fail(get('SELECT 1 FROM employees WHERE active=1') ? 'اختار الموظف اللي حصل منه الهالك' : 'مفيش موظفين متسجلين — سجّلهم من شؤون العاملين ← الموظفين والهيكل، أو اختار «هالك طبيعي»');
+    if (!productId && !ingredientId) fail('اختار الصنف من القايمة الأول');
     let item; let unit; let cost = 0; let sale = 0;
     const lines = [];
     if (productId) {

@@ -11,6 +11,7 @@ const os = require('node:os');
 const { createServer } = require('./server');
 const { explain } = require('./errors');
 const { labelOf } = require('./audit');
+const { simple } = require('./plain-text');
 
 let win;
 let db;
@@ -44,6 +45,7 @@ const PREVIEW_BAR = `<style>.pv{position:fixed;top:0;left:0;right:0;display:flex
 
 // preview: الطباعة اللي من الكاشير بتتعرض الأول. طلبات التابلت والموبايل بتتطبع على طول
 async function printHtml(html, printer, pageSize, preview = true, landscape = false) {
+  html = simple(html);
   const wide = pageSize === 'A4';
   const page = new BrowserWindow({
     show: false, title: 'معاينة الطباعة', width: wide ? (landscape ? 1220 : 900) : 430, height: 760, parent: preview ? win : undefined, modal: preview,
@@ -239,7 +241,7 @@ const native = {
     const found = {};
     const unknown = [];
     for (const r of await readCount(picked.filePaths[0])) {
-      const ing = rows.find((x) => x.id === r.id && (!r.name || x.name === r.name)) || rows.find((x) => x.name === r.name);
+      const ing = rows.find((x) => x.id === r.id && (!r.name || simple(x.name) === simple(r.name))) || rows.find((x) => simple(x.name) === simple(r.name || ''));
       if (!ing) unknown.push(r.name || String(r.id));
       else if (r.actual < 0) unknown.push(`${ing.name} (رقم بالسالب)`);
       else found[ing.id] = String(r.actual);

@@ -612,3 +612,43 @@ test('discount by percentage of the bill, reason required and kept on the invoic
   const paid = api.call('order', { id: o.id });
   assert.deepEqual([paid.discount, paid.discount_pct, paid.discount_reason, paid.total], [30, 15, 'اعتذار عن تأخير', 170]);
 });
+
+test('waste says what is missing: no item picked, or no employees registered yet', () => {
+  const db = openDb(':memory:');
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')").run();
+  db.exec("INSERT INTO products (id, name, price) VALUES (1, 'آيس تي', 50)");
+  const api = createApi(db);
+  api.call('setup', { name: 'محاسب', pin: '1234' });
+  api.call('login', { name: 'محاسب', pin: '1234' });
+  assert.throws(() => api.call('addWaste', { kind: 'طبيعي', qty: 1, note: 'وقع' }), { userMessage: 'اختار الصنف من القايمة الأول' });
+  assert.throws(() => api.call('addWaste', { kind: 'خطأ', productId: 1, qty: 1, note: 'وقع' }), (e) => /مفيش موظفين متسجلين/.test(e.userMessage));
+  assert.ok(api.call('addWaste', { kind: 'طبيعي', productId: 1, qty: 1, note: 'وقع' }).id);
+});
+
+test('discount saved on the order before printing: bill and payment are the same amount, and a change after printing is visible', () => {
+  const db = openDb(':memory:');
+  for (const k of ['requirePhotos', 'strongPasswords']) db.prepare("INSERT OR REPLACE INTO settings VALUES (?,'0')").run(k);
+  db.exec("INSERT INTO products (id, name, price) VALUES (1, 'لاتيه', 100)");
+  const api = createApi(db);
+  api.call('setup', { name: 'محاسب', pin: '1234' });
+  api.call('login', { name: 'محاسب', pin: '1234' });
+  api.call('saveUser', { name: 'كاشير', pin: '5555', role: 'cashier' });
+  api.call('saveSettings', { taxOn: '1', taxRate: '14' });
+  const { id } = api.call('newOrder', { type: 'تيك أواي' });
+  api.call('addItem', { orderId: id, productId: 1 });
+  assert.throws(() => api.call('setOrderDiscount', { orderId: id, discountPct: 10 }), (e) => /سبب الخصم/.test(e.userMessage));
+  assert.throws(() => api.call('setOrderDiscount', { orderId: id, discount: 101, reason: 'x' }), (e) => /أكبر من الأصناف/.test(e.userMessage));
+  assert.equal(api.call('setOrderDiscount', { orderId: id, discountPct: 10, reason: 'عميل دايم' }).due, 102.6);
+  api.call('markBilled', { orderId: id });
+  assert.equal(api.call('order', { id }).billed_total, 102.6);
+  // صنف زيادة بعد الطباعة: النسبة بتتحسب من جديد والمطبوع بيفضل معروف
+  api.call('login', { name: 'كاشير', pin: '5555' });
+  api.call('addItem', { orderId: id, productId: 1 });
+  const now = api.call('order', { id });
+  assert.deepEqual([now.discount, now.due, now.billed_total], [20, 205.2, 102.6]);
+  // الكاشير من غير صلاحية خصم بيحاسب على الخصم المتسجل بس
+  assert.throws(() => api.call('setOrderDiscount', { orderId: id, discountPct: 50, reason: 'x' }), (e) => /مش مسموح/.test(e.userMessage));
+  assert.throws(() => api.call('pay', { orderId: id, discountPct: 50, discountReason: 'x', payments: [{ method: 'كاش', amount: 114 }] }), (e) => /المدير/.test(e.userMessage));
+  const paid = api.call('pay', { orderId: id, payments: [{ method: 'كاش', amount: 205.2 }] });
+  assert.deepEqual([paid.total, paid.discount, paid.discount_pct, paid.discount_reason], [205.2, 20, 10, 'عميل دايم']);
+});

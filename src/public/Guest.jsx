@@ -1,7 +1,7 @@
 // منيو الزبون على موبايله بعد ما يصوّر كود الترابيزة
 import { Loader } from '../Logo';
 import { useEffect, useState } from 'react';
-import { Modal, fmt } from '../ui';
+import { Modal, fmt, matches } from '../ui';
 import { ask } from './api';
 
 // كل نص عربي وتحته الإنجليزي علشان الزبون
@@ -56,7 +56,7 @@ export default function Guest({ table, tableKey }) {
   const milks = [{ id: null, name: 'كامل الدسم', nameEn: 'Full-fat' }, ...menu.milks.filter((m) => m.name !== 'لبن كامل الدسم')];
   const sweeteners = [{ id: null, name: 'سكر بني', nameEn: 'Brown sugar' }, ...menu.sweeteners.filter((s) => s.name !== 'سكر بني')];
   const q = search.trim().toLowerCase();
-  const shown = q ? menu.products.filter((p) => `${p.name} ${p.nameEn || ''} ${p.category} ${menu.categoryEn[p.category] || ''}`.toLowerCase().includes(q)) : menu.products.filter((p) => p.category === current);
+  const shown = q ? menu.products.filter((p) => matches(`${p.name} ${p.nameEn || ''} ${p.category} ${menu.categoryEn[p.category] || ''}`, q)) : menu.products.filter((p) => p.category === current);
   const set = (key, value) => setPicking({ ...picking, [key]: value });
 
   const add = () => {

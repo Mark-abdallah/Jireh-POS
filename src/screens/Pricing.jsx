@@ -1,6 +1,6 @@
 import { Loader } from '../Logo';
 import { useEffect, useState } from 'react';
-import { Field, call, fmt, useUi } from '../ui';
+import { Field, call, fmt, useUi, matches } from '../ui';
 
 const STATUS_CLASS = { 'بالسالب': 'rejected', 'أقل من النسبة': 'pending', 'من غير وصفة': '', 'تمام': 'approved' };
 
@@ -27,7 +27,7 @@ export default function Pricing() {
     toast(active ? 'الرفع شغال' : 'رجعت الأسعار الأصلية');
     load();
   });
-  const rows = data.rows.filter((r) => (!search || `${r.name} ${r.nameEn}`.toLowerCase().includes(search.toLowerCase())) && (!only || ['بالسالب', 'أقل من النسبة'].includes(r.status)));
+  const rows = data.rows.filter((r) => (!search || matches(`${r.name} ${r.nameEn || ''}`, search)) && (!only || ['بالسالب', 'أقل من النسبة'].includes(r.status)));
   const bad = data.rows.filter((r) => ['بالسالب', 'أقل من النسبة'].includes(r.status)).length;
 
   return (
