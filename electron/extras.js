@@ -204,7 +204,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
       names: ['public', names],
       attendance: [['manager', 'hr'], attendanceMonth],
       attendancePhoto: [['manager', 'hr'], ({ id, which }) => {
-        const r = get('SELECT in_photo, out_photo FROM attendance WHERE id=?', id) || fail('مش موجود');
+        const r = get('SELECT in_photo, out_photo FROM attendance WHERE id=?', id) || fail('سجل الحضور ده مش موجود — ممكن يكون اتمسح، حدّث الصفحة وجرّب تاني');
         const file = which === 'out' ? r.out_photo : r.in_photo;
         return file ? photos.read(file) : null;
       }],

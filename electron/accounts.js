@@ -1,5 +1,6 @@
 // الشجرة المحاسبية البسيطة: 4 فروع بس (الإيرادات، تكلفة المبيعات، مصروفات ثابتة، مصروفات متغيرة)
 // كل حساب مربوط بقيوده: أرصدة الشجرة هي نفس أرقام قائمة الدخل. حسابات المصروفات بتتضاف وتتعدل وتتنقل وتتدمج من جوه البرنامج
+const { FEE_NAME } = require('./events');
 module.exports = ({ all, get, run, log, fail, money, tx, db, report, assetList }) => {
   const KINDS = { ثابت: 'fixed', متغير: 'variable' };
   // مرتبات وإيجار بيستخدمهم المرتبات والإيجارات، فبيتنقلوا بس من غير تغيير اسم ولا حذف
@@ -9,9 +10,10 @@ module.exports = ({ all, get, run, log, fail, money, tx, db, report, assetList }
   function accountTree({ from, to }) {
     const r = report({ from, to });
     const range = [from, to];
-    const revenue = all(`SELECT o.type AS name, COUNT(*) AS count, COALESCE(SUM(o.total - o.service - o.tax),0) AS balance
+    const revenue = all(`SELECT o.type AS name, COUNT(*) AS count, COALESCE(SUM(o.total - o.service - o.tax - o.event_fee),0) AS balance
       FROM orders o JOIN shifts s ON s.id=o.shift_id WHERE o.status='paid' AND s.business_date BETWEEN ? AND ? GROUP BY o.type ORDER BY balance DESC`, ...range)
       .map((x) => ({ ...x, key: `rev:${x.name}`, name: `مبيعات ${x.name}`, balance: money(x.balance), system: true }));
+    if (r.events) revenue.push({ key: 'rev-events', name: FEE_NAME, balance: money(r.events), system: true });
     if (r.assetGain) revenue.push({ key: 'asset:gain', name: 'ربح / خسارة بيع أصول', balance: money(r.assetGain), system: true });
     const cost = [
       { key: 'cost:materials', name: 'خامات (من الوصفات)', balance: money(r.cost), system: true },
@@ -50,8 +52,12 @@ module.exports = ({ all, get, run, log, fail, money, tx, db, report, assetList }
         WHERE e.voided=0 AND e.is_purchase=0 AND e.category=? AND s.business_date BETWEEN ? AND ? ORDER BY e.at DESC`, name, ...range).map(Object.values) };
     }
     if (type === 'rev') {
-      return { headers: ['الوقت', 'أوردر', 'الترابيزة', 'صافي المبيعات'], rows: all(`SELECT o.paid_at, '#' || o.id, COALESCE(o.table_no,''), ROUND(o.total - o.service - o.tax, 2) FROM orders o JOIN shifts s ON s.id=o.shift_id
+      return { headers: ['الوقت', 'أوردر', 'الترابيزة', 'صافي المبيعات'], rows: all(`SELECT o.paid_at, '#' || o.id, COALESCE(o.table_no,''), ROUND(o.total - o.service - o.tax - o.event_fee, 2) FROM orders o JOIN shifts s ON s.id=o.shift_id
         WHERE o.status='paid' AND o.type=? AND s.business_date BETWEEN ? AND ? ORDER BY o.paid_at DESC LIMIT 1000`, name, ...range).map(Object.values) };
+    }
+    if (key === 'rev-events') {
+      return { headers: ['الوقت', 'أوردر', 'المناسبة', 'صاحب الحجز', 'الرسوم'], rows: all(`SELECT o.paid_at, '#' || o.id, COALESCE(e.kind,''), COALESCE(e.customer,''), o.event_fee FROM orders o JOIN shifts s ON s.id=o.shift_id LEFT JOIN events e ON e.id=o.event_id
+        WHERE o.status='paid' AND o.event_fee>0 AND s.business_date BETWEEN ? AND ? ORDER BY o.paid_at DESC LIMIT 1000`, ...range).map(Object.values) };
     }
     if (key === 'dep:assets') {
       return { headers: ['الأصل', 'تاريخ الشراء', 'التكلفة', 'المدة (سنين)', 'الإهلاك الشهري', 'الحالة'], rows: assetList(to).map((a) => [a.name, a.bought_on, a.cost, a.life_years, a.monthly, a.status]) };
@@ -67,7 +73,7 @@ module.exports = ({ all, get, run, log, fail, money, tx, db, report, assetList }
       return { headers: ['الوقت', 'الخامة', 'رصيد البرنامج', 'الفعلي', 'قيمة الفرق'], rows: all(`SELECT c.at, i.name, c.system_qty, c.actual_qty, ROUND((c.actual_qty - c.system_qty) * c.unit_cost, 2) FROM stock_counts c
         JOIN ingredients i ON i.id=c.ingredient_id WHERE substr(c.at,1,10) BETWEEN ? AND ? ORDER BY c.at DESC`, ...range).map(Object.values) };
     }
-    return { headers: ['الصنف', 'الكمية', 'التكلفة'], rows: all(`SELECT i.name, SUM(i.qty), ROUND(SUM(i.cost * i.qty), 2) FROM order_items i JOIN orders o ON o.id=i.order_id JOIN shifts s ON s.id=o.shift_id
+    return { headers: ['الصنف', 'الكمية', 'التكلفة'], rows: all(`SELECT i.name, SUM(i.qty), ROUND(SUM(i.cost), 2) FROM order_items i JOIN orders o ON o.id=i.order_id JOIN shifts s ON s.id=o.shift_id
       WHERE o.status='paid' AND s.business_date BETWEEN ? AND ? GROUP BY i.name ORDER BY 3 DESC`, ...range).map(Object.values) };
   }
 

@@ -5,6 +5,31 @@ import { createContext, useContext, useEffect, useState } from 'react';
 export const Ui = createContext(null);
 export const useUi = () => useContext(Ui);
 export const call = (name, args) => window.pos.call(name, args);
+// أي خطأ من المتصفح نفسه (بالإنجليزي) بيتقال بالعربي، والرسايل العربي زي ما هي
+export function arabicError(e) {
+  const text = String(e?.message || e || '');
+  if (/[\u0621-\u064A]/.test(text)) return text.replace(/^Error invoking remote method '[^']*': (Error: )?/, '');
+  console.error(e);
+  if (/fetch|network|load failed/i.test(text)) return 'مفيش اتصال بجهاز الكاشير. اتأكد إن البرنامج مفتوح عليه وإنك على نفس الواي فاي';
+  if (/quota/i.test(text)) return 'مساحة التخزين على الجهاز ده خلصت. فضّي مساحة وجرّب تاني';
+  return `حصلت مشكلة في الشاشة دي. ارجع للشاشة اللي قبلها وجرّب تاني، ولو اتكررت ابعت صورة الرسالة للدعم (كود: ${text.slice(0, 120)})`;
+}
+
+// رسايل الخانات الناقصة أو الغلط: بتقول اسم الخانة والغلط فين بدل رسالة ويندوز الإنجليزي
+const fieldName = (el) => (el.closest('label')?.querySelector('span')?.textContent || el.placeholder || el.getAttribute('aria-label') || '').replace(/[*:]/g, '').trim();
+export function arabicValidation() {
+  document.addEventListener('invalid', (event) => {
+    const el = event.target;
+    const v = el.validity;
+    if (!v || (v.customError && Object.keys(ValidityState.prototype).filter((k) => v[k]).length === 1)) return;
+    const name = fieldName(el) ? `«${fieldName(el)}»` : 'الخانة دي';
+    el.setCustomValidity(v.valueMissing ? `${name} لازم تتكتب` : v.rangeUnderflow ? `${name} أقل رقم مسموح ${el.min}` : v.rangeOverflow ? `${name} أكبر رقم مسموح ${el.max}`
+      : v.badInput ? `${name} لازم تكون ${el.type === 'number' ? 'رقم' : 'تاريخ أو وقت صحيح'}` : v.stepMismatch ? `${name} الرقم ده مش مقبول` : v.tooLong || v.tooShort ? `${name} طولها مش مظبوط` : `${name} مكتوبة غلط`);
+  }, true);
+  const clear = (event) => event.target.setCustomValidity?.('');
+  document.addEventListener('input', clear, true);
+  document.addEventListener('change', clear, true);
+}
 export const fmt = (v) => (Math.round((Number(v) || 0) * 100) / 100).toLocaleString('en-US');
 export const today = () => new Date().toLocaleDateString('en-CA');
 // المستخدم يقدر يعمل الحاجة دي؟ (من شاشة الصلاحيات)

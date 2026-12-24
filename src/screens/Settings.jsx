@@ -41,7 +41,7 @@ function General() {
 function Taxes() {
   const { run, toast } = useUi();
   const [form, setForm] = useState(null);
-  useEffect(() => { run(async () => setForm({ serviceOn: '0', serviceRate: '', serviceTakeaway: '0', taxOn: '0', taxRate: '', taxOnService: '1', requirePhotos: '1', ...(await call('settings')) })); }, []);
+  useEffect(() => { run(async () => setForm({ serviceOn: '0', serviceRate: '', serviceTakeaway: '0', taxOn: '0', taxRate: '', taxOnService: '1', eventTaxed: '0', requirePhotos: '1', ...(await call('settings')) })); }, []);
   if (!form) return null;
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
   const flag = (key, label, fallbackOn = false) => (
@@ -57,6 +57,7 @@ function Taxes() {
       {flag('taxOn', 'شغّل الضريبة')}
       <Field label="نسبة الضريبة %" type="number" min="0" max="100" step="any" value={form.taxRate} onChange={set('taxRate')} />
       {flag('taxOnService', 'الضريبة تتحسب على المبلغ + الخدمة', true)}
+      {flag('eventTaxed', 'الخدمة والضريبة تتحسب على رسوم الحجوزات والمناسبات كمان')}
       <p className="muted-line">الأسعار في المنيو والإيصال بتتكتب إنها غير شاملة الضريبة والخدمة. لو قفلت الاتنين الجملة دي بتختفي.</p>
       <h3>إثبات المصروفات</h3>
       {flag('requirePhotos', 'لازم صورة الفاتورة أو الإيصال مع كل مصروف ومشتريات', true)}

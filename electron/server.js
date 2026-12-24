@@ -4,6 +4,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { explain } = require('./errors');
 
 // عمليات مينفعش تتعمل من برّه: أول تشغيل، والإعدادات (بتعيد تشغيل السيرفر نفسه)
 const DENIED = new Set(['setup', 'saveSettings']);
@@ -99,15 +100,17 @@ function createServer({ api, dist, printKitchen }) {
     });
     req.on('end', async () => {
       let reply;
+      let asked = '';
       try {
         const { name, args } = JSON.parse(body);
+        asked = name;
         const ip = req.socket.remoteAddress;
         reply = req.url === '/api/public'
           ? await handlePublic(ip, name, args || {})
           : await handle(ip, String(req.headers.authorization || ''), name, args || {});
       } catch (e) {
         if (!e.userMessage) console.error(e);
-        reply = { error: e.userMessage || 'حصل خطأ' };
+        reply = { error: explain(e, asked) };
       }
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(JSON.stringify(reply));
     });

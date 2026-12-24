@@ -24,7 +24,7 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
     if (!['خطأ', 'طبيعي', 'صلاحية'].includes(kind)) fail('اختار نوع الهالك');
     if (kind === 'صلاحية' && productId) fail('هالك الصلاحية للخامات بس — المشروب اختار له غلط موظف أو هالك طبيعي');
     const quantity = amountOf(qty, 'الكمية');
-    if (!quantity) fail('اكتب الكمية');
+    if (!quantity) fail('اكتب الكمية — رقم أكبر من صفر');
     const emp = employeeId ? get('SELECT id, name FROM employees WHERE id=? AND active=1', employeeId) || fail('الموظف مش موجود') : null;
     if (kind === 'خطأ' && !emp) fail('اختار الموظف اللي حصل منه الهالك');
     let item; let unit; let cost = 0; let sale = 0;
@@ -98,7 +98,7 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
         return { rows, byEmployee: Object.values(byEmployee).sort((a, b) => b.cost - a.cost), total: money(rows.reduce((s, w) => s + w.cost, 0)), charge: money(rows.reduce((s, w) => s + w.charge, 0)), rules: rules() };
       }],
       voidWaste: ['accountant', ({ id }) => tx(db, () => {
-        const w = get('SELECT * FROM waste WHERE id=? AND voided=0', id) || fail('مش موجود');
+        const w = get('SELECT * FROM waste WHERE id=? AND voided=0', id) || fail('سجل الهالك ده مش موجود — ممكن يكون اتمسح، حدّث الصفحة وجرّب تاني');
         if (w.adjustment_id) {
           const a = get('SELECT * FROM adjustments WHERE id=? AND voided=0', w.adjustment_id);
           if (a && get('SELECT 1 FROM salaries s JOIN expenses e ON e.id=s.expense_id WHERE e.voided=0 AND s.employee_id=? AND s.month=?', a.employee_id, a.month)) fail('الخصم اتحسب في مرتب اتصرف');
@@ -109,7 +109,7 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
         if (w.lot_id) run("UPDATE expiry_lots SET status='active', waste_id=NULL WHERE id=?", w.lot_id);
         log('إلغاء هالك', `${w.item} × ${w.qty}`);
       })],
-      deductWaste: ['accountant', ({ id, amount }) => tx(db, () => chargeRow(get('SELECT * FROM waste WHERE id=? AND voided=0', id) || fail('مش موجود'), amount))],
+      deductWaste: ['accountant', ({ id, amount }) => tx(db, () => chargeRow(get('SELECT * FROM waste WHERE id=? AND voided=0', id) || fail('سجل الهالك ده مش موجود — ممكن يكون اتمسح، حدّث الصفحة وجرّب تاني'), amount))],
       expiryLots: ['accountant', () => ({
         alertDays: rules().alertDays,
         lots: all("SELECT l.*, i.name, i.unit FROM expiry_lots l JOIN ingredients i ON i.id=l.ingredient_id WHERE l.status='active' ORDER BY l.expires_on").map((l) => ({ ...l, days: daysLeft(l.expires_on) })),
@@ -118,7 +118,7 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
       addLot: ['accountant', ({ ingredientId, qty, expiresOn, note }) => {
         get('SELECT 1 FROM ingredients WHERE id=?', ingredientId) || fail('اختار الخامة');
         const q = amountOf(qty, 'الكمية');
-        if (!q) fail('اكتب الكمية');
+        if (!q) fail('اكتب الكمية — رقم أكبر من صفر');
         if (!/^\d{4}-\d{2}-\d{2}$/.test(expiresOn || '')) fail('اختار تاريخ الانتهاء');
         run('INSERT INTO expiry_lots (ingredient_id, qty, expires_on, note, at, by) VALUES (?,?,?,?,?,?)', ingredientId, q, expiresOn, String(note || ''), stamp(), user().name);
         log('تاريخ انتهاء', `${get('SELECT name FROM ingredients WHERE id=?', ingredientId).name}: ${q} — ${expiresOn}`);

@@ -138,7 +138,7 @@ async function exportReport(report, file) {
   };
   sheet('الملخص', ['البند', 'القيمة'], [
     ['من', report.from], ['إلى', report.to], ['عدد الأوردرات', report.orders], ['إجمالي المبيعات', report.gross],
-    ['الخصومات', report.discount], ['الضيافة', report.hospitality], ['صافي المبيعات', report.net], ['التكلفة', report.cost],
+    ['الخصومات', report.discount], ['الضيافة', report.hospitality], ['رسوم حجز ومناسبات', report.events || 0], ['صافي المبيعات', report.net], ['التكلفة', report.cost],
     ['المصروفات', report.expenses], ['المشتريات', report.purchases], ['صافي الربح', report.profit],
     ['فرق الكاش', report.cashDiff], ['فرق الإلكتروني', report.electronicDiff],
     ...report.byMethod.map((m) => [`محصّل ${m.method}`, m.amount]),
@@ -217,17 +217,17 @@ async function exportSales(data, file, readPhoto) {
     row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF3E6D8' } };
   };
   const methods = data.methods;
-  const base = ['رقم الأوردر', 'اليوم', 'الوقت', 'النوع', 'الترابيزة', 'الويتر', 'الكاشير', 'الأصناف', 'الإجمالي', 'خصم', 'ضيافة', 'خدمة', 'ضريبة', 'المدفوع'];
-  const ws = sheet('المبيعات', [...base, ...methods, 'صور الدفع'], [10, 12, 8, 10, 9, 12, 12, 40, 11, 9, 9, 9, 9, 11, ...methods.map(() => 12), 18]);
+  const base = ['رقم الأوردر', 'اليوم', 'الوقت', 'النوع', 'الترابيزة', 'الويتر', 'الكاشير', 'الأصناف', 'الإجمالي', 'خصم', 'سبب الخصم', 'ضيافة', 'رسوم حجز', 'خدمة', 'ضريبة', 'المدفوع'];
+  const ws = sheet('المبيعات', [...base, ...methods, 'صور الدفع'], [10, 12, 8, 10, 9, 12, 12, 40, 11, 9, 18, 9, 10, 9, 9, 11, ...methods.map(() => 12), 18]);
   const photoCol = base.length + methods.length + 1;
   data.orders.forEach((o) => {
     const by = (m) => o.payments.filter((p) => p.method === m).reduce((s, p) => s + p.amount, 0) || null;
     const row = ws.addRow([o.id, o.business_date, String(o.paid_at || '').slice(11, 16), o.type, o.table_no || '', o.waiter || '', o.paid_by || '', o.items,
-      o.subtotal, o.discount || null, o.hospitality || null, o.service || null, o.tax || null, o.total, ...methods.map(by)]);
+      o.subtotal, o.discount || null, [o.discount_pct ? `${o.discount_pct}%` : '', o.discount_reason].filter(Boolean).join(' — '), o.hospitality || null, o.event_fee || null, o.service || null, o.tax || null, o.total, ...methods.map(by)]);
     // أكتر من صورة: الأولى جوه الخلية والباقي في الأعمدة اللي بعدها
     o.payments.filter((p) => p.photo).forEach((p, i) => picture(ws, p.photo, row.number, photoCol + i));
   });
-  if (data.orders.length) sum(ws, 2, data.orders.length + 1, Array.from({ length: 6 + methods.length }, (_, i) => 9 + i), 'الإجمالي');
+  if (data.orders.length) sum(ws, 2, data.orders.length + 1, [9, 10, ...Array.from({ length: 5 + methods.length }, (_, i) => 12 + i)], 'الإجمالي');
 
   // طرق الدفع لكل يوم
   const days = [...new Set(data.orders.map((o) => o.business_date))];
@@ -253,4 +253,17 @@ async function exportSales(data, file, readPhoto) {
   await wb.xlsx.writeFile(file);
 }
 
-module.exports = { importWorkbook, importPreps, exportReport, exportCount, readCount, exportSales };
+// أي جدول (زي سجل العمليات) لملف Excel: ورقة لكل جدول
+async function exportTables(doc, file) {
+  const wb = new ExcelJS.Workbook();
+  for (const t of doc.tables) {
+    const ws = wb.addWorksheet(String(t.title || 'تقرير').replace(/[\\/*?:[\]]/g, ' ').slice(0, 31), { views: [{ rightToLeft: true, state: 'frozen', ySplit: 1 }] });
+    ws.addRow(t.headers).font = { bold: true };
+    t.rows.forEach((r) => ws.addRow(r));
+    ws.columns.forEach((c, i) => { c.width = Math.min(70, Math.max(12, ...[t.headers[i], ...t.rows.slice(0, 300).map((r) => r[i])].map((v) => String(v ?? '').length + 3))); });
+    ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: t.headers.length } };
+  }
+  await wb.xlsx.writeFile(file);
+}
+
+module.exports = { exportTables, importWorkbook, importPreps, exportReport, exportCount, readCount, exportSales };

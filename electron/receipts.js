@@ -33,8 +33,9 @@ function customer(order, settings) {
   return page(`${logo(settings)}<div class="c">${esc(place(order))}</div>
 ${order.waiter ? `<div class="c">الويتر: ${esc(order.waiter)}</div>` : ''}<div class="c">فاتورة أوردر #${esc(order.id)} — ${esc(order.paid_at || order.created_at)}</div><hr><table>${rows}</table><hr><table>
 ${line('الإجمالي', n(order.subtotal))}
-${order.discount ? line('الخصم', n(order.discount)) : ''}
+${order.discount ? line(`الخصم${order.discount_pct ? ` ${esc(order.discount_pct)}%` : ''}`, n(order.discount)) : ''}
 ${order.hospitality ? line('ضيافة', n(order.hospitality)) : ''}
+${order.event_fee ? line(`رسوم حجز ومناسبات${order.event ? `<br><small>${esc(order.event.kind)} — ${esc(order.event.customer)}</small>` : ''}`, n(order.event_fee)) : ''}
 ${order.service ? line(`خدمة ${esc(settings.serviceRate)}%`, n(order.service)) : ''}
 ${order.tax ? line(`ضريبة ${esc(settings.taxRate)}%`, n(order.tax)) : ''}
 ${line('<b>المطلوب</b>', `<b>${n(order.due ?? (order.status === 'paid' ? order.total : order.subtotal))} ج</b>`, 'big')}
@@ -79,7 +80,7 @@ tr{break-inside:avoid}.cols{display:grid;grid-template-columns:1fr 1fr;gap:0 14p
 <header><div><h1>تقرير آخر اليوم</h1><div>التاريخ: ${esc(s.business_date)}</div><div>فتح: ${esc(s.opened_by)} — ${esc(s.opened_at)}</div>
 <div>${closed ? `قفل: ${esc(s.closed_by)} — ${esc(s.closed_at)}` : 'اليوم لسه مفتوح'}</div></div><img src="${LOGO}" alt=""></header>
 <div class="cols">
-<div>${table('المبيعات', ['البند', 'القيمة'], [['عدد الأوردرات', t.orders], ['إجمالي المبيعات', n(t.gross)], ['الخصومات', n(t.discount)], ['الضيافة', n(t.hospitality)], ['صافي المبيعات', n(t.net)], ...s.payments.map((p) => [`محصّل ${p.method}`, n(p.amount)])])}</div>
+<div>${table('المبيعات', ['البند', 'القيمة'], [['عدد الأوردرات', t.orders], ['إجمالي المبيعات', n(t.gross)], ['الخصومات', n(t.discount)], ['الضيافة', n(t.hospitality)], ...(t.events ? [['رسوم حجز ومناسبات', n(t.events)]] : []), ['صافي المبيعات', n(t.net)], ...s.payments.map((p) => [`محصّل ${p.method}`, n(p.amount)])])}</div>
 <div>${table('الدرج', ['البند', 'القيمة'], [['العهدة', n(s.opening_cash)], ['مبيعات كاش', n(s.cashSales)], ['مصروفات من الدرج', n(s.cashSpent)], ['المفروض كاش', n(s.expectedCash)], ['الفعلي كاش', closed ? n(s.actual_cash) : '—'], ['عجز / زيادة الكاش', diff(s.actual_cash, s.expected_cash)], ['المفروض إلكتروني', n(s.expectedElectronic)], ['الفعلي إلكتروني', closed ? n(s.actual_electronic) : '—'], ['عجز / زيادة الإلكتروني', diff(s.actual_electronic, s.expected_electronic)]])}</div>
 <div>${table('جرد الدرج بالفئات', ['الفئة', 'العدد', 'الإجمالي'], s.count.map(([d, c]) => [d, c, n(d * c)]))}</div>
 <div>${table('مصروفات الدرج', ['البند', 'المبلغ', 'بواسطة', 'ملاحظة'], s.expenses.map((e) => [e.category, n(e.amount), e.by, e.note]))}</div>
@@ -112,7 +113,7 @@ function daySlip(s, settings) {
   const t = s.totals;
   const closed = !!s.closed_at;
   return page(`${logo(settings)}<h1>ملخص اليوم</h1><div class="c">${esc(s.business_date)}<br>${closed ? `قفل: ${esc(s.closed_by)} — ${esc(s.closed_at)}` : 'اليوم لسه مفتوح'}</div>
-${part('المبيعات', [line('عدد الأوردرات', t.orders), line('إجمالي المبيعات', n(t.gross)), line('الخصومات', n(t.discount)), line('الضيافة', n(t.hospitality)), line('صافي المبيعات', n(t.net))])}
+${part('المبيعات', [line('عدد الأوردرات', t.orders), line('إجمالي المبيعات', n(t.gross)), line('الخصومات', n(t.discount)), line('الضيافة', n(t.hospitality)), ...(t.events ? [line('رسوم حجز ومناسبات', n(t.events))] : []), line('صافي المبيعات', n(t.net))])}
 ${part('المحصّل', s.payments.map((p) => line(p.method, n(p.amount))))}
 ${part('الدرج', [line('العهدة', n(s.opening_cash)), line('مبيعات كاش', n(s.cashSales)), line('مصروفات من الدرج', n(s.cashSpent)), line('المفروض كاش', n(s.expectedCash)),
     ...(closed ? [line('الفعلي كاش', n(s.actual_cash)), line('عجز / زيادة', n(s.actual_cash - s.expected_cash)), line('المفروض إلكتروني', n(s.expectedElectronic)), line('الفعلي إلكتروني', n(s.actual_electronic))] : [line('المفروض إلكتروني', n(s.expectedElectronic))])])}

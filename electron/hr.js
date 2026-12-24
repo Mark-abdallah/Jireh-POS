@@ -89,7 +89,7 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
     return { earned: money(earned), used: money(used) };
   }
   function allowance(employeeId, month = localDate().slice(0, 7)) {
-    const e = get('SELECT * FROM employees WHERE id=? AND active=1', employeeId) || fail('اختار الموظف');
+    const e = get('SELECT * FROM employees WHERE id=? AND active=1', employeeId) || fail('اختار الموظف من القايمة الأول');
     const days = workedDays(e.id, `${month}-01`, `${month}-31`);
     const { earned, used } = mealsIn(e, `${month}-01`, `${month}-31`);
     return { id: e.id, name: e.name, monthly: e.meal_allowance || 0, days, earned, used, remaining: money(Math.max(0, earned - used)) };
@@ -218,7 +218,7 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
         decide(leave, !!approve, user().name, note);
       })],
       addLeaveDesk: [['hr', 'accountant'], (args) => tx(db, () => {
-        const e = get('SELECT * FROM employees WHERE id=? AND active=1', Number(args.employeeId)) || fail('اختار الموظف');
+        const e = get('SELECT * FROM employees WHERE id=? AND active=1', Number(args.employeeId)) || fail('اختار الموظف من القايمة الأول');
         return addLeave(e, args, user().name, { byHr: true });
       })],
       leaveFileDesk: [['hr', 'accountant'], ({ leaveId }) => {

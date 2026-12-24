@@ -7,7 +7,7 @@ const { DatabaseSync } = require('node:sqlite');
 
 const OPERATIONS = ['order_items', 'payments', 'orders', 'shifts', 'stock_moves', 'expenses', 'purchase_lines', 'purchases', 'supplier_txns',
   'adjustments', 'salaries', 'rents', 'attendance', 'leaves', 'audit_log', 'owner_draws', 'waste', 'expiry_lots', 'payout_requests',
-  'stock_counts', 'price_history', 'batches'];
+  'stock_counts', 'price_history', 'batches', 'events'];
 
 // "المنيو بس": بيمسح كمان المستخدمين والموظفين والموردين والويترز وأنواع المصروفات والإعدادات،
 // ويفضل المنيو والوصفات والتحضيرات والخامات اللي الوصفات مبنية عليها. البرنامج بيفتح على شاشة أول تشغيل

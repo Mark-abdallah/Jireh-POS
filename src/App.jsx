@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PasswordInput, Ui, Modal, call, can } from './ui';
+import { PasswordInput, Ui, Modal, arabicError, call, can } from './ui';
 import { isTablet } from './transport';
 import Purchases from './screens/Purchases';
 import Hr, { SUBS as hrSubs } from './screens/Hr';
@@ -8,6 +8,7 @@ import Pos from './screens/Pos';
 import Expenses from './screens/Expenses';
 import Drawer from './screens/Drawer';
 import Waste from './screens/Waste';
+import Events from './screens/Events';
 import CashierReview from './screens/CashierReview';
 import { pageDoc } from './printPage';
 import Opening from './screens/Opening';
@@ -93,6 +94,7 @@ const ICONS = {
   settings: 'M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
   purchases: 'M3 4h2l2 11h11l2-8H6M9 20a1 1 0 1 0 0-.1M17 20a1 1 0 1 0 0-.1',
   hr: 'M12 3a3 3 0 1 0 0 .1M5 21v-3a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v3M12 14v7',
+  events: 'M3 5h18v16H3zM3 10h18M8 2v5M16 2v5M12 13v5M9.500 15.500h5',
   permissions: 'M12 2l8 4v6c0 5-3.5 9-8 10c-4.5-1-8-5-8-10V6zM9 12l2 2 4-4',
 };
 const Icon = ({ d }) => <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
@@ -108,6 +110,7 @@ const TABS = [
   { id: 'payroll', label: 'المرتبات والإيجارات', Screen: Payroll, subs: payrollSubs, feature: 'payroll_view' },
   { id: 'drawer', label: 'الدرج وتقفيل اليوم', Screen: Drawer, feature: 'drawer' },
   { id: 'waste', label: 'هالك', Screen: Waste, feature: 'waste_add' },
+  { id: 'events', label: 'الحجوزات والمناسبات', Screen: Events, feature: 'events' },
   { id: 'wasteReview', label: 'هالك الموظفين والخصم', Screen: WasteErrors, feature: 'waste' },
   { id: 'reports', label: 'التقارير', Screen: Reports, subs: reportSubs, feature: 'reports' },
   { id: 'hr', label: 'شؤون العاملين', Screen: Hr, subs: hrSubs, feature: 'employees' },
@@ -189,10 +192,12 @@ export default function App() {
   const toast = useCallback((text, error) => {
     setMessage({ text, error });
     if (error) beep();
-    setTimeout(() => setMessage(null), 3500);
+    // رسالة الخطأ بتفضل على قد ما تتقري
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => setMessage(null), error ? Math.min(15000, 3500 + String(text).length * 60) : 3500);
   }, []);
   const run = useCallback(async (fn) => {
-    try { return await fn(); } catch (e) { toast(e.message, true); return undefined; }
+    try { return await fn(); } catch (e) { toast(arabicError(e), true); return undefined; }
   }, [toast]);
   const prompt = useCallback((title, input = true) => new Promise((resolve) => setAsk({ title, input, resolve })), []);
   const ui = useMemo(() => ({ toast, run, prompt, user: status?.user }), [toast, run, prompt, status]);
@@ -278,7 +283,7 @@ export default function App() {
       ))}
       {(intro || !status) && <div className="splash" onClick={() => setIntro(false)}><Loader full /></div>}
       {ask && <AskModal ask={ask} done={(v) => { ask.resolve(v); setAsk(null); }} />}
-      {message && <div className={`toast${message.error ? ' error' : ''}`}>{message.text}</div>}
+      {message && <div className={`toast${message.error ? ' error' : ''}`} onClick={() => setMessage(null)}>{message.text}</div>}
     </Ui.Provider>
   );
 }

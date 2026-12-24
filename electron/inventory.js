@@ -63,7 +63,7 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
       })],
       // الجرد: الرصيد الفعلي اللي اتعد بيحل محل رصيد البرنامج، والفرق بيتسجل بقيمته
       applyCount: ['accountant', ({ rows }) => tx(db, () => {
-        if (!Array.isArray(rows)) fail('مفيش جرد');
+        if (!Array.isArray(rows)) fail('مفيش كميات في الجرد — اكتب الكميات الأول');
         const at = stamp();
         let n = 0;
         for (const r of rows) {
@@ -87,7 +87,7 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
       // رصيد أول المدة: أول جرد بعد فتح البرنامج جديد، هو الرصيد اللي البرنامج بيبدأ بيه (مش فرق جرد ومش مكسب)
       applyOpening: ['accountant', ({ rows }) => tx(db, () => {
         if (get("SELECT 1 FROM settings WHERE key='openingAt'")) fail('رصيد أول المدة اتسجل قبل كده — أي تعديل بعد كده بيبقى جرد عادي');
-        if (!Array.isArray(rows)) fail('مفيش جرد');
+        if (!Array.isArray(rows)) fail('مفيش كميات في الجرد — اكتب الكميات الأول');
         const given = new Map(rows.map((r) => [Number(r.id), r.actual]));
         const list = all('SELECT * FROM ingredients ORDER BY name');
         const missing = list.filter((i) => given.get(i.id) === undefined || given.get(i.id) === null || given.get(i.id) === '');

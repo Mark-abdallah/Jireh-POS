@@ -76,7 +76,7 @@ export default function Sales({ sub }) {
       {data && tab === 'الملخص' && (
         <>
           <div className="stats">
-            {[['عدد الأوردرات', data.orders], ['إجمالي المبيعات', data.gross], ['الخصومات', data.discount], ['الضيافة', data.hospitality], ['صافي المبيعات', data.net]]
+            {[['عدد الأوردرات', data.orders], ['إجمالي المبيعات', data.gross], ['الخصومات', data.discount], ['الضيافة', data.hospitality], ...(data.events ? [['رسوم حجز ومناسبات', data.events]] : []), ['صافي المبيعات', data.net]]
               .map(([label, value]) => <div className="stat" key={label}><small>{label}</small><b>{fmt(value)}</b></div>)}
           </div>
           <div className="grid">

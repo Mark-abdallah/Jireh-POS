@@ -33,7 +33,7 @@ module.exports = ({ db, all, get, run, log, fail, amountOf, money, stamp, localD
   function review({ supplierId, lines, payments, invoiceTotal, dueOn, discount: discountValue }) {
     const tolerance = policy.read().priceTolerance / 100;
     const general = !supplierId;
-    const supplier = general ? null : get('SELECT * FROM suppliers WHERE id=?', Number(supplierId)) || fail('اختار المورد');
+    const supplier = general ? null : get('SELECT * FROM suppliers WHERE id=?', Number(supplierId)) || fail('اختار المورد من القايمة الأول');
     const parsed = parseLines(lines);
     const gross = money(parsed.reduce((s, l) => s + l.total, 0));
     // خصم المورد على إجمالي الفاتورة: بيتوزع على الأصناف علشان سعر الوحدة يطلع بعد الخصم

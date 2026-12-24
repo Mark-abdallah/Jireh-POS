@@ -3,12 +3,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { openDb } = require('./db');
 const { createApi, localDate } = require('./api');
-const { importWorkbook, importPreps, exportReport, exportCount, readCount, exportSales } = require('./excel');
+const { importWorkbook, importPreps, exportReport, exportCount, readCount, exportSales, exportTables } = require('./excel');
 const receipts = require('./receipts');
 const QRCode = require('qrcode');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const { createServer } = require('./server');
+const { explain } = require('./errors');
+const { labelOf } = require('./audit');
 
 let win;
 let db;
@@ -121,7 +123,7 @@ function syncServer() {
     const own = Object.values(os.networkInterfaces()).flat().some((i) => i.address === ip);
     if (!own && ip !== '::1') lastPhone = { ip, at: new Date().toLocaleTimeString('ar-EG') };
   });
-  server.on('error', (e) => { serverError = e.code === 'EADDRINUSE' ? 'المنفذ مستخدم من برنامج تاني — غيّر رقمه' : e.message; });
+  server.on('error', (e) => { serverError = e.code === 'EADDRINUSE' ? 'المنفذ مستخدم من برنامج تاني — غيّر رقمه' : explain(e); });
   server.listen(portOf(settings), '0.0.0.0');
 }
 
@@ -251,6 +253,14 @@ const native = {
     await exportSales(data, picked.filePath, (file) => photos.read(file));
     return picked.filePath;
   },
+  // تصدير جدول ظاهر على الشاشة (سجل العمليات) لملف Excel
+  async exportTable({ doc, name }) {
+    requireUser('reports');
+    const picked = await dialog.showSaveDialog(win, { defaultPath: `${String(name || 'تقرير').replace(/[\\/:*?"<>|]/g, '-')}.xlsx`, filters: [{ name: 'Excel', extensions: ['xlsx'] }] });
+    if (picked.canceled) return null;
+    await exportTables(doc, picked.filePath);
+    return picked.filePath;
+  },
   async backup() {
     requireUser('settings');
     const picked = await dialog.showSaveDialog(win, { defaultPath: `jireh-backup-${localDate()}.db`, filters: [{ name: 'Backup', extensions: ['db'] }] });
@@ -262,14 +272,25 @@ const native = {
   },
 };
 
+const PRINT_KINDS = { daily: 'تقفيل اليوم A4', daySlip: 'تقفيل اليوم', shift: 'تقفيل اليوم', salary: 'إيصال مرتب', rent: 'إيصال إيجار', customer: 'فاتورة العميل', void: 'تيكت إلغاء', remake: 'تيكت هالك', kitchen: 'تيكت المطبخ' };
+const saved = (_a, file) => String(file || '');
+const NATIVE_LOG = {
+  print: { text: (a) => [PRINT_KINDS[a.kind] || a.kind, a.orderId ? `أوردر ${a.orderId}` : ''].filter(Boolean).join(' — ') },
+  printReport: { text: (a) => [a.doc?.title, a.doc?.range].filter(Boolean).join(' — ') },
+  printQr: { text: (a) => (a.kind === 'staff' ? 'الفريق' : 'الترابيزات') },
+  exportReport: { file: true, text: saved }, exportSales: { file: true, text: saved }, exportCount: { file: true, text: saved }, exportTable: { file: true, text: saved },
+};
+
 ipcMain.handle('api', async (_event, name, args) => {
   try {
     const data = Object.hasOwn(native, name) ? await native[name](args || {}) : api.call(name, args || {});
+    // الطباعة والتصدير بيتسجلوا في سجل العمليات زي أي عملية
+    if (NATIVE_LOG[name] && (data || !NATIVE_LOG[name].file)) api.log(labelOf(name), NATIVE_LOG[name].text(args || {}, data));
     if (name === 'saveSettings') syncServer();
     return { data };
   } catch (e) {
     console.error(e);
-    return { error: e.userMessage || `حصل خطأ: ${e.message}` };
+    return { error: explain(e, name) };
   }
 });
 
@@ -305,7 +326,7 @@ app.whenReady().then(async () => {
   // أول تشغيل: المنيو والوصفات والخامات جاهزين جوه البرنامج
   if (!db.prepare('SELECT 1 FROM products LIMIT 1').get()) {
     await importWorkbook(db, path.join(__dirname, '..', 'seed', 'data.xlsx'))
-      .catch((e) => dialog.showErrorBox('Jireh POS', `تعذر تحميل المنيو: ${e.message}`));
+      .catch((e) => dialog.showErrorBox('Jireh POS', `المنيو متحملش: ${explain(e)}`));
   }
   if (!db.prepare('SELECT 1 FROM preps LIMIT 1').get()) {
     await importPreps(db, path.join(__dirname, '..', 'seed', 'data.xlsx')).catch((e) => console.error(e));

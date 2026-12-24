@@ -102,7 +102,7 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
     return id;
   };
   const thisMonth = () => localDate().slice(0, 7);
-  const activeEmployee = (id) => get('SELECT * FROM employees WHERE id=? AND active=1', Number(id)) || fail('اختار الموظف');
+  const activeEmployee = (id) => get('SELECT * FROM employees WHERE id=? AND active=1', Number(id)) || fail('اختار الموظف من القايمة الأول');
   const payoutRow = (r) => ({ ...r, name: get('SELECT name FROM employees WHERE id=?', r.employee_id)?.name });
 
   const handlers = {
@@ -115,7 +115,7 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
       const employee = activeEmployee(employeeId);
       const period = thisMonth();
       const value = amountOf(amount, 'المبلغ');
-      if (!value) fail('اكتب المبلغ');
+      if (!value) fail('اكتب المبلغ في خانة المبلغ — رقم أكبر من صفر');
       if (salaryOf(employee.id, period)) fail(`مرتب ${employee.name} للشهر ده اتصرف خلاص`);
       const { limit } = advanceLimit(employee, period);
       if (value <= limit) {
@@ -265,11 +265,11 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
       };
     },
     addAdjustment: ({ employeeId, month, kind, amount, note, method, fromDrawer }) => tx(db, () => {
-      const employee = get('SELECT * FROM employees WHERE id=? AND active=1', employeeId) || fail('اختار الموظف');
+      const employee = get('SELECT * FROM employees WHERE id=? AND active=1', employeeId) || fail('اختار الموظف من القايمة الأول');
       if (!KINDS.includes(kind)) fail('اختار النوع');
       const period = monthOf(month);
       const value = amountOf(amount, 'المبلغ');
-      if (!value) fail('اكتب المبلغ');
+      if (!value) fail('اكتب المبلغ في خانة المبلغ — رقم أكبر من صفر');
       if (salaryOf(employee.id, period)) fail('مرتب الشهر ده اتصرف — سجّلها على الشهر اللي بعده');
       // السلفة فلوس بتخرج دلوقتي، الباقي بيتحسب مع المرتب
       // السلفة متعديش اللي استحقه عن أيام شغله الفعلية، ويفضل أيام متعلقة لآخر الشهر
@@ -291,7 +291,7 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
       log(kind, `${employee.name} ${period}: ${value}`);
     }),
     voidAdjustment: ({ id }) => tx(db, () => {
-      const row = get('SELECT * FROM adjustments WHERE id=? AND voided=0', id) || fail('مش موجود');
+      const row = get('SELECT * FROM adjustments WHERE id=? AND voided=0', id) || fail('الخصم أو المكافأة دي مش موجودة — ممكن يكون اتمسح، حدّث الصفحة وجرّب تاني');
       if (salaryOf(row.employee_id, row.month)) fail('مرتب الشهر ده اتصرف — الغي المرتب الأول');
       if (row.expense_id) run('UPDATE expenses SET voided=1 WHERE id=?', row.expense_id);
       if (row.kind === 'زيادة') run('UPDATE employees SET base_salary = base_salary - ? WHERE id=?', row.amount, row.employee_id);
@@ -331,7 +331,7 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
       log('إيقاف موظف', String(id));
     },
     paySalary: ({ employeeId, month, base, bonus, deductions, advance, method, note, fromDrawer }) => tx(db, () => {
-      const employee = get('SELECT * FROM employees WHERE id=? AND active=1', employeeId) || fail('اختار الموظف');
+      const employee = get('SELECT * FROM employees WHERE id=? AND active=1', employeeId) || fail('اختار الموظف من القايمة الأول');
       const period = monthOf(month);
       if (salaryOf(employee.id, period)) fail('المرتب ده اتصرف قبل كده');
       const sums = adjustmentSums(employee.id, period);
@@ -349,7 +349,7 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
       const name = required(title, 'اكتب بيان الإيجار');
       const period = monthOf(month);
       const value = amountOf(amount, 'المبلغ');
-      if (!value) fail('اكتب المبلغ');
+      if (!value) fail('اكتب المبلغ في خانة المبلغ — رقم أكبر من صفر');
       if (get('SELECT 1 FROM rents r JOIN expenses e ON e.id=r.expense_id WHERE e.voided=0 AND r.title=? AND r.month=?', name, period)) fail('الإيجار ده اتدفع قبل كده');
       const expenseId = payExpense({ category: 'إيجار', amount: value, method, supplier: landlord || '', note: `${period} ${name}`, fromDrawer });
       run('INSERT INTO rents (title, landlord, month, amount, note, expense_id) VALUES (?,?,?,?,?,?)', name, landlord || '', period, value, note || '', expenseId);

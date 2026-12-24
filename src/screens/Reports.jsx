@@ -4,6 +4,7 @@ import { BarList, Columns } from '../Charts';
 import { Loader } from '../Logo';
 import InvoiceView from '../InvoiceView';
 import AccountTree, { treeDoc } from './AccountTree';
+import AuditLog, { auditDoc } from './AuditLog';
 import { lang, tr } from '../i18n';
 
 const BRAND = '#b0502f';
@@ -77,6 +78,7 @@ const incomeRows = (data) => [
   { label: 'إجمالي المبيعات', value: data.gross },
   { label: 'الخصومات', value: -data.discount },
   { label: 'الضيافة', value: -data.hospitality },
+  ...(data.events ? [{ label: 'رسوم حجز ومناسبات', value: data.events }] : []),
   { label: 'صافي المبيعات', value: data.net, strong: true },
   { label: 'تكلفة الخامات (من الوصفات)', value: -data.cost },
   { label: 'مجمل الربح', value: data.grossProfit, strong: true },
@@ -84,6 +86,7 @@ const incomeRows = (data) => [
   ...(data.waste ? [{ label: 'الهالك (بالتكلفة)', value: -data.waste }] : []),
   ...(data.countDiff ? [{ label: 'فرق الجرد', value: data.countDiff }] : []),
   ...(data.depreciation ? [{ label: 'إهلاك الأصول الثابتة', value: -data.depreciation }] : []),
+  ...(data.assetGain ? [{ label: 'ربح / خسارة بيع أصول', value: data.assetGain }] : []),
   { label: 'صافي الربح', value: data.profit, strong: true, final: true },
 ].map((r) => ({ ...r, pct: pct(r.value, data.net) }));
 
@@ -108,7 +111,7 @@ const kpiList = (data) => {
   return [
     ['صافي المبيعات', data.net], ['مجمل الربح', data.grossProfit], ['المصروفات', data.expenses], ['صافي الربح', data.profit],
     ['عدد الأوردرات', data.orders, 'qty'], ['متوسط الأوردر', avg], ['إجمالي المبيعات', data.gross], ['الخصومات', data.discount],
-    ['الضيافة', data.hospitality], ['تكلفة الخامات', data.cost], ['المشتريات (كاش)', data.purchases], ['آجل علينا للموردين', data.owed],
+    ['الضيافة', data.hospitality], ...(data.events ? [['رسوم حجز ومناسبات', data.events]] : []), ['تكلفة الخامات', data.cost], ['المشتريات (كاش)', data.purchases], ['آجل علينا للموردين', data.owed],
     ['فرق الكاش', data.cashDiff], ['فرق الإلكتروني', data.electronicDiff],
   ];
 };
@@ -215,7 +218,7 @@ const DAILY = [
 ];
 const DAILY_FULL = [
   ['التاريخ', (d) => d.day], ['الوحدات', (d) => d.units, 'qty', true], ['المبيعات', (d) => d.gross, 'money', true], ['الخصومات', (d) => d.discount, 'money', true],
-  ['الضيافة', (d) => d.hospitality, 'money', true], ['المفروض في الخزنة', (d) => d.net, 'money', true], ['المفروض كاش', (d) => d.cash, 'money', true],
+  ['الضيافة', (d) => d.hospitality, 'money', true], ['رسوم حجز', (d) => d.events, 'money', true], ['المفروض في الخزنة', (d) => d.net, 'money', true], ['المفروض كاش', (d) => d.cash, 'money', true],
   ['المفروض إلكتروني', (d) => d.electronic, 'money', true], ['تكلفة الخامات', (d) => d.cost, 'money', true], ['المصروفات', (d) => d.expenses, 'money', true],
   ['المشتريات', (d) => d.purchases, 'money', true], ['كاش فعلي', (d) => d.actualCash, 'money', true], ['إلكتروني فعلي', (d) => d.actualElectronic, 'money', true],
   ['المحصل', (d) => (d.closed ? d.actualCash + d.actualElectronic : null), 'money', true], ['عجز / زيادة', (d) => (d.closed ? d.cashDiff + d.electronicDiff : null), 'money', true],
@@ -374,15 +377,6 @@ export function Assets({ range = yearToDate() }) {
   );
 }
 
-const auditSpec = (rows) => ({ title: 'سجل العمليات (آخر 500)', rows, cols: [['الوقت', (a) => a.at], ['المستخدم', (a) => a.user], ['العملية', (a) => a.action], ['التفاصيل', (a) => a.details]] });
-
-function Audit() {
-  const { run } = useUi();
-  const [rows, setRows] = useState(null);
-  useEffect(() => { run(async () => setRows(await call('audit'))); }, []);
-  return rows ? <SpecTable spec={auditSpec(rows)} /> : <Loader />;
-}
-
 // ===== الخدمة والضريبة =====
 const taxSpec = (d) => ({ title: 'أوردرات فيها خدمة أو ضريبة', note: 'دوس على أي أوردر تفتح فاتورته', rows: d.rows, cols: [
   ['#', (r) => r.id], ['الوقت', (r) => r.at], ['النوع', (r) => (r.table_no ? `ترابيزة ${r.table_no}` : r.type)], ['الكاشير', (r) => r.by],
@@ -422,7 +416,7 @@ const SECTIONS = {
   'المنتجات': { view: Products, doc: ({ books }) => one(productsSpec(books)) },
   'الخامات': { view: ({ books }) => <SpecTable spec={stockSpec(books)} />, doc: ({ books }) => one(stockSpec(books)) },
   'الأصول': { view: ({ range }) => <Assets range={range} />, doc: async ({ range }) => assetDoc(await call('assetReport', range)) },
-  'سجل العمليات': { view: Audit, doc: async () => one(auditSpec(await call('audit'))) },
+  'سجل العمليات': { view: ({ range }) => <AuditLog range={range} />, doc: ({ range }) => auditDoc(range) },
 };
 
 export const SUBS = Object.keys(SECTIONS);

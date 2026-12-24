@@ -29,7 +29,7 @@ test('dine-in order: kitchen, payment, stock, close and report', () => {
   api.call('addItem', { orderId: order.id, productId: 1, milkId: 2, sweetenerId: 4 });
   assert.equal(api.call('sendKitchen', { orderId: order.id }).items.length, 1);
 
-  const pay = { orderId: order.id, discount: 20, payments: [{ method: 'كاش', amount: 100 }, { method: 'فيزا', amount: 105 }] };
+  const pay = { orderId: order.id, discount: 20, discountReason: 'عميل دايم', payments: [{ method: 'كاش', amount: 100 }, { method: 'فيزا', amount: 105 }] };
   assert.throws(() => api.call('pay', { ...pay, payments: [] }), /المدفوع/);
   const paid = api.call('pay', pay);
   assert.equal(paid.total, 205); // اللاتيه باللوز والستيفيا بقى 125
@@ -599,4 +599,16 @@ test('asset report: the approved example (espresso machine, furniture, fridge so
   assert.throws(() => api.call('disposeAsset', { id: fridge, on: '2023-01-01', value: 1 }), /قبل تاريخ الشراء/);
   api.call('undisposeAsset', { id: fridge });
   assert.equal(api.call('assetReport', { from: '2027-01-01', to: '2027-01-31' }).totals.monthlyNow, 3291.67);
+});
+
+test('discount by percentage of the bill, reason required and kept on the invoice', () => {
+  const { api } = setup();
+  const o = api.call('newOrder', { type: 'تيك أواي' });
+  api.call('addItem', { orderId: o.id, productId: 1 });
+  api.call('addItem', { orderId: o.id, productId: 1 });
+  assert.throws(() => api.call('pay', { orderId: o.id, discountPct: 15, payments: [{ method: 'كاش', amount: 170 }] }), /سبب الخصم/);
+  assert.throws(() => api.call('pay', { orderId: o.id, discountPct: 120, discountReason: 'x', payments: [{ method: 'كاش', amount: 0 }] }), /100%/);
+  api.call('pay', { orderId: o.id, discountPct: 15, discountReason: 'اعتذار عن تأخير', payments: [{ method: 'كاش', amount: 170 }] });
+  const paid = api.call('order', { id: o.id });
+  assert.deepEqual([paid.discount, paid.discount_pct, paid.discount_reason, paid.total], [30, 15, 'اعتذار عن تأخير', 170]);
 });

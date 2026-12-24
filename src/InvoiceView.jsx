@@ -7,7 +7,7 @@ export default function InvoiceView({ id, onClose }) {
   const [o, setO] = useState(null);
   useEffect(() => { run(async () => setO(await call('order', { id }))); }, [id]);
   if (!o) return null;
-  const net = Math.round((o.subtotal - (o.discount || 0) - (o.hospitality || 0)) * 100) / 100;
+  const net = Math.round((o.subtotal - (o.discount || 0) - (o.hospitality || 0) + (o.event_fee || 0)) * 100) / 100;
   return (
     <Modal title={`فاتورة #${o.id}${o.table_no ? ` — ترابيزة ${o.table_no}` : ' — تيك أواي'}`} onClose={onClose}>
       <p className="muted-line">{o.paid_at || o.created_at} · {o.status === 'paid' ? 'مدفوع' : o.status === 'hosp' ? 'ضيافة معلقة' : o.status === 'cancelled' ? 'ملغي' : 'مفتوح'}{o.paid_by ? ` · الكاشير ${o.paid_by}` : ''}{o.waiter ? ` · الويتر ${o.waiter}` : ''}</p>
@@ -16,8 +16,9 @@ export default function InvoiceView({ id, onClose }) {
         <tbody>{o.items.map((i) => <tr key={i.id}><td>{i.name}<small>{i.options ? ` — ${i.options}` : ''}{i.note ? ` — ${i.note}` : ''}</small></td><td>{i.qty}</td><td>{fmt(i.price)}</td><td>{fmt(i.price * i.qty)}</td></tr>)}</tbody>
       </table>
       <div className="line"><span>المجموع</span><b>{fmt(o.subtotal)} ج</b></div>
-      {o.discount > 0 && <div className="line"><span>خصم</span><b>{fmt(o.discount)} ج</b></div>}
+      {o.discount > 0 && <div className="line"><span>خصم{o.discount_pct ? ` ${o.discount_pct}%` : ''}{o.discount_reason ? ` — ${o.discount_reason}` : ''}</span><b>{fmt(o.discount)} ج</b></div>}
       {o.hospitality > 0 && <div className="line"><span>ضيافة</span><b>{fmt(o.hospitality)} ج</b></div>}
+      {o.event_fee > 0 && <div className="line"><span>رسوم حجز ومناسبات{o.event ? ` — ${o.event.kind} (${o.event.customer})` : ''}</span><b>{fmt(o.event_fee)} ج</b></div>}
       {(o.service > 0 || o.tax > 0) && <div className="line"><span>الحساب بعد الخصم</span><b>{fmt(net)} ج</b></div>}
       {o.service > 0 && <div className="line"><span>خدمة</span><b>{fmt(o.service)} ج</b></div>}
       {o.tax > 0 && <div className="line"><span>ضريبة</span><b>{fmt(o.tax)} ج</b></div>}
