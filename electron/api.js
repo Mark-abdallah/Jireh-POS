@@ -35,7 +35,7 @@ function amountOf(value, label) {
 }
 
 const SETTING_LABELS = { serviceOn: 'الخدمة', serviceRate: 'نسبة الخدمة', serviceTakeaway: 'الخدمة على التيك أواي', taxOn: 'الضريبة', taxRate: 'نسبة الضريبة', taxOnService: 'الضريبة على الخدمة', eventTaxed: 'الخدمة والضريبة على رسوم الحجز',
-  requirePhotos: 'صور الإثبات إجبارية', tableCount: 'عدد الترابيزات', cafeName: 'اسم الكافيه', footer: 'آخر الإيصال', width: 'عرض الورق', cashierPrinter: 'طابعة الكاشير', kitchenPrinter: 'طابعة المطبخ', a4Printer: 'طابعة A4',
+  requirePhotos: 'صور الإثبات إجبارية', tableCount: 'عدد الترابيزات', cafeName: 'اسم الكافيه', footer: 'آخر الإيصال', footerEn: 'آخر الإيصال (إنجليزي)', width: 'عرض الورق', cashierPrinter: 'طابعة الكاشير', kitchenPrinter: 'طابعة المطبخ', a4Printer: 'طابعة A4',
   tablets: 'الموبايل والتابلت', port: 'المنفذ', hostIp: 'عنوان الجهاز', guestOrders: 'طلب الزبون من الموبايل', dueAlertDays: 'أيام تنبيه السداد', expiryAlertDays: 'أيام تنبيه الصلاحية', wasteCharge: 'تحميل الهالك على الموظف', wasteBasis: 'أساس تحميل الهالك',
   wasteFirstPct: 'تحميل أول مرة %', wasteSecondPct: 'تحميل تاني مرة %', wasteThirdPct: 'تحميل تالت مرة %', countCharge: 'تحميل عجز الجرد', countReviewPct: 'نسبة مراجعة الجرد' };
 
@@ -1108,7 +1108,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       if ('expiryAlertDays' in values && !(Number.isInteger(Number(values.expiryAlertDays)) && Number(values.expiryAlertDays) >= 0 && Number(values.expiryAlertDays) <= 365)) fail('أيام تنبيه الصلاحية من 0 لـ 365');
       for (const key of ['serviceRate', 'taxRate']) if (key in values && values[key] !== '' && !(Number(values[key]) >= 0 && Number(values[key]) <= 100)) fail('النسبة من 0 لـ 100');
       if ('dueAlertDays' in values && !(Number.isInteger(Number(values.dueAlertDays)) && Number(values.dueAlertDays) >= 0 && Number(values.dueAlertDays) <= 60)) fail('أيام التنبيه من 0 لـ 60');
-      for (const key of ['dueAlertDays', 'guestOrders', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount', 'serviceOn', 'serviceRate', 'serviceTakeaway', 'taxOn', 'taxRate', 'taxOnService', 'requirePhotos', 'wasteCharge', 'wasteBasis', 'wasteFirstPct', 'wasteSecondPct', 'wasteThirdPct', 'expiryAlertDays', 'countCharge', 'countReviewPct', 'eventTaxed']) {
+      for (const key of ['dueAlertDays', 'guestOrders', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'footerEn', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount', 'serviceOn', 'serviceRate', 'serviceTakeaway', 'taxOn', 'taxRate', 'taxOnService', 'requirePhotos', 'wasteCharge', 'wasteBasis', 'wasteFirstPct', 'wasteSecondPct', 'wasteThirdPct', 'expiryAlertDays', 'countCharge', 'countReviewPct', 'eventTaxed']) {
         if (key in values) run('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(values[key] ?? ''));
       }
       const now = settingsObject();

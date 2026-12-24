@@ -53,7 +53,8 @@ async function printHtml(html, printer, pageSize, preview = true, landscape = fa
   });
   page.removeMenu();
   try {
-    const content = preview ? html.replace(/(<\/style>)(?![\s\S]*<\/style>)/, `$1${PREVIEW_BAR}`) : html;
+    const bar = html.includes('<html lang="en"') ? PREVIEW_BAR.replace('طباعة</a>', 'Print</a>').replace('إغلاق</a>', 'Close</a>') : PREVIEW_BAR;
+    const content = preview ? html.replace(/(<\/style>)(?![\s\S]*<\/style>)/, `$1${bar}`) : html;
     await page.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(content)}`);
     if (!preview) return await sendToPrinter(page.webContents, printer, pageSize, landscape);
     await new Promise((resolve, reject) => {
@@ -131,7 +132,7 @@ function syncServer() {
 
 // عمليات محتاجة Electron (طباعة وملفات)
 const native = {
-  async print({ kind, orderId, items, shift, id }) {
+  async print({ kind, orderId, items, shift, id, lang }) {
     if (['salary', 'rent'].includes(kind)) requireUser('payroll_view');
     else requireUser();
     const settings = api.call('settings');
@@ -142,7 +143,7 @@ const native = {
     if (kind === 'rent') return printHtml(receipts.rent(api.call('payroll').rents.find((r) => r.id === id), settings), settings.cashierPrinter);
     const order = api.call('order', { id: orderId });
     if (kind === 'customer') {
-      await printHtml(receipts.customer(order, settings), settings.cashierPrinter);
+      await printHtml(receipts.customer(order, settings, (lang === 'en' || order.lang === 'en') ? api.call('names') : null), settings.cashierPrinter);
       if (order.status === 'open') api.call('markBilled', { orderId });
       return undefined;
     }

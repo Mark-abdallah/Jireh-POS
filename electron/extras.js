@@ -105,7 +105,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     };
   }
 
-  function guestOrder({ table, key, items }) {
+  function guestOrder({ table, key, items, lang }) {
     checkTable(table, key);
     if (!Array.isArray(items) || !items.length || items.length > 20) fail('اختار من 1 لـ 20 صنف');
     return asUser({ name: 'زبون', role: 'waiter' }, () => tx(db, () => {
@@ -127,7 +127,8 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
           id, product.id, product.name, priceFor(product, milk?.id, sweet?.id), qty, milk?.id ?? null, sweet?.id ?? null, options, note);
         added.push(get('SELECT * FROM order_items WHERE id=?', Number(r.lastInsertRowid)));
       }
-      run('UPDATE orders SET guest=1 WHERE id=?', id);
+      // لغة الزبون على موبايله: الفاتورة بتتطبع بيها
+      run('UPDATE orders SET guest=1, lang=? WHERE id=?', lang === 'en' ? 'en' : null, id);
       log('طلب من الزبون', `ترابيزة ${table} — أوردر ${id}`);
       return { order: get('SELECT * FROM orders WHERE id=?', id), items: withIngredients(added) };
     }));

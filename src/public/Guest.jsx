@@ -2,10 +2,13 @@
 import { Loader } from '../Logo';
 import { useEffect, useState } from 'react';
 import { Modal, fmt, matches } from '../ui';
+import { lang } from '../i18n';
 import { ask } from './api';
 
 // كل نص عربي وتحته الإنجليزي علشان الزبون
-const Bi = ({ ar, en }) => <>{ar}{en && <small className="en" dir="ltr" data-keep="1">{en}</small>}</>;
+// الزبون اختار إنجليزي: الإنجليزي لوحده من غير تكرار
+const EN = lang === 'en';
+const Bi = ({ ar, en }) => (EN && en ? <span data-keep="1">{en}</span> : <>{ar}{en && <small className="en" dir="ltr" data-keep="1">{en}</small>}</>);
 
 export default function Guest({ table, tableKey }) {
   const [menu, setMenu] = useState(null);
@@ -33,13 +36,13 @@ export default function Guest({ table, tableKey }) {
         <div className="card held">
           <h2>آسفين، الترابيزة دي محجوزة</h2>
           <p>ترابيزة {table} محجوزة لحد الساعة {held.until}.</p>
-          <p className="en" dir="ltr" data-keep="1">Sorry, table {table} is reserved until {held.until}.</p>
+          {!EN && <p className="en" dir="ltr" data-keep="1">Sorry, table {table} is reserved until {held.until}.</p>}
           {held.free.length > 0 ? (
             <>
               <h3>الترابيزات المتاحة / Available tables</h3>
               <div className="free-tables">{held.free.map((t) => <b key={t}>{t}</b>)}</div>
               <p>اتفضل اقعد على أي ترابيزة منهم، وصوّر الكود اللي عليها علشان تطلب.</p>
-              <p className="en" dir="ltr" data-keep="1">Please take any of these and scan its code to order.</p>
+              {!EN && <p className="en" dir="ltr" data-keep="1">Please take any of these and scan its code to order.</p>}
             </>
           ) : <p>مفيش ترابيزات فاضية دلوقتي، اسأل الويتر وهيساعدك. / No free tables right now, please ask our staff.</p>}
           <p className="muted-line">الحجز باسمك؟ قول للويتر يفتح الترابيزة، والمنيو هيظهر هنا لوحده. / Your booking? Ask our staff to open the table.</p>
@@ -70,7 +73,7 @@ export default function Guest({ table, tableKey }) {
   const send = async () => {
     setBusy(true);
     try {
-      await ask('guestOrder', { table, key: tableKey, items: cart, });
+      await ask('guestOrder', { table, key: tableKey, items: cart, lang });
       setCart([]);
       setCheckout(false);
       setMessage('طلبك وصل ✔ وبيتحضّر دلوقتي / Order received, being prepared');
@@ -94,7 +97,7 @@ export default function Guest({ table, tableKey }) {
         {!shown.length && <p>مفيش نتيجة / No results</p>}
         {shown.map((p) => (
           <button key={p.id} onClick={() => setPicking({ product: p, milkId: null, sweetenerId: null, note: '', qty: 1 })}>
-            <b><Bi ar={p.name} en={p.nameEn} /></b>{q && <small className="en">{p.category}{menu.categoryEn[p.category] ? ` / ${menu.categoryEn[p.category]}` : ''}</small>}<span>{fmt(p.price)} ج / EGP</span>
+            <b><Bi ar={p.name} en={p.nameEn} /></b>{q && <small className="en">{p.category}{!EN && menu.categoryEn[p.category] ? ` / ${menu.categoryEn[p.category]}` : ''}</small>}<span>{fmt(p.price)} ج / EGP</span>
           </button>
         ))}
       </div>
@@ -110,7 +113,7 @@ export default function Guest({ table, tableKey }) {
       {cart.length > 0 && <button className="primary big cart-bar" onClick={() => setCheckout(true)}>راجع طلبك / Review order — {fmt(total)} ج</button>}
 
       {picking && (
-        <Modal title={picking.product.nameEn ? `${picking.product.name} / ${picking.product.nameEn}` : picking.product.name} onClose={() => setPicking(null)}>
+        <Modal title={!EN && picking.product.nameEn ? `${picking.product.name} / ${picking.product.nameEn}` : picking.product.name} onClose={() => setPicking(null)}>
           {picking.product.hasMilk && (
             <>
               <h3>اللبن / Milk</h3>

@@ -666,3 +666,14 @@ test('account tree: ingredients account equals its entries to the piastre', () =
   const paid = api.call('pay', { orderId: id, payments: [{ method: 'كاش', amount: 20 }] });
   assert.equal(paid.cost, paid.items.reduce((s, i) => s + i.cost, 0));
 });
+
+test('customer bill in English: same amounts, English names, Arabic stays the default', () => {
+  const receipts = require('../electron/receipts');
+  const order = { id: 7, type: 'صالة', table_no: 4, waiter: 'منى', created_at: '2026-12-25', status: 'open', subtotal: 100, discount: 10, discount_pct: 10, service: 0, tax: 12.6, due: 102.6, items: [{ name: 'لاتيه', qty: 1, price: 100, options: 'لبن شوفان، ستيفيا' }] };
+  const settings = { taxOn: '1', taxRate: '14', footer: 'نورتونا' };
+  const en = receipts.customer(order, settings, { 'لاتيه': 'Latte', 'لبن شوفان': 'Oat milk', 'ستيفيا': 'Stevia' });
+  for (const text of ['dir="ltr"', 'Latte', 'Oat milk, Stevia', 'Table 4', 'Discount 10%', 'Tax 14%', '102.60 EGP', 'Thank you']) assert.ok(en.includes(text), text);
+  assert.equal(en.replace('منى', '').match(/[\u0621-\u064A]/), null);
+  const ar = receipts.customer(order, settings);
+  for (const text of ['dir="rtl"', 'لاتيه', '102.60 ج', 'نورتونا']) assert.ok(ar.includes(text), text);
+});

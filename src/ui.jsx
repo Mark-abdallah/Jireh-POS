@@ -4,7 +4,8 @@ import { createContext, useContext, useEffect, useState } from 'react';
 // toast / ask (بديل prompt اللي مش شغال في Electron)
 export const Ui = createContext(null);
 export const useUi = () => useContext(Ui);
-export const call = (name, args) => window.pos.call(name, args);
+// الطباعة بتعرف لغة البرنامج علشان فاتورة العميل تطلع بيها
+export const call = (name, args) => window.pos.call(name, name === 'print' ? { ...args, lang } : args);
 // أي خطأ من المتصفح نفسه (بالإنجليزي) بيتقال بالعربي، والرسايل العربي زي ما هي
 export function arabicError(e) {
   const text = String(e?.message || e || '');
@@ -32,6 +33,7 @@ export function arabicValidation() {
 }
 // البحث ميفرقش بين أ وإ وآ وا، ولا ة وه، ولا ى وي، ولا الكابيتال: "ايس تي" بتلاقي "آيس تي"
 const plain = (text) => String(text ?? '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\u064B-\u0652\u0640]/g, '');
+import { lang } from './i18n';
 export { simple } from './i18n';
 export const matches = (text, search) => { const hay = plain(text); return plain(search).split(/\s+/).every((word) => hay.includes(word)); };
 export const fmt = (v) => (Math.round((Number(v) || 0) * 100) / 100).toLocaleString('en-US');

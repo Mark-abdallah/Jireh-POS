@@ -13,7 +13,7 @@ function page(body, settings, dir = 'rtl') {
 body{width:${width}mm;margin:0 auto;padding:2mm 0 6mm;font-family:Tahoma,Arial,sans-serif;font-size:${width < 60 ? 11 : 13}px;color:#000}
 h1{font-size:1.6em;text-align:center;margin:0 0 4px}
 .ing{font-size:${width < 60 ? 10 : 12}px;font-weight:normal;padding-inline-start:4mm}.c{text-align:center}.big{font-size:1.5em;font-weight:bold}
-table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}td.v{text-align:left;white-space:nowrap}
+table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}td.v{text-align:end;white-space:nowrap}
 hr{border:0;border-top:1px dashed #000;margin:5px 0}
 </style><body>${body}</body></html>`;
 }
@@ -27,19 +27,27 @@ ${order.waiter ? `<div class="c">الويتر: ${esc(order.waiter)}</div>` : ''}
 ${order.guest ? `<div class="c">طلب الزبون</div>` : ''}<hr><table>${rows}</table>`, settings);
 }
 
-function customer(order, settings) {
-  const rows = order.items.map((i) => `<tr><td>${esc(i.qty)} × ${esc(i.name)}${i.options ? `<br><small>${esc(i.options)}</small>` : ''}</td><td class="v">${n(i.price * i.qty)}</td></tr>`).join('');
+const BILL = {
+  ar: { waiter: 'الويتر', bill: 'فاتورة أوردر', subtotal: 'الإجمالي', discount: 'الخصم', hospitality: 'ضيافة', event: 'رسوم حجز ومناسبات', service: 'خدمة', tax: 'ضريبة', due: 'المطلوب', egp: 'ج', notice: 'الأسعار غير شاملة الضريبة والخدمة', thanks: 'شكراً لزيارتكم' },
+  en: { waiter: 'Waiter', bill: 'Bill for order', subtotal: 'Subtotal', discount: 'Discount', hospitality: 'Complimentary', event: 'Booking & event fees', service: 'Service', tax: 'Tax', due: 'Amount due', egp: 'EGP', notice: 'Prices exclude tax and service', thanks: 'Thank you for visiting' },
+};
+// names: قاموس الأسماء الإنجليزي — لو اتبعت الفاتورة بتطلع إنجليزي، واللي ملوش اسم إنجليزي بيفضل زي ما هو
+function customer(order, settings, names = null) {
+  const w = names ? BILL.en : BILL.ar;
+  const t = (text) => (names ? String(text ?? '').split('، ').map((x) => names[x] || x).join(', ') : text);
+  const where = !names ? place(order) : order.type === 'صالة' ? `Dine-in — Table ${order.table_no}` : 'Takeaway';
+  const rows = order.items.map((i) => `<tr><td>${esc(i.qty)} × ${esc(names?.[i.name] || i.name)}${i.options ? `<br><small>${esc(t(i.options))}</small>` : ''}</td><td class="v">${n(i.price * i.qty)}</td></tr>`).join('');
   const line = (label, value, cls = '') => `<tr class="${cls}"><td>${label}</td><td class="v">${value}</td></tr>`;
-  return page(`${logo(settings)}<div class="c">${esc(place(order))}</div>
-${order.waiter ? `<div class="c">الويتر: ${esc(order.waiter)}</div>` : ''}<div class="c">فاتورة أوردر #${esc(order.id)} — ${esc(order.paid_at || order.created_at)}</div><hr><table>${rows}</table><hr><table>
-${line('الإجمالي', n(order.subtotal))}
-${order.discount ? line(`الخصم${order.discount_pct ? ` ${esc(order.discount_pct)}%` : ''}`, n(order.discount)) : ''}
-${order.hospitality ? line('ضيافة', n(order.hospitality)) : ''}
-${order.event_fee ? line(`رسوم حجز ومناسبات${order.event ? `<br><small>${esc(order.event.kind)} — ${esc(order.event.customer)}</small>` : ''}`, n(order.event_fee)) : ''}
-${order.service ? line(`خدمة ${esc(settings.serviceRate)}%`, n(order.service)) : ''}
-${order.tax ? line(`ضريبة ${esc(settings.taxRate)}%`, n(order.tax)) : ''}
-${line('<b>المطلوب</b>', `<b>${n(order.due ?? (order.status === 'paid' ? order.total : order.subtotal))} ج</b>`, 'big')}
-</table>${settings.serviceOn === '1' || settings.taxOn === '1' ? '<div class="c"><small>الأسعار غير شاملة الضريبة والخدمة</small></div>' : ''}<hr><div class="c">${esc(settings.footer || 'شكراً لزيارتكم')}</div>`, settings);
+  return page(`${logo(settings)}<div class="c">${esc(where)}</div>
+${order.waiter ? `<div class="c">${w.waiter}: ${esc(order.waiter)}</div>` : ''}<div class="c">${w.bill} #${esc(order.id)} — ${esc(order.paid_at || order.created_at)}</div><hr><table>${rows}</table><hr><table>
+${line(w.subtotal, n(order.subtotal))}
+${order.discount ? line(`${w.discount}${order.discount_pct ? ` ${esc(order.discount_pct)}%` : ''}`, n(order.discount)) : ''}
+${order.hospitality ? line(w.hospitality, n(order.hospitality)) : ''}
+${order.event_fee ? line(`${w.event}${order.event ? `<br><small>${esc(t(order.event.kind))} — ${esc(order.event.customer)}</small>` : ''}`, n(order.event_fee)) : ''}
+${order.service ? line(`${w.service} ${esc(settings.serviceRate)}%`, n(order.service)) : ''}
+${order.tax ? line(`${w.tax} ${esc(settings.taxRate)}%`, n(order.tax)) : ''}
+${line(`<b>${w.due}</b>`, `<b>${n(order.due ?? (order.status === 'paid' ? order.total : order.subtotal))} ${w.egp}</b>`, 'big')}
+</table>${settings.serviceOn === '1' || settings.taxOn === '1' ? `<div class="c"><small>${w.notice}</small></div>` : ''}<hr><div class="c">${esc((names ? settings.footerEn : settings.footer) || w.thanks)}</div>`, settings, names ? 'ltr' : 'rtl');
 }
 
 function shift(s, settings) {

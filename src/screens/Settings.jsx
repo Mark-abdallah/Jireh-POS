@@ -7,7 +7,7 @@ function General() {
   const [printers, setPrinters] = useState([]);
   useEffect(() => {
     run(async () => {
-      setForm({ cafeName: 'Jireh', footer: 'شكراً لزيارتكم', width: '80', cashierPrinter: '', kitchenPrinter: '', a4Printer: '', tableCount: 20, ...(await call('settings')) });
+      setForm({ cafeName: 'Jireh', footer: 'شكراً لزيارتكم', footerEn: 'Thank you for visiting', width: '80', cashierPrinter: '', kitchenPrinter: '', a4Printer: '', tableCount: 20, ...(await call('settings')) });
       setPrinters(await call('printers'));
     });
   }, []);
@@ -25,6 +25,7 @@ function General() {
     <form className="card narrow" onSubmit={(e) => { e.preventDefault(); run(async () => { await call('saveSettings', form); toast('اتحفظ'); }); }}>
       <Field label="اسم الكافيه على الإيصال" value={form.cafeName} onChange={set('cafeName')} />
       <Field label="سطر آخر الإيصال" value={form.footer} onChange={set('footer')} />
+      <Field label="سطر آخر الإيصال (إنجليزي)" dir="ltr" value={form.footerEn} onChange={set('footerEn')} />
       <label className="field"><span>عرض ورق الطابعة</span>
         <select value={form.width} onChange={set('width')}><option value="80">80mm</option><option value="58">58mm</option></select>
       </label>

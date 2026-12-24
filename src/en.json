@@ -1429,7 +1429,6 @@
   "مفيش ترابيزات فاضية دلوقتي، اسأل الويتر وهيساعدك. / No free tables right now, please ask our staff.": "No free tables right now, please ask our staff.",
   "الحجز باسمك؟ قول للويتر يفتح الترابيزة، والمنيو هيظهر هنا لوحده. / Your booking? Ask our staff to open the table.": "Your booking? Ask our staff to open the table and the menu will appear here by itself.",
   "ابحث / Search": "Search",
-  "الأسعار غير شاملة الضريبة والخدمة / Prices exclude tax &amp; service": "Prices exclude tax & service",
   "مفيش نتيجة / No results": "No results",
   "الصورة مش صالحة — صوّرها تاني": "The photo is not usable — take it again",
   "✔ الصورة اتبعتت لجهاز الكاشير — تقدر تقفل الصفحة": "✔ The photo was sent to the cashier — you can close this page",
@@ -2018,5 +2017,8 @@
   "الموظف مش موجود": "The employee doesn't exist",
   "اختار الصنف": "Choose the item",
   "اختار الخامة": "Choose the ingredient",
-  "اختار تاريخ الانتهاء": "Choose the expiry date"
+  "اختار تاريخ الانتهاء": "Choose the expiry date",
+  "سطر آخر الإيصال (إنجليزي)": "Receipt footer (English)",
+  "آخر الإيصال (إنجليزي)": "Receipt footer (English)",
+  "الأسعار غير شاملة الضريبة والخدمة / Prices exclude tax & service": "Prices exclude tax & service"
 }
