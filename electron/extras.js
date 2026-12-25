@@ -88,8 +88,24 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
 
   const openTable = (table) => get("SELECT id FROM orders WHERE status='open' AND table_no=?", table);
 
-  function guestMenu({ table, key }) {
+  // اللغة اللي الزبون فاتح بيها المنيو: فاتورة الترابيزة بتتطبع بيها.
+  // لو الأوردر لسه متفتحش بتستنى نص ساعة لحد ما الويتر أو الزبون يفتحه
+  const chosen = new Map();
+  function noteLang(table, lang) {
+    if (!['ar', 'en'].includes(lang)) return;
+    const order = openTable(table);
+    if (order) run('UPDATE orders SET lang=? WHERE id=? AND lang IS NOT ?', lang, order.id, lang);
+    else chosen.set(table, { lang, at: Date.now() });
+  }
+  function takeLang(table) {
+    const c = chosen.get(table);
+    chosen.delete(table);
+    return c && Date.now() - c.at < 30 * 60000 ? c.lang : null;
+  }
+
+  function guestMenu({ table, key, lang }) {
     checkTable(table, key);
+    noteLang(table, lang);
     const { products, milks, sweeteners } = menuData();
     const en = names();
     const order = openTable(table);
@@ -127,8 +143,9 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
           id, product.id, product.name, priceFor(product, milk?.id, sweet?.id), qty, milk?.id ?? null, sweet?.id ?? null, options, note);
         added.push(get('SELECT * FROM order_items WHERE id=?', Number(r.lastInsertRowid)));
       }
-      // لغة الزبون على موبايله: الفاتورة بتتطبع بيها
-      run('UPDATE orders SET guest=1, lang=? WHERE id=?', lang === 'en' ? 'en' : null, id);
+      run('UPDATE orders SET guest=1 WHERE id=?', id);
+      noteLang(table, lang || takeLang(table));
+      chosen.delete(table);
       log('طلب من الزبون', `ترابيزة ${table} — أوردر ${id}`);
       return { order: get('SELECT * FROM orders WHERE id=?', id), items: withIngredients(added) };
     }));
@@ -200,6 +217,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     withIngredients,
     findEmployee,
     openRecord,
+    takeLang,
     public: { names, guestMenu, guestOrder, attendanceEmployees, attendanceState, punch },
     handlers: {
       names: ['public', names],

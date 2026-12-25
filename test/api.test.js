@@ -677,3 +677,26 @@ test('customer bill in English: same amounts, English names, Arabic stays the de
   const ar = receipts.customer(order, settings);
   for (const text of ['dir="rtl"', 'لاتيه', '102.60 ج', 'نورتونا']) assert.ok(ar.includes(text), text);
 });
+
+test('bill language follows the language the guest opened the table menu with', () => {
+  const db = openDb(':memory:');
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')").run();
+  db.exec("INSERT INTO products (id, name, price) VALUES (1, 'لاتيه', 100)");
+  const api = createApi(db);
+  api.call('setup', { name: 'محاسب', pin: '1234' });
+  api.call('login', { name: 'محاسب', pin: '1234' });
+  api.call('saveSettings', { guestOrders: '1' });
+  const key = (t) => api.call('tableKeys').find((x) => x.table === t).key;
+  const see = (table, lang) => api.public.guestMenu({ table, key: key(table), lang });
+  const langOf = (id) => api.call('order', { id }).lang;
+  see(1, 'en'); // فتح المنيو والويتر هو اللي كتب الأوردر
+  const one = api.call('newOrder', { type: 'صالة', tableNo: 1 }).id;
+  assert.equal(langOf(one), 'en');
+  see(1, 'ar'); // غيّر اللغة والأوردر مفتوح
+  assert.equal(langOf(one), 'ar');
+  assert.equal(langOf(api.call('newOrder', { type: 'صالة', tableNo: 2 }).id), null); // محدش فتح المنيو
+  const { order } = api.public.guestOrder({ table: 3, key: key(3), lang: 'en', items: [{ productId: 1, qty: 1 }] });
+  assert.equal(order.lang ?? langOf(order.id), 'en');
+  see(3, undefined);
+  assert.equal(langOf(order.id), 'en');
+});

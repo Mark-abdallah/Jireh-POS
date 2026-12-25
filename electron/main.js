@@ -144,7 +144,8 @@ const native = {
     if (kind === 'rent') return printHtml(receipts.rent(api.call('payroll').rents.find((r) => r.id === id), settings), settings.cashierPrinter);
     const order = api.call('order', { id: orderId });
     if (kind === 'customer') {
-      await printHtml(receipts.customer(order, settings, (lang === 'en' || order.lang === 'en') ? api.call('names') : null), settings.cashierPrinter);
+      // لغة الزبون اللي فتح بيها المنيو، ولو مفتحوش يبقى لغة البرنامج
+      await printHtml(receipts.customer(order, settings, (order.lang || lang) === 'en' ? api.call('names') : null), settings.cashierPrinter);
       if (order.status === 'open') api.call('markBilled', { orderId });
       return undefined;
     }

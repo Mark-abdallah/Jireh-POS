@@ -20,7 +20,7 @@ export default function Guest({ table, tableKey }) {
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
 
-  const load = () => ask('guestMenu', { table, key: tableKey }).then((m) => { setMenu(m); }).catch((e) => setMessage(e.message));
+  const load = () => ask('guestMenu', { table, key: tableKey, lang }).then((m) => { setMenu(m); }).catch((e) => setMessage(e.message));
   useEffect(() => { load(); }, []);
   // الترابيزة محجوزة: الصفحة بتجرب لوحدها، ولو الفريق فتحها لصاحب الحجز المنيو بيظهر
   const held = menu?.held;

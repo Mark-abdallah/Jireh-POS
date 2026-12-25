@@ -549,8 +549,8 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
         run('INSERT INTO waiters (name) VALUES (?) ON CONFLICT(name) DO UPDATE SET active=1', waiter);
       }
       checkWaiter(waiter);
-      const r = run('INSERT INTO orders (type, table_no, created_at, created_by, shift_id, waiter) VALUES (?,?,?,?,?,?)',
-        dineIn ? 'صالة' : 'تيك أواي', dineIn ? tableNo : null, stamp(), user.name, currentShift().id, waiter || null);
+      const r = run('INSERT INTO orders (type, table_no, created_at, created_by, shift_id, waiter, lang) VALUES (?,?,?,?,?,?,?)',
+        dineIn ? 'صالة' : 'تيك أواي', dineIn ? tableNo : null, stamp(), user.name, currentShift().id, waiter || null, dineIn ? extras.takeLang(tableNo) : null);
       const id = Number(r.lastInsertRowid);
       if (booked) events.link(id, booked.id);
       log('فتح أوردر', `أوردر ${id}: ${dineIn ? `ترابيزة ${tableNo}` : 'تيك أواي'}${waiter ? ` — ${waiter}` : ''}${booked ? ` — حجز #${booked.id} ${booked.customer}` : ''}`);
