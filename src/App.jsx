@@ -223,6 +223,29 @@ export default function App() {
     setExpanded(expanded === tab.id && current.id === tab.id ? null : tab.id);
     if (current.id !== tab.id) go(tab);
   };
+  // Esc: يقفل اللي فوق الأول (نافذة، بعدها الأوردر المفتوح)، ولو مفيش يخرج من الصفحة لشاشة البيع
+  const typed = useRef(new Set());
+  useEffect(() => { typed.current.clear(); }, [nav]);
+  useEffect(() => {
+    const onInput = (e) => { if (e.isTrusted !== false && !['search', 'date', 'month', 'checkbox', 'radio'].includes(e.target.type)) typed.current.add(e.target); };
+    const onKey = async (e) => {
+      if (e.key !== 'Escape' || e.repeat || e.isComposing) return;
+      const top = [...document.querySelectorAll('.overlay')].at(-1);
+      if (top) { e.preventDefault(); (top.querySelector('.modal > header button') || top).click(); return; }
+      if (document.querySelector('.alerts')) { e.preventDefault(); document.querySelector('.bell').click(); return; }
+      if (e.target.type === 'search' && e.target.value) return; // أول مرة بتمسح البحث
+      const back = document.querySelector('main [data-esc]');
+      if (back) { e.preventDefault(); back.click(); return; }
+      if (!document.querySelector('.shell') || !tabs[0] || current.id === tabs[0].id) return;
+      e.preventDefault();
+      const unsaved = [...typed.current].some((el) => el.isConnected && el.closest('main') && String(el.value).trim());
+      if (unsaved && !(await prompt('في كلام مكتوب في الصفحة دي ومتحفظش. تخرج من غير حفظ؟', false))) return;
+      go(tabs[0]);
+    };
+    document.addEventListener('input', onInput, true);
+    window.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('input', onInput, true); window.removeEventListener('keydown', onKey); };
+  });
   const toggleMenu = () => { localStorage.setItem('menu', collapsed ? 'big' : 'small'); setCollapsed(!collapsed); };
 
   return (

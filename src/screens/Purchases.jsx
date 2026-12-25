@@ -169,7 +169,7 @@ export default function Purchases() {
             <Field label="ملاحظة" value={note} onChange={(e) => setNote(e.target.value)} />
             <ProofPhoto value={photo} onChange={setPhoto} label="صورة الفاتورة" required={data.requirePhotos} />
             <div className="row">
-              <button onClick={() => setStep('items')}>→ رجوع للأصناف</button>
+              <button data-esc="1" onClick={() => setStep('items')}>→ رجوع للأصناف</button>
               <button className="primary big" disabled={credit < 0 || round(paper) !== total || paper === '' || (data.requirePhotos && !photo)} onClick={save}>حفظ الفاتورة</button>
             </div>
           </>

@@ -346,7 +346,7 @@ export default function Pos() {
         ) : (
           <>
             <div className="row">
-              <button onClick={() => { setOrder(null); setSearch(''); }}>→ الترابيزات</button>
+              <button data-esc="1" onClick={() => { setOrder(null); setSearch(''); }}>→ الترابيزات</button>
               <input placeholder="بحث عن صنف" value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
             {menu.rise?.since && <p className="muted-line">أحدث تسعير بتاريخ {menu.rise.since}</p>}

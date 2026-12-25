@@ -59,6 +59,7 @@ async function printHtml(html, printer, pageSize, preview = true, landscape = fa
     if (!preview) return await sendToPrinter(page.webContents, printer, pageSize, landscape);
     await new Promise((resolve, reject) => {
       page.on('closed', resolve);
+      page.webContents.on('before-input-event', (e, key) => { if (key.type === 'keyDown' && key.key === 'Escape') { e.preventDefault(); page.close(); } });
       page.webContents.on('will-navigate', (e, url) => {
         e.preventDefault();
         if (url.endsWith('/close')) return page.close();
