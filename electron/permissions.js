@@ -2,9 +2,10 @@
 const FEATURES = [
   { id: 'pos', label: 'البيع والأوردرات', handlers: ['menu', 'openOrders', 'order', 'eventsToday', 'newOrder', 'addItem', 'setQty', 'sendKitchen', 'setWaiter', 'waiters', 'closeEmptyOrder'] },
   { id: 'pay', label: 'تحصيل الحساب والأوردرات السابقة وضيافة العاملين', handlers: ['pay', 'billableEvents', 'setOrderEvent', 'markBilled', 'recentOrders', 'staffAllowances', 'requestHospitality'] },
+  { id: 'special', label: 'منتج اسبيشيال: إضافة منتج مش في المنيو بسعره وتوريده', handlers: ['addSpecial'] },
   { id: 'discount', label: 'الخصم والضيافة والموافقة على طلبات الضيافة', handlers: ['setOrderDiscount', 'hospitalityRequests', 'decideHospitality'] },
   { id: 'manage', label: 'إلغاء الأوردرات والأصناف بعد المطبخ وتغيير الويتر', handlers: ['cancelOrder', 'saveWaiter', 'removeWaiter'] },
-  { id: 'events', label: 'الحجوزات والمناسبات', handlers: ['events', 'quoteEvent', 'saveEvent', 'cancelEvent'] },
+  { id: 'events', label: 'الحجوزات والمناسبات', handlers: ['events', 'quoteEvent', 'saveEvent', 'cancelEvent', 'eventHint', 'eventReceipt', 'addEventDeposit', 'voidEventDeposit', 'refundEventDeposit', 'addEventPurchase', 'voidEventPurchase'] },
   { id: 'sales', label: 'المبيعات والفريق', handlers: ['salesReport'] },
   { id: 'purchases', label: 'فواتير المشتريات', handlers: ['purchaseLists', 'checkPurchase', 'addPurchase', 'voidPurchase', 'proofPhoto'] },
   { id: 'drawer', label: 'الدرج وتقفيل اليوم', handlers: ['drawer', 'addDrawerExpense', 'voidDrawerExpense', 'drawerSalaries', 'drawerSalary', 'payPayout', 'openingCash', 'closeShift', 'dayReport', 'addOwnerEntry', 'voidOwnerEntry'] },
@@ -18,18 +19,20 @@ const FEATURES = [
   { id: 'employees', label: 'شؤون العاملين: الموظفين والهيكل والإجازات وتقريرهم', handlers: ['employeesList', 'saveEmployee', 'disableEmployee', 'leaves', 'decideLeaveDesk', 'addLeaveDesk', 'leaveFileDesk', 'hrReport', 'saveHrPolicy'] },
   { id: 'attendance', label: 'سجل الحضور والانصراف', handlers: ['attendance', 'attendancePhoto'] },
   { id: 'reports', label: 'التقارير والأرباح والتكلفة', handlers: ['report', 'books', 'salesSheet', 'accountTree', 'accountEntries', 'taxService', 'shiftDiffs', 'assets', 'saveAsset', 'deleteAsset', 'assetReport', 'disposeAsset', 'undisposeAsset', 'audit'] },
-  { id: 'recipes', label: 'الوصفات والمخزن والمنتجات والأسعار', handlers: ['kitchenData', 'pricingData', 'saveRise', 'saveMinMargin', 'setProductPrice', 'saveEventPricing', 'saveRecipe', 'createRecipe', 'addIngredient', 'savePrep', 'makeBatch', 'deleteBatch', 'renameIngredient', 'deleteIngredient', 'deleteProduct', 'recipe', 'stock', 'saveIngredient', 'saveProduct'] },
+  { id: 'recipes', label: 'الوصفات والمخزن والمنتجات والأسعار', handlers: ['kitchenData', 'pricingData', 'saveRise', 'saveMinMargin', 'setProductPrice', 'saveEventPricing', 'saveEventPolicy', 'saveRecipe', 'createRecipe', 'addIngredient', 'savePrep', 'makeBatch', 'deleteBatch', 'renameIngredient', 'deleteIngredient', 'deleteProduct', 'recipe', 'stock', 'saveIngredient', 'saveProduct'] },
   { id: 'settings', label: 'الإعدادات والمستخدمين والطابعات والنسخ الاحتياطي', handlers: ['users', 'saveUser', 'disableUser', 'saveSettings', 'tableKeys'] },
 ];
 const ALL = FEATURES.map((f) => f.id);
 // زي ما البرنامج كان شغال قبل الصلاحيات
 const DEFAULTS = {
   waiter: ['pos'],
-  cashier: ['pos', 'pay', 'events', 'purchases', 'drawer', 'waste_add'],
-  manager: ['pos', 'pay', 'discount', 'manage', 'events', 'sales', 'attendance', 'waste_add'],
+  cashier: ['pos', 'pay', 'special', 'events', 'purchases', 'drawer', 'waste_add'],
+  manager: ['pos', 'pay', 'special', 'discount', 'manage', 'events', 'sales', 'attendance', 'waste_add'],
   accountant: ALL,
   hr: ['payroll_view', 'employees', 'attendance', 'waste'],
 };
+// صلاحيات اتضافت بعد أول نسخة: لو الصلاحيات متسجلة من قبلها، بتاخد الوضع الافتراضي لحد ما تتحفظ تاني
+const ADDED = ['special'];
 const ROLE_LABELS = { programmer: 'مبرمج', owner: 'صاحب البيزنس', accountant: 'محاسب', manager: 'مدير', cashier: 'كاشير', waiter: 'ويتر', hr: 'شؤون العاملين' };
 const FEATURE_OF = Object.fromEntries(FEATURES.flatMap((f) => f.handlers.map((h) => [h, f.id])));
 
@@ -37,7 +40,12 @@ module.exports = ({ get, run, fail }) => {
   function read() {
     let saved = {};
     try { saved = JSON.parse(get("SELECT value FROM settings WHERE key='permissions'")?.value || '{}'); } catch { saved = {}; }
-    return { roles: { ...DEFAULTS, ...(saved.roles || {}) }, users: saved.users || {} };
+    const known = saved.known || ALL.filter((f) => !ADDED.includes(f));
+    const fresh = ALL.filter((f) => !known.includes(f));
+    const plus = (role, list) => [...list, ...fresh.filter((f) => (DEFAULTS[role] || []).includes(f) && !list.includes(f))];
+    const roles = Object.fromEntries(Object.entries(saved.roles || {}).map(([role, list]) => [role, plus(role, list)]));
+    const users = Object.fromEntries(Object.entries(saved.users || {}).map(([name, list]) => [name, plus(get('SELECT role FROM users WHERE name=?', name)?.role, list)]));
+    return { roles: { ...DEFAULTS, ...roles }, users };
   }
   // صلاحيات المستخدم: الخاصة بيه لو متحددة، وإلا بتاعة دوره. صاحب البيزنس كل حاجة دايماً
   const featuresOf = (u) => {
@@ -49,7 +57,7 @@ module.exports = ({ get, run, fail }) => {
   const clean = (list) => [...new Set((Array.isArray(list) ? list : []).filter((f) => ALL.includes(f)))];
   function save({ roles = {}, users = {} }) {
     const current = read();
-    const next = { roles: { ...current.roles }, users: {} };
+    const next = { roles: { ...current.roles }, users: {}, known: ALL };
     for (const [role, list] of Object.entries(roles)) if (!['owner', 'programmer'].includes(role) && ROLE_LABELS[role]) next.roles[role] = clean(list);
     for (const [name, list] of Object.entries(users)) if (list) next.users[name] = clean(list);
     // لازم حد غير صاحب البيزنس يقدر يدخل الإعدادات أو يفضل صاحب البيزنس موجود

@@ -54,6 +54,8 @@ test('sales sheet: a row per order, a column per payment method, receipt photos 
     api.call('addItem', { orderId: o.id, productId: 1 });
     api.call('pay', { orderId: o.id, payments: pay });
   }
+  const soon = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
+  api.call('saveEvent', { kind: 'عيد ميلاد', customer: 'منى', day: soon, time: '18:00', hours: 3, tables: [1], guests: 5, fee: 400, deposit: { amount: 200, method: 'كاش' } });
   const day = db.prepare('SELECT business_date AS d FROM shifts').get().d;
   const data = api.call('salesSheet', { from: day, to: day });
   assert.equal(data.orders.length, 2);
@@ -61,13 +63,14 @@ test('sales sheet: a row per order, a column per payment method, receipt photos 
   await exportSales(data, file, () => jpeg);
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.readFile(file);
-  assert.deepEqual(wb.worksheets.map((w) => w.name), ['المبيعات', 'طرق الدفع', 'الأصناف', 'المصروفات والمشتريات']);
+  assert.deepEqual(wb.worksheets.map((w) => w.name), ['المبيعات', 'طرق الدفع', 'الأصناف', 'المصروفات والمشتريات', 'ديبوزيت الحجوزات']);
   const ws = wb.getWorksheet('المبيعات');
   const head = ws.getRow(1).values.slice(1);
   for (const m of ['كاش', 'فيزا', 'انستاباي', 'فودافون كاش', 'صور الدفع']) assert.ok(head.includes(m), m);
   const col = (name) => head.indexOf(name) + 1;
   assert.equal(ws.getRow(3).getCell(col('انستاباي')).value, 60);
   assert.equal(ws.getRow(2).getCell(col('كاش')).value, 100);
-  assert.match(ws.getRow(4).getCell(col('المدفوع')).value.formula, /^SUM/);
+  assert.match(ws.getRow(4).getCell(col('اجمالي الحساب')).value.formula, /^SUM/);
   assert.equal(ws.getImages().length, 1);
+  assert.equal(wb.getWorksheet('ديبوزيت الحجوزات').getRow(2).getCell(5).value, 200);
 });

@@ -117,6 +117,7 @@ module.exports = ({ db, all, get, run, log, fail, amountOf, money, stamp, localD
 
   return {
     GENERAL,
+    addPurchase,
     handlers: {
       purchaseLists: ['cashier', () => ({
         suppliers: all('SELECT id, name FROM suppliers ORDER BY name'),

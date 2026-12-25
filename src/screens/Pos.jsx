@@ -67,6 +67,27 @@ const chargesOf = (rates, type, net) => {
   return { service, tax };
 };
 
+// منتج اسبيشيال: حاجة معمولة مخصوص للأوردر ده (تورتة مثلاً) ومش في المنيو
+function SpecialModal({ order, onAdd, onClose }) {
+  const [f, setF] = useState({ name: '', price: '', cost: '', qty: '1', note: '' });
+  const set = (key) => (e) => setF({ ...f, [key]: e.target.value });
+  const earn = (Number(f.price) - Number(f.cost)) * (Number(f.qty) || 0);
+  return (
+    <Modal title={`منتج اسبيشيال على أوردر #${order.id}`} onClose={onClose}>
+      <form onSubmit={(e) => { e.preventDefault(); onAdd({ ...f, qty: Number(f.qty) }); }}>
+        <Field label="اسم المنتج" required autoFocus value={f.name} onChange={set('name')} placeholder="مثلاً: تورتة شوكولاتة 12 فرد" />
+        <Field label="سعر البيع للعميل" type="number" min="0.01" step="any" required value={f.price} onChange={set('price')} />
+        <Field label="سعر التوريد (اتكلف علينا كام)" type="number" min="0" step="any" required value={f.cost} onChange={set('cost')} />
+        <Field label="الكمية" type="number" min="1" max="999" step="1" required value={f.qty} onChange={set('qty')} />
+        <Field label="ملاحظة" value={f.note} onChange={set('note')} />
+        {f.price !== '' && f.cost !== '' && <p className={earn < 0 ? 'warn-line' : 'muted-line'}>{earn < 0 ? 'خسارة' : 'المكسب'} {fmt(Math.abs(earn))} ج</p>}
+        <p className="muted-line">بيظهر للعميل على الفاتورة باسمه وسعره وجنبه «اسبيشيال»، ومش بيظهر في منيو الموبايل. سعر التوريد للتقارير بس.</p>
+        <button className="primary big">ضيفه على الحساب</button>
+      </form>
+    </Modal>
+  );
+}
+
 // الخصم بيتسجل على الأوردر نفسه، فالورقة المطبوعة والدفع نفس الرقم
 function DiscountModal({ order, onSave, onClose }) {
   const [mode, setMode] = useState(order.discount > 0 && !order.discount_pct ? 'ج' : '%');
@@ -110,7 +131,10 @@ function PayModal({ order, methods, rates, canDiscount, onDiscount, onPay, onReq
   const event = order.event?.main ? order.event : null;
   const fee = event?.fee || 0;
   const { service, tax } = chargesOf(rates, order.type, Math.round((net + (rates.eventTaxed ? fee : 0)) * 100) / 100);
-  const total = Math.round((net + fee + service + tax) * 100) / 100;
+  const gross = Math.round((net + fee + service + tax) * 100) / 100;
+  // الديبوزيت اتدفع وقت الحجز، فبيتحصّل الباقي بس
+  const deposit = event?.deposit || 0;
+  const total = Math.round((gross - deposit) * 100) / 100;
   const paid = methods.reduce((s, m) => s + (Number(amounts[m]) || 0), 0);
   const rest = Math.round((total - paid) * 100) / 100;
   // الكاش لو زاد عن المطلوب بيتسجل المطلوب بس والباقي بيرجع للعميل
@@ -124,6 +148,7 @@ function PayModal({ order, methods, rates, canDiscount, onDiscount, onPay, onReq
         <div className="event-fee">
           <div className="line"><span>رسوم حجز ومناسبات — {event.kind} ({event.customer})</span><b>{fmt(event.base)} ج</b></div>
           {event.gap > 0 && <div className="line"><span>فرق المينيمم تشارج ({event.guests} فرد)</span><b>{fmt(event.gap)} ج</b></div>}
+          {deposit > 0 && <><div className="line"><span>إجمالي الحساب</span><b>{fmt(gross)} ج</b></div><div className="line"><span>مدفوع ديبوزيت وقت الحجز</span><b>−{fmt(deposit)} ج</b></div></>}
           {event.note && <p className="muted-line">الاتفاق: {event.note}</p>}
           <button onClick={() => bill(null)}>شيل رسوم الحجز</button>
         </div>
@@ -152,7 +177,7 @@ function PayModal({ order, methods, rates, canDiscount, onDiscount, onPay, onReq
           {events.map((e) => (
             <div className="pay-row" key={e.id}>
               <button disabled={!!e.orderId} onClick={() => bill(e.id)}>{e.kind} — {e.customer}</button>
-              <span>{fmt(e.fee)} ج <small>({e.starts}، ترابيزات {e.tables.join('، ')}، {e.guests} فرد{e.orderId ? ` — متضافة على أوردر #${e.orderId}` : ''})</small></span>
+              <span>{fmt(e.fee)} ج{e.deposit > 0 ? ` (ديبوزيت ${fmt(e.deposit)})` : ''} <small>({e.starts}، ترابيزات {e.tables.join('، ')}، {e.guests} فرد{e.orderId ? ` — متضافة على أوردر #${e.orderId}` : ''})</small></span>
             </div>
           ))}
           {!events.length && <p>مفيش حجوزات مستنية حساب — سجّل الحجز الأول من «الحجوزات والمناسبات»</p>}
@@ -193,6 +218,7 @@ export default function Pos() {
   const [wasting, setWasting] = useState(null); // صنف من الأوردر
   const [discounting, setDiscounting] = useState(false);
   const [wasteForm, setWasteForm] = useState(false);
+  const [special, setSpecial] = useState(false);
   const [eventsForm, setEventsForm] = useState(false);
   const [booked, setBooked] = useState([]); // حجوزات النهارده على الترابيزات
 
@@ -348,6 +374,7 @@ export default function Pos() {
             <div className="row">
               <button data-esc="1" onClick={() => { setOrder(null); setSearch(''); }}>→ الترابيزات</button>
               <input placeholder="بحث عن صنف" value={search} onChange={(e) => setSearch(e.target.value)} />
+              {can(user, 'special') && <button onClick={() => setSpecial(true)}>+ منتج اسبيشيال</button>}
             </div>
             {menu.rise?.since && <p className="muted-line">أحدث تسعير بتاريخ {menu.rise.since}</p>}
             <div className="chips">
@@ -395,7 +422,8 @@ export default function Pos() {
             {order.hosp_status === 'rejected' && <div className="warn-line">{order.hosp_reason}</div>}
             {order.event && <div className="muted-line">📅 {order.event.kind} — {order.event.customer}{order.event_fee > 0 ? `: رسوم ${fmt(order.event_fee)} ج` : ''}</div>}
             {order.discount > 0 && <div className="line"><span>الخصم{order.discount_pct ? ` ${order.discount_pct}%` : ''} — {order.discount_reason}</span><b>−{fmt(order.discount)} ج</b></div>}
-            <div className="total">الإجمالي: {fmt(order.due ?? order.subtotal)} ج</div>
+            {order.deposit > 0 && <div className="line"><span>مدفوع ديبوزيت</span><b>−{fmt(order.deposit)} ج</b></div>}
+            <div className="total">{order.deposit > 0 ? 'الباقي' : 'الإجمالي'}: {fmt(order.due ?? order.subtotal)} ج</div>
             {stale(order) && <p className="warn-line">الحساب اتغيّر بعد الطباعة (المطبوع {fmt(order.billed_total)} ج) — اطبعه تاني</p>}
             {canDiscount && order.items.length > 0 && <button onClick={() => setDiscounting(true)}>{order.discount > 0 ? 'تعديل الخصم' : 'الخصم'}</button>}
             {!order.items.length && <button className="danger big" onClick={() => act(async () => { await call('closeEmptyOrder', { orderId: order.id }); setOrder(null); toast('الترابيزة اتقفلت'); })}>إغلاق الترابيزة (من غير طلب)</button>}
@@ -424,6 +452,7 @@ export default function Pos() {
       {wasteForm && <Modal title="هالك" wide onClose={() => setWasteForm(false)}><WasteForm /></Modal>}
       {eventsForm && <Modal title="الحجوزات والمناسبات" wide onClose={() => { setEventsForm(false); run(reload); }}><EventsForm /></Modal>}
       {paying && <PayModal order={order} methods={menu.methods} rates={menu.rates} canDiscount={canDiscount} onDiscount={() => setDiscounting(true)} onClose={() => setPaying(false)} onPay={pay} onRequestHosp={requestHosp} onEvent={async (eventId) => { setOrder(await call('setOrderEvent', { orderId: order.id, eventId })); await reload(); }} />}
+      {special && order && <SpecialModal order={order} onClose={() => setSpecial(false)} onAdd={(f) => act(async () => { setOrder(await call('addSpecial', { orderId: order.id, ...f })); setSpecial(false); toast('اتضاف على الحساب'); })} />}
       {discounting && <DiscountModal order={order} onClose={() => setDiscounting(false)} onSave={(data) => act(async () => { setOrder(await call('setOrderDiscount', { orderId: order.id, ...data })); setDiscounting(false); })} />}
       {invoice && <InvoiceView id={invoice} onClose={() => setInvoice(null)} />}
       {held && (

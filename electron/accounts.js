@@ -17,6 +17,7 @@ module.exports = ({ all, get, run, log, fail, money, tx, db, report, assetList }
     if (r.assetGain) revenue.push({ key: 'asset:gain', name: 'ربح / خسارة بيع أصول', balance: money(r.assetGain), system: true });
     const cost = [
       { key: 'cost:materials', name: 'خامات (من الوصفات)', balance: money(r.cost), system: true },
+      ...(r.eventCost ? [{ key: 'cost:events', name: 'مشتريات المناسبات', balance: money(r.eventCost), system: true }] : []),
       { key: 'cost:waste', name: 'هالك', balance: money(r.waste), system: true },
       { key: 'cost:count', name: 'عجز / زيادة الجرد', balance: money(-r.countDiff), system: true },
     ];
@@ -56,8 +57,13 @@ module.exports = ({ all, get, run, log, fail, money, tx, db, report, assetList }
         WHERE o.status='paid' AND o.type=? AND s.business_date BETWEEN ? AND ? ORDER BY o.paid_at DESC LIMIT 1000`, name, ...range).map(Object.values) };
     }
     if (key === 'rev-events') {
-      return { headers: ['الوقت', 'أوردر', 'المناسبة', 'صاحب الحجز', 'الرسوم'], rows: all(`SELECT o.paid_at, '#' || o.id, COALESCE(e.kind,''), COALESCE(e.customer,''), o.event_fee FROM orders o JOIN shifts s ON s.id=o.shift_id LEFT JOIN events e ON e.id=o.event_id
-        WHERE o.status='paid' AND o.event_fee>0 AND s.business_date BETWEEN ? AND ? ORDER BY o.paid_at DESC LIMIT 1000`, ...range).map(Object.values) };
+      return { headers: ['الوقت', 'أوردر', 'المناسبة', 'صاحب الحجز', 'الرسوم'], rows: all(`SELECT o.paid_at AS at, '#' || o.id, COALESCE(e.kind,''), COALESCE(e.customer,''), o.event_fee FROM orders o JOIN shifts s ON s.id=o.shift_id LEFT JOIN events e ON e.id=o.event_id
+        WHERE o.status='paid' AND o.event_fee>0 AND s.business_date BETWEEN ? AND ?
+        UNION ALL SELECT e.cancelled_at, 'ديبوزيت حجز ملغي', e.kind, e.customer, e.kept FROM events e JOIN shifts s ON s.id=e.kept_shift WHERE e.kept>0 AND s.business_date BETWEEN ? AND ? ORDER BY 1 DESC LIMIT 1000`, ...range, ...range).map(Object.values) };
+    }
+    if (key === 'cost:events') {
+      return { headers: ['الوقت', 'المناسبة', 'صاحب الحجز', 'البند', 'المبلغ'], rows: all(`SELECT p.at, e.kind, e.customer, (SELECT GROUP_CONCAT(item, '، ') FROM purchase_lines WHERE purchase_id=p.id), p.total FROM purchases p JOIN events e ON e.id=p.event_id JOIN shifts s ON s.id=p.shift_id
+        WHERE p.voided=0 AND s.business_date BETWEEN ? AND ? ORDER BY p.at DESC`, ...range).map(Object.values) };
     }
     if (key === 'dep:assets') {
       return { headers: ['الأصل', 'تاريخ الشراء', 'التكلفة', 'المدة (سنين)', 'الإهلاك الشهري', 'الحالة'], rows: assetList(to).map((a) => [a.name, a.bought_on, a.cost, a.life_years, a.monthly, a.status]) };

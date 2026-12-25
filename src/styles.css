@@ -423,3 +423,20 @@ tr.checked td { background: #eef7ee; }
 .pick-list { max-height: 240px; overflow: auto; display: grid; gap: 4px; border: 1px solid #d8c8b4; border-radius: 10px; padding: 6px; margin: 4px 0 10px; }
 .pick-list button { min-height: 40px; padding: 6px 12px; text-align: start; border-color: transparent; background: transparent; }
 .pick-list button.on { background: var(--brand); color: #fff; }
+
+/* الأيام الأكتر مبيعًا */
+.bar-fill.soft { background: color-mix(in srgb, #b0502f 38%, white); }
+.col .peak { position: absolute; left: 50%; transform: translateX(-50%); font-size: 12px; white-space: nowrap; }
+.col .sub { display: block; opacity: .75; }
+.col.best small { font-weight: 700; }
+.day-chart .cols { gap: 3px; padding-top: 24px; }
+.day-chart .col { flex: 1 1 0; min-width: 38px; }
+.day-chart .col small { font-size: 11px; white-space: nowrap; }
+/* الحجوزات */
+.hint { background: #fdf6e8; border: 1px solid #e3d3bf; border-radius: 10px; padding: 8px 10px; margin: 8px 0; }
+.hint b { font-size: 1.15em; }
+.nowrap-actions { display: flex; flex-wrap: wrap; gap: 4px; min-width: 190px; }
+.bookings td { white-space: normal; }
+.bookings td small { display: block; }
+.hint-days { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.hint-days b { font-size: 1em; }

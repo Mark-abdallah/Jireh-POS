@@ -22,7 +22,8 @@ export default function InvoiceView({ id, onClose }) {
       {(o.service > 0 || o.tax > 0) && <div className="line"><span>الحساب بعد الخصم</span><b>{fmt(net)} ج</b></div>}
       {o.service > 0 && <div className="line"><span>خدمة</span><b>{fmt(o.service)} ج</b></div>}
       {o.tax > 0 && <div className="line"><span>ضريبة</span><b>{fmt(o.tax)} ج</b></div>}
-      <div className="total">الإجمالي: {fmt(o.due)} ج</div>
+      {o.deposit > 0 && <><div className="line"><span>إجمالي الحساب</span><b>{fmt(o.gross_due)} ج</b></div><div className="line"><span>مدفوع ديبوزيت</span><b>−{fmt(o.deposit)} ج</b></div></>}
+      <div className="total">{o.deposit > 0 ? 'الباقي بعد الديبوزيت' : 'الإجمالي'}: {fmt(o.due)} ج</div>
       {o.payments.map((p, i) => <div className="line" key={i}><span>{p.method}</span><b>{fmt(p.amount)} ج <ProofView file={p.photo} label="صورة الدفع" /></b></div>)}
       {o.hosp_reason && <p className="warn-line">ضيافة: {o.hosp_reason} {o.hosp_by ? `(${o.hosp_by})` : ''}</p>}
       {(o.service > 0 || o.tax > 0) && <p className="muted-line">الأسعار غير شاملة الضريبة والخدمة</p>}

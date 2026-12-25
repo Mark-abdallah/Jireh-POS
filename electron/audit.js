@@ -1,7 +1,7 @@
 // سجل العمليات: كل عملية بتغيّر حاجة في البرنامج بتتسجل، وبحث وتقارير على السجل
 const LABELS = {
   setup: 'أول تشغيل', newOrder: 'فتح أوردر', addItem: 'إضافة صنف', setQty: 'تعديل كمية', sendKitchen: 'إرسال للمطبخ', pay: 'دفع', markBilled: 'طباعة الحساب', closeEmptyOrder: 'قفل ترابيزة فاضية',
-  setOrderEvent: 'رسوم الحجز على الفاتورة', newEvent: 'حجز', saveEvent: 'تسجيل حجز', cancelEvent: 'إلغاء حجز', saveEventPricing: 'تسعير المناسبات', events: 'الحجوزات', quoteEvent: 'حساب سعر الحجز',
+  setOrderEvent: 'رسوم الحجز على الفاتورة', newEvent: 'حجز', saveEvent: 'تسجيل حجز', cancelEvent: 'إلغاء حجز', saveEventPricing: 'تسعير المناسبات', saveEventPolicy: 'سياسة الديبوزيت والشيفتات', addEventDeposit: 'ديبوزيت حجز', voidEventDeposit: 'إلغاء ديبوزيت', refundEventDeposit: 'رد ديبوزيت', addEventPurchase: 'مشتريات مناسبة', voidEventPurchase: 'إلغاء مشتريات مناسبة', eventHint: 'متوسط مبيعات اليوم', eventReceipt: 'ريسيت حجز', addSpecial: 'منتج اسبيشيال', events: 'الحجوزات', quoteEvent: 'حساب سعر الحجز',
   requestHospitality: 'طلب ضيافة', decideHospitality: 'قرار ضيافة', cancelOrder: 'إلغاء أوردر', recentOrders: 'الأوردرات السابقة', salesReport: 'تقرير المبيعات',
   saveSupplier: 'حفظ مورد', addSupplierInvoice: 'فاتورة مورد', editSupplierInvoice: 'تعديل فاتورة مورد', paySupplier: 'دفع لمورد', voidSupplierTxn: 'إلغاء حركة مورد', suppliers: 'الموردين',
   addExpense: 'تسجيل مصروف', voidExpense: 'إلغاء مصروف', openingCash: 'عهدة أول الوردية', closeShift: 'تقفيل اليوم', report: 'التقارير', books: 'التقارير',

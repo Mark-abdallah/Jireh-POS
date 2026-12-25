@@ -48,7 +48,7 @@ export default function CashierReview() {
           <thead><tr><th>الوقت</th><th>أوردر</th><th>الكاشير</th><th>الطريقة</th><th>المبلغ</th><th>الريسيت</th></tr></thead>
           <tbody>
             {wallets.map((w) => (
-              <tr key={w.id}><td>{w.paid_at.slice(0, 16)}</td><td>#{w.order_id}{w.table_no ? ` (ترابيزة ${w.table_no})` : ''}</td><td>{w.paid_by}</td><td>{w.method}</td><td><b>{fmt(w.amount)}</b></td>
+              <tr key={w.id}><td>{w.paid_at.slice(0, 16)}</td><td>{w.order_id ? `#${w.order_id}` : w.type}{w.table_no ? ` (ترابيزة ${w.table_no})` : ''}</td><td>{w.paid_by}</td><td>{w.method}</td><td><b>{fmt(w.amount)}</b></td>
                 <td>{w.photo ? <ProofView file={w.photo} label="صورة الريسيت" /> : <small className="warn">من غير صورة</small>}</td></tr>
             ))}
           </tbody>

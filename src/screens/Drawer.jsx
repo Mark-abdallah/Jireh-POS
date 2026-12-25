@@ -76,6 +76,7 @@ export default function Drawer() {
           <table><tbody>
             {row('العهدة', drawer.opening_cash)}
             {row('مبيعات كاش', drawer.cashSales)}
+            {drawer.depositCash !== 0 && row('ديبوزيت حجوزات كاش', drawer.depositCash)}
             {row('مصروفاتي ومشترياتي من الدرج', drawer.expenses.reduce((s, e) => s + e.amount, 0))}
             {drawer.otherSpent > 0 && row('مسحوبات من الدرج (غيرك)', drawer.otherSpent)}
             {drawer.ownerCash > 0 && row('مسحوبات صاحب الكافيه (كاش)', drawer.ownerCash)}
@@ -172,7 +173,13 @@ export default function Drawer() {
               ))}
             </tbody>
           </table>
-          {!drawer.receipts.length && <p>لسه مفيش</p>}
+          {!drawer.receipts.length && !drawer.deposits.length && <p>لسه مفيش</p>}
+          {drawer.deposits.length > 0 && (
+            <>
+              <h3>ديبوزيت الحجوزات</h3>
+              <table><tbody>{drawer.deposits.map((d) => <tr key={d.id}><td>{d.at.slice(11, 16)}</td><td>حجز #{d.event_id} {d.customer}</td><td>{d.method}</td><td>{fmt(d.amount)}</td><td>{d.by}</td></tr>)}</tbody></table>
+            </>
+          )}
           {drawer.payments.map((p) => <div className="line" key={p.method}><span>إجمالي {p.method}</span><b>{fmt(p.amount)} ج</b></div>)}
         </div>
 

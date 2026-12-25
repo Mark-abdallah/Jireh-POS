@@ -142,6 +142,7 @@ const native = {
     if (kind === 'shift') return printHtml(receipts.shift(shift, settings), settings.cashierPrinter);
     if (kind === 'salary') return printHtml(receipts.salary(api.call('payroll').salaries.find((r) => r.id === id), settings), settings.cashierPrinter);
     if (kind === 'rent') return printHtml(receipts.rent(api.call('payroll').rents.find((r) => r.id === id), settings), settings.cashierPrinter);
+    if (kind === 'booking') return printHtml(receipts.booking(api.call('eventReceipt', { id }), settings, lang === 'en' ? api.call('names') : null), settings.cashierPrinter);
     const order = api.call('order', { id: orderId });
     if (kind === 'customer') {
       // لغة الزبون اللي فتح بيها المنيو، ولو مفتحوش يبقى لغة البرنامج
@@ -277,10 +278,10 @@ const native = {
   },
 };
 
-const PRINT_KINDS = { daily: 'تقفيل اليوم A4', daySlip: 'تقفيل اليوم', shift: 'تقفيل اليوم', salary: 'إيصال مرتب', rent: 'إيصال إيجار', customer: 'فاتورة العميل', void: 'تيكت إلغاء', remake: 'تيكت هالك', kitchen: 'تيكت المطبخ' };
+const PRINT_KINDS = { daily: 'تقفيل اليوم A4', daySlip: 'تقفيل اليوم', shift: 'تقفيل اليوم', salary: 'إيصال مرتب', rent: 'إيصال إيجار', customer: 'فاتورة العميل', booking: 'ريسيت حجز', void: 'تيكت إلغاء', remake: 'تيكت هالك', kitchen: 'تيكت المطبخ' };
 const saved = (_a, file) => String(file || '');
 const NATIVE_LOG = {
-  print: { text: (a) => [PRINT_KINDS[a.kind] || a.kind, a.orderId ? `أوردر ${a.orderId}` : ''].filter(Boolean).join(' — ') },
+  print: { text: (a) => [PRINT_KINDS[a.kind] || a.kind, a.orderId ? `أوردر ${a.orderId}` : '', a.kind === 'booking' ? `حجز #${a.id}` : ''].filter(Boolean).join(' — ') },
   printReport: { text: (a) => [a.doc?.title, a.doc?.range].filter(Boolean).join(' — ') },
   printQr: { text: (a) => (a.kind === 'staff' ? 'الفريق' : 'الترابيزات') },
   exportReport: { file: true, text: saved }, exportSales: { file: true, text: saved }, exportCount: { file: true, text: saved }, exportTable: { file: true, text: saved },

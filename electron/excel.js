@@ -145,7 +145,7 @@ async function exportReport(report, file) {
   };
   sheet('الملخص', ['البند', 'القيمة'], [
     ['من', report.from], ['إلى', report.to], ['عدد الأوردرات', report.orders], ['إجمالي المبيعات', report.gross],
-    ['الخصومات', report.discount], ['الضيافة', report.hospitality], ['رسوم حجز ومناسبات', report.events || 0], ['صافي المبيعات', report.net], ['التكلفة', report.cost],
+    ['الخصومات', report.discount], ['الضيافة', report.hospitality], ['رسوم حجز ومناسبات', report.events || 0], ['صافي المبيعات', report.net], ['التكلفة', report.cost], ['مشتريات المناسبات', report.eventCost || 0], ['ديبوزيت حجوزات (صافي اللي دخل)', report.deposits || 0],
     ['المصروفات', report.expenses], ['المشتريات', report.purchases], ['صافي الربح', report.profit],
     ['فرق الكاش', report.cashDiff], ['فرق الإلكتروني', report.electronicDiff],
     ...report.byMethod.map((m) => [`محصّل ${m.method}`, m.amount]),
@@ -224,24 +224,25 @@ async function exportSales(data, file, readPhoto) {
     row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF3E6D8' } };
   };
   const methods = data.methods;
-  const base = ['رقم الأوردر', 'اليوم', 'الوقت', 'النوع', 'الترابيزة', 'الويتر', 'الكاشير', 'الأصناف', 'الإجمالي', 'خصم', 'سبب الخصم', 'ضيافة', 'رسوم حجز', 'خدمة', 'ضريبة', 'المدفوع'];
-  const ws = sheet('المبيعات', [...base, ...methods, 'صور الدفع'], [10, 12, 8, 10, 9, 12, 12, 40, 11, 9, 18, 9, 10, 9, 9, 11, ...methods.map(() => 12), 18]);
+  const base = ['رقم الأوردر', 'اليوم', 'الوقت', 'النوع', 'الترابيزة', 'الويتر', 'الكاشير', 'الأصناف', 'الإجمالي', 'خصم', 'سبب الخصم', 'ضيافة', 'رسوم حجز', 'خدمة', 'ضريبة', 'إجمالي الحساب', 'منه ديبوزيت'];
+  const ws = sheet('المبيعات', [...base, ...methods, 'صور الدفع'], [10, 12, 8, 10, 9, 12, 12, 40, 11, 9, 18, 9, 10, 9, 9, 11, 11, ...methods.map(() => 12), 18]);
   const photoCol = base.length + methods.length + 1;
   data.orders.forEach((o) => {
     const by = (m) => o.payments.filter((p) => p.method === m).reduce((s, p) => s + p.amount, 0) || null;
     const row = ws.addRow([o.id, o.business_date, String(o.paid_at || '').slice(11, 16), o.type, o.table_no || '', o.waiter || '', o.paid_by || '', o.items,
-      o.subtotal, o.discount || null, [o.discount_pct ? `${o.discount_pct}%` : '', o.discount_reason].filter(Boolean).join(' — '), o.hospitality || null, o.event_fee || null, o.service || null, o.tax || null, o.total, ...methods.map(by)]);
+      o.subtotal, o.discount || null, [o.discount_pct ? `${o.discount_pct}%` : '', o.discount_reason].filter(Boolean).join(' — '), o.hospitality || null, o.event_fee || null, o.service || null, o.tax || null, o.total, o.deposit || null, ...methods.map(by)]);
     // أكتر من صورة: الأولى جوه الخلية والباقي في الأعمدة اللي بعدها
     o.payments.filter((p) => p.photo).forEach((p, i) => picture(ws, p.photo, row.number, photoCol + i));
   });
-  if (data.orders.length) sum(ws, 2, data.orders.length + 1, [9, 10, ...Array.from({ length: 5 + methods.length }, (_, i) => 12 + i)], 'الإجمالي');
+  if (data.orders.length) sum(ws, 2, data.orders.length + 1, [9, 10, ...Array.from({ length: 6 + methods.length }, (_, i) => 12 + i)], 'الإجمالي');
 
   // طرق الدفع لكل يوم
-  const days = [...new Set(data.orders.map((o) => o.business_date))];
+  const deposits = data.deposits || [];
+  const days = [...new Set([...data.orders, ...deposits].map((o) => o.business_date))].sort();
   const wm = sheet('طرق الدفع', ['اليوم', 'عدد الأوردرات', ...methods, 'الإجمالي'], [12, 14, ...methods.map(() => 14), 14]);
   days.forEach((d) => {
     const list = data.orders.filter((o) => o.business_date === d);
-    const per = methods.map((m) => list.reduce((s, o) => s + o.payments.filter((p) => p.method === m).reduce((t, p) => t + p.amount, 0), 0));
+    const per = methods.map((m) => list.reduce((s, o) => s + o.payments.filter((p) => p.method === m).reduce((t, p) => t + p.amount, 0), 0) + deposits.filter((x) => x.business_date === d && x.method === m).reduce((s, x) => s + x.amount, 0));
     wm.addRow([d, list.length, ...per, per.reduce((s, v) => s + v, 0)]);
   });
   if (days.length) sum(wm, 2, days.length + 1, Array.from({ length: methods.length + 2 }, (_, i) => 2 + i), 'الإجمالي');
@@ -256,7 +257,13 @@ async function exportSales(data, file, readPhoto) {
     picture(we, e.photo, row.number, 10);
   });
   if (data.expenses.length) sum(we, 2, data.expenses.length + 1, [4], 'الإجمالي');
-  for (const w of [ws, wm, wp, we]) w.eachRow((r) => { r.alignment = { vertical: 'middle', wrapText: true }; });
+  const wd = sheet('ديبوزيت الحجوزات', ['الوقت', 'رقم الحجز', 'المناسبة', 'صاحب الحجز', 'المبلغ (بالسالب = اترد)', 'الدفع', 'بواسطة', 'ملاحظة', 'الصورة'], [17, 10, 16, 20, 16, 12, 12, 28, 18]);
+  deposits.forEach((x) => {
+    const row = wd.addRow([x.at, x.event_id, x.kind, x.customer, x.amount, x.method, x.by || '', x.note || '']);
+    picture(wd, x.photo, row.number, 9);
+  });
+  if (deposits.length) sum(wd, 2, deposits.length + 1, [5], 'الإجمالي');
+  for (const w of [ws, wm, wp, we, wd]) w.eachRow((r) => { r.alignment = { vertical: 'middle', wrapText: true }; });
   await save(wb, file);
 }
 

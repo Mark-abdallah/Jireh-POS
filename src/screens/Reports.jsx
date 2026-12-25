@@ -81,6 +81,7 @@ const incomeRows = (data) => [
   ...(data.events ? [{ label: 'رسوم حجز ومناسبات', value: data.events }] : []),
   { label: 'صافي المبيعات', value: data.net, strong: true },
   { label: 'تكلفة الخامات (من الوصفات)', value: -data.cost },
+  ...(data.eventCost ? [{ label: 'مشتريات المناسبات', value: -data.eventCost }] : []),
   { label: 'مجمل الربح', value: data.grossProfit, strong: true },
   { label: 'المصروفات', value: -data.expenses },
   ...(data.waste ? [{ label: 'الهالك (بالتكلفة)', value: -data.waste }] : []),
@@ -112,6 +113,7 @@ const kpiList = (data) => {
     ['صافي المبيعات', data.net], ['مجمل الربح', data.grossProfit], ['المصروفات', data.expenses], ['صافي الربح', data.profit],
     ['عدد الأوردرات', data.orders, 'qty'], ['متوسط الأوردر', avg], ['إجمالي المبيعات', data.gross], ['الخصومات', data.discount],
     ['الضيافة', data.hospitality], ...(data.events ? [['رسوم حجز ومناسبات', data.events]] : []), ['تكلفة الخامات', data.cost], ['المشتريات (كاش)', data.purchases], ['آجل علينا للموردين', data.owed],
+    ...(data.deposits ? [['ديبوزيت دخل في الفترة', data.deposits]] : []),
     ['فرق الكاش', data.cashDiff], ['فرق الإلكتروني', data.electronicDiff],
   ];
 };
@@ -150,6 +152,59 @@ function DiffModal({ range, onClose }) {
   );
 }
 
+// ===== أكتر الأيام مبيعًا =====
+const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const weekdayOf = (day) => new Date(`${day}T12:00:00`).getDay();
+const round = (v) => Math.round(v * 100) / 100;
+// المتوسط أعدل من الإجمالي: الفترة ممكن يكون فيها 5 أيام خميس و4 جمعة
+const weekdayRows = (books) => [6, 0, 1, 2, 3, 4, 5].map((i) => {
+  const days = books.daily.filter((d) => weekdayOf(d.day) === i && d.net > 0);
+  const total = round(days.reduce((s, d) => s + d.net, 0));
+  const top = [...days].sort((a, b) => b.net - a.net)[0];
+  return { name: WEEKDAYS[i], count: days.length, total, average: days.length ? round(total / days.length) : 0, top };
+});
+const bestDays = (books, n = 10) => books.daily.filter((d) => d.net > 0).sort((a, b) => b.net - a.net).slice(0, n);
+
+function WeekdayChart({ books }) {
+  const rows = weekdayRows(books);
+  const max = Math.max(...rows.map((r) => r.average));
+  return <BarList title="أكتر أيام الأسبوع مبيعًا" note="متوسط صافي المبيعات لكل يوم من الأيام اللي كان فيها بيع"
+    rows={max > 0 ? rows.map((r) => ({ label: r.name, note: r.count ? `(${r.count})` : '', value: r.average, best: r.average === max })) : []} />;
+}
+
+function MonthChart({ books }) {
+  const months = [...new Set(books.daily.map((d) => d.day.slice(0, 7)))];
+  const [picked, setPicked] = useState(null);
+  const month = months.includes(picked) ? picked : months.at(-1);
+  if (!month) return null;
+  const last = month === today().slice(0, 7) ? Number(today().slice(8)) : new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0).getDate();
+  const days = Array.from({ length: last }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
+  const values = days.map((day) => books.daily.find((d) => d.day === day)?.net || 0);
+  const top = days.map((_, i) => i).filter((i) => values[i] > 0).sort((a, b) => values[b] - values[a]).slice(0, 3);
+  return (
+    <div className="chart-wide day-chart">
+      {months.length > 1 && <div className="chips">{months.map((m) => <button key={m} className={m === month ? 'on' : ''} onClick={() => setPicked(m)}>{monthName(m)}</button>)}</div>}
+      <Columns title={`أكتر أيام الشهر مبيعًا — ${monthName(month)}`} note="أعلى 3 أيام بلون أغمق ومبيعاتهم مكتوبة فوقهم" labels={days.map((d) => d.slice(8))} subs={days.map((d) => (lang === 'en' ? tr(WEEKDAYS[weekdayOf(d)]).slice(0, 3) : WEEKDAYS[weekdayOf(d)]))} best={top}
+        series={[{ name: 'صافي المبيعات', color: BRAND, values }]} />
+    </div>
+  );
+}
+
+const weekdaySpec = (books) => ({ title: 'أيام الأسبوع', note: 'الترتيب بمتوسط اليوم', rows: weekdayRows(books).filter((r) => r.count).sort((a, b) => b.average - a.average), cols: [
+  ['اليوم', (r) => r.name], ['عدد الأيام', (r) => r.count, 'qty', true], ['متوسط اليوم', (r) => r.average, 'money'], ['إجمالي المبيعات', (r) => r.total, 'money', true], ['أعلى يوم فيهم', (r) => r.top.day], ['مبيعاته', (r) => r.top.net, 'money']] });
+const bestSpec = (books) => ({ title: 'أعلى 10 أيام مبيعًا', rows: bestDays(books), cols: [['اليوم', (d) => WEEKDAYS[weekdayOf(d.day)]], ['التاريخ', (d) => d.day], ['الوحدات', (d) => d.units, 'qty'], ['صافي المبيعات', (d) => d.net, 'money']] });
+
+function BestDays({ books }) {
+  return (
+    <div className="grid">
+      <MonthChart books={books} />
+      <WeekdayChart books={books} />
+      <SpecTable spec={bestSpec(books)} />
+      <div className="chart-wide"><SpecTable spec={weekdaySpec(books)} /></div>
+    </div>
+  );
+}
+
 function Summary({ data, books, range }) {
   const { avg } = numbers(data);
   const [diffs, setDiffs] = useState(false);
@@ -185,7 +240,8 @@ function Summary({ data, books, range }) {
             { name: 'صافي الربح', color: GREEN, values: books.monthly.map((m) => m.profit) },
           ]} />
         )}
-        <Columns title="صافي المبيعات يومياً" labels={books.daily.map((d) => d.day.slice(5))} series={[{ name: 'صافي المبيعات', color: BRAND, values: books.daily.map((d) => d.net) }]} />
+        <WeekdayChart books={books} />
+        <MonthChart books={books} />
         <BarList title="أعلى 10 مبيعاً (بالكمية)" rows={specs.topQty(books).rows.map((p) => ({ label: p.name, value: p.sold }))} />
         <BarList title="أعلى 10 ربحاً (بالجنيه)" rows={specs.topProfit(books).rows.map((p) => ({ label: p.name, value: p.earned }))} />
         <BarList title="الفلوس بتتصرف فين" rows={books.spend.map((s) => ({ label: s.name, value: s.total }))} />
@@ -205,6 +261,7 @@ const summaryDoc = ({ data, books }) => ({
     printTable(specs.topProfit(books), { half: true }),
     printTable(specs.spendShort(books), { half: true }),
     printTable(specs.types(data), { half: true }),
+    printTable({ ...bestSpec(books), title: 'أكتر الأيام مبيعًا' }, { half: true }),
     printTable(specs.monthlyShort(books)),
   ],
 });
@@ -218,14 +275,14 @@ const DAILY = [
 ];
 const DAILY_FULL = [
   ['التاريخ', (d) => d.day], ['الوحدات', (d) => d.units, 'qty', true], ['المبيعات', (d) => d.gross, 'money', true], ['الخصومات', (d) => d.discount, 'money', true],
-  ['الضيافة', (d) => d.hospitality, 'money', true], ['رسوم حجز', (d) => d.events, 'money', true], ['المفروض في الخزنة', (d) => d.net, 'money', true], ['المفروض كاش', (d) => d.cash, 'money', true],
-  ['المفروض إلكتروني', (d) => d.electronic, 'money', true], ['تكلفة الخامات', (d) => d.cost, 'money', true], ['المصروفات', (d) => d.expenses, 'money', true],
+  ['الضيافة', (d) => d.hospitality, 'money', true], ['رسوم حجز', (d) => d.events, 'money', true], ['صافي المبيعات', (d) => d.net, 'money', true], ['ديبوزيت دخل', (d) => d.deposits, 'money', true], ['المفروض كاش', (d) => d.cash, 'money', true],
+  ['المفروض إلكتروني', (d) => d.electronic, 'money', true], ['تكلفة الخامات', (d) => d.cost, 'money', true], ['مشتريات المناسبات', (d) => d.eventCost, 'money', true], ['المصروفات', (d) => d.expenses, 'money', true],
   ['المشتريات', (d) => d.purchases, 'money', true], ['كاش فعلي', (d) => d.actualCash, 'money', true], ['إلكتروني فعلي', (d) => d.actualElectronic, 'money', true],
   ['المحصل', (d) => (d.closed ? d.actualCash + d.actualElectronic : null), 'money', true], ['عجز / زيادة', (d) => (d.closed ? d.cashDiff + d.electronicDiff : null), 'money', true],
   ['فرق الكاش', (d) => (d.closed ? d.cashDiff : null), 'money', true], ['فرق الإلكتروني', (d) => (d.closed ? d.electronicDiff : null), 'money', true],
   ['صافي اليوم', (d) => d.profit, 'money', true], ['قفل بواسطة', (d) => d.closedBy], ['ملاحظات', (d) => d.note],
 ];
-const dailySpec = (books, full) => ({ title: 'التقفيل اليومي', note: 'صافي اليوم = صافي المبيعات − تكلفة الخامات − المصروفات. العجز بالسالب والزيادة بالموجب.', rows: books.daily, cols: full ? DAILY_FULL : DAILY });
+const dailySpec = (books, full) => ({ title: 'التقفيل اليومي', note: 'صافي اليوم = صافي المبيعات − تكلفة الخامات − مشتريات المناسبات − المصروفات. العجز بالسالب والزيادة بالموجب.', rows: books.daily, cols: full ? DAILY_FULL : DAILY });
 
 function Daily({ books, range }) {
   const [full, setFull] = useState(false);
@@ -241,7 +298,7 @@ function Daily({ books, range }) {
 }
 
 const monthlySpec = (books) => ({ title: 'التقفيل الشهري', note: 'النسبة = صافي الربح ÷ صافي المبيعات. بعد الإهلاك = صافي الربح − إهلاك الأصول.', rows: books.monthly, cols: [
-  ['الشهر', (m) => monthName(m.month)], ['الوحدات', (m) => m.units, 'qty', true], ['صافي المبيعات', (m) => m.net, 'money', true], ['تكلفة الخامات', (m) => m.cost, 'money', true],
+  ['الشهر', (m) => monthName(m.month)], ['الوحدات', (m) => m.units, 'qty', true], ['صافي المبيعات', (m) => m.net, 'money', true], ['تكلفة الخامات', (m) => m.cost, 'money', true], ['مشتريات المناسبات', (m) => m.eventCost, 'money', true],
   ['مجمل الربح', (m) => m.grossProfit, 'money', true], ['المصروفات', (m) => m.expenses, 'money', true], ['صافي الربح', (m) => m.profit, 'money', true], ['النسبة %', (m) => m.margin, 'pct'],
   ['المشتريات', (m) => m.purchases, 'money', true], ['عجز / زيادة', (m) => m.cashDiff + m.electronicDiff, 'money', true], ['أيام اتقفلت', (m) => m.closedDays, 'qty', true],
   ['الإهلاك', (m) => m.depreciation, 'money', true], ['بعد الإهلاك', (m) => m.afterDepreciation, 'money', true], ['شراء أصول', (m) => m.assetPurchases, 'money', true],
@@ -407,6 +464,8 @@ function TaxService({ range }) {
 const one = (spec) => ({ title: spec.title, tables: [printTable(spec)] });
 const SECTIONS = {
   'الملخص': { view: Summary, doc: summaryDoc },
+  'أكتر الأيام مبيعًا': { view: BestDays, doc: ({ books }) => ({ title: 'أكتر الأيام مبيعًا', tables: [
+    printTable(weekdaySpec(books), { bars: weekdaySpec(books).rows.map((r) => r.average) }), printTable(bestSpec(books), { bars: bestSpec(books).rows.map((r) => r.net) })] }) },
   'الشجرة المحاسبية': { view: ({ range }) => <AccountTree range={range} />, doc: async ({ range }) => treeDoc(await call('accountTree', range)) },
   'الخدمة والضريبة': { view: ({ range }) => <TaxService range={range} />, doc: async ({ range }) => { const d = await call('taxService', range); return { title: 'الخدمة والضريبة', kpis: [['إجمالي الخدمة', show(d.service, 'money')], ['إجمالي الضريبة', show(d.tax, 'money')]], tables: [printTable(taxDaysSpec(d)), printTable(taxSpec(d))] }; } },
   'التقفيل اليومي': { view: Daily, doc: ({ books }) => one(dailySpec(books, false)) },

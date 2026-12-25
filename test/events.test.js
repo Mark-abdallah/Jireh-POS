@@ -171,3 +171,145 @@ test('guest scanning a booked table gets an apology and the free tables; the boo
   assert.ok(api.public.guestMenu({ table: 3, key: keys[3] }).products.length);
   assert.equal(order(3).order.id, mine.id);
 });
+
+const ahead = (hours) => { const d = new Date(Date.now() + hours * 3600000); return { day: day(d), time: time(d) }; };
+const range = { from: '2020-01-01', to: '2099-12-31' };
+// الشجرة لازم تساوي التقرير، وكل حساب يساوي قيوده
+const treeOk = (api) => {
+  const t = api.call('accountTree', range);
+  assert.equal(t.check, 0);
+  for (const b of t.branches) for (const a of b.accounts) {
+    const { rows } = api.call('accountEntries', { key: a.key, ...range });
+    if (['rev-events', 'cost:events', 'cost:materials', 'cost:waste'].includes(a.key)) assert.equal(rows.reduce((s, r) => s + r.at(-1), 0), a.balance, a.key);
+  }
+  return t;
+};
+
+test('deposit: in the drawer the day it is paid, off the final bill, revenue counted once', () => {
+  const { api, db } = setup();
+  api.call('login', { name: 'كاشير', pin: '5555' });
+  const e = api.call('saveEvent', booking({ deposit: { amount: 525, method: 'كاش' } }));
+  assert.deepEqual([e.fee, e.deposit, e.rest], [1050, 525, 525]);
+  assert.throws(() => api.call('addEventDeposit', { eventId: e.id, amount: 600, method: 'كاش' }), /أكبر من قيمة الحجز/);
+  api.call('addEventDeposit', { eventId: e.id, amount: 100, method: 'فيزا' });
+  let d = api.call('drawer');
+  assert.deepEqual([d.expectedCash, d.expectedElectronic, d.cashSales], [525, 100, 0]);
+  const extra = api.call('events').rows[0].deposits[1];
+  api.call('voidEventDeposit', { id: extra.id });
+  assert.equal(api.call('drawer').expectedElectronic, 0);
+  assert.throws(() => api.call('refundEventDeposit', { eventId: e.id, amount: 10, method: 'كاش', reason: 'x' }), /صلاحية الخصم/);
+
+  api.call('login', { name: 'مدير', pin: '1234' });
+  assert.equal(api.call('report', range).profit, 0); // لسه مش إيراد
+  assert.throws(() => api.call('saveEvent', booking({ id: e.id, fee: 400 })), /أقل من الديبوزيت/);
+  const o = api.call('newOrder', { type: 'صالة', tableNo: 3, eventId: e.id });
+  assert.deepEqual([o.gross_due, o.deposit, o.due], [1550, 525, 1025]);
+  assert.throws(() => api.call('pay', { orderId: o.id, payments: [{ method: 'كاش', amount: 1550 }] }), /ناقص ديبوزيت 525/);
+  const paid = api.call('pay', { orderId: o.id, payments: [{ method: 'كاش', amount: 1025 }] });
+  assert.deepEqual([paid.total, paid.deposit, paid.due], [1550, 525, 1025]);
+  d = api.call('drawer');
+  assert.equal(d.expectedCash, 1550);
+  const r = api.call('report', range);
+  assert.deepEqual([r.net, r.events, r.profit], [1550, 1550, 1550]);
+  assert.equal(r.byMethod.reduce((s, m) => s + m.amount, 0), 1550);
+  const b = api.call('books', range).daily[0];
+  assert.deepEqual([b.net, b.cash, b.deposits, b.profit], [1550, 1550, 525, 1550]);
+  treeOk(api);
+  // إلغاء الأوردر المدفوع بيرجّع الديبوزيت للحجز
+  api.call('cancelOrder', { orderId: o.id, reason: 'غلط' });
+  assert.equal(api.call('events').rows[0].deposit, 525);
+  assert.equal(api.call('drawer').expectedCash, 525);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM event_deposits WHERE voided=0').get().n, 1);
+});
+
+test('cancelling: full refund 3 hours before, half after that, nothing once it started; the kept part is revenue', () => {
+  const { api } = setup();
+  const make = (hours, table) => api.call('saveEvent', booking({ ...ahead(hours), tables: [table], fee: 1050, deposit: { amount: 500, method: 'كاش' } }));
+  const early = make(10, 1); const late = make(2, 2); const now = make(-0.2, 3);
+  assert.deepEqual([early, late, now].map((e) => [e.refund.pct, e.refund.amount]), [[100, 500], [50, 250], [0, 0]]);
+  api.call('login', { name: 'كاشير', pin: '5555' });
+  assert.throws(() => api.call('cancelEvent', { id: late.id, reason: 'سفر', refund: 400 }), /حسب السياسة بيترد 250/);
+  assert.equal(api.call('cancelEvent', { id: early.id, reason: 'سفر' }).kept, 0);
+  assert.equal(api.call('cancelEvent', { id: late.id, reason: 'سفر' }).kept, 250);
+  assert.equal(api.call('cancelEvent', { id: now.id, reason: 'سفر' }).kept, 500);
+  assert.equal(api.call('drawer').expectedCash, 750);
+  api.call('login', { name: 'مدير', pin: '1234' });
+  const r = api.call('report', range);
+  assert.deepEqual([r.events, r.net, r.profit, r.kept], [750, 750, 750, 750]);
+  treeOk(api);
+  // السياسة والجملة بيتعدلوا
+  const p = api.call('events').policy;
+  api.call('saveEventPolicy', { ...p, fullHours: 24, latePct: 25, text: 'الديبوزيت لا يرد' });
+  const again = make(10, 5);
+  assert.deepEqual([again.refund.pct, again.refund.amount], [25, 125]);
+  assert.equal(api.call('eventReceipt', { id: again.id }).policy.ar, 'الديبوزيت لا يرد');
+  assert.match(api.call('eventReceipt', { id: again.id }).policy.en, /24 hours.*25%/);
+});
+
+test('event purchases go to purchases and event cost; decor is on the price', () => {
+  const { api } = setup();
+  const e = api.call('saveEvent', booking({ decor: 'بالونات', decorPrice: 300, decorCost: 200 }));
+  assert.equal(e.fee, 1350);
+  assert.equal(e.breakdown.at(-1).amount, 300);
+  const after = api.call('addEventPurchase', { eventId: e.id, item: 'بالونات', qty: 20, amount: 200, method: 'كاش' });
+  assert.deepEqual([after.bought, after.purchases[0].item], [200, 'بالونات']);
+  assert.equal(api.call('purchaseLists').invoices[0].total, 200);
+  assert.equal(api.call('drawer').expectedCash, -200);
+  let r = api.call('report', range);
+  assert.deepEqual([r.purchases, r.eventCost, r.profit], [200, 200, -200]);
+  assert.equal(api.call('books', range).daily[0].profit, -200);
+  treeOk(api);
+  api.call('voidEventPurchase', { id: after.purchases[0].id, reason: 'غلط' });
+  r = api.call('report', range);
+  assert.deepEqual([r.purchases, r.eventCost, r.profit], [0, 0, 0]);
+});
+
+test('price hint: average of the same weekday in the chosen hours, closed days left out', () => {
+  const { api, db } = setup();
+  const at = (weeks, t) => { const d = new Date(); d.setDate(d.getDate() + 2 - 7 * weeks); return `${day(d)} ${t}:00`; };
+  const sale = (when, total, fee = 0) => db.prepare("INSERT INTO orders (type, status, created_at, paid_at, total, event_fee, shift_id) VALUES ('صالة','paid',?,?,?,?,1)").run(when, when, total + fee, fee);
+  sale(at(1, '18:00'), 1000); sale(at(1, '10:00'), 300);
+  sale(at(2, '20:00'), 600, 5000); sale(at(2, '22:00'), 400);
+  sale(at(4, '10:00'), 100); // الأسبوع التالت كان قافل
+  const target = new Date(); target.setDate(target.getDate() + 2);
+  const hint = api.call('eventHint', { day: day(target), time: '17:00', hours: 8 });
+  assert.deepEqual(hint.days.map((d) => d.sales), [1000, 1000, 0]);
+  assert.equal(hint.average, 666.67);
+  api.call('login', { name: 'كاشير', pin: '5555' });
+  assert.equal(api.call('eventHint', { day: day(target), time: '17:00', hours: 8 }), null);
+});
+
+test('special product: own price and supply cost, hidden from the phone, own permission', () => {
+  const { api } = setup();
+  api.call('saveUser', { name: 'ويتر', pin: '7777', role: 'waiter' });
+  api.call('login', { name: 'كاشير', pin: '5555' });
+  const o = api.call('newOrder', { type: 'صالة', tableNo: 9 });
+  assert.throws(() => api.call('addSpecial', { orderId: o.id, name: 'تورتة', price: 600, cost: '' }), /سعر التوريد/);
+  const withCake = api.call('addSpecial', { orderId: o.id, name: 'تورتة', price: 600, cost: 400, qty: 2 });
+  assert.deepEqual([withCake.items[0].name, withCake.items[0].special, withCake.due, withCake.items[0].supply_cost], ['تورتة (اسبيشيال)', 1, 1200, undefined]);
+  api.call('login', { name: 'مدير', pin: '1234' });
+  api.call('saveSettings', { guestOrders: '1' });
+  const key = api.call('tableKeys').find((k) => (k.table ?? k.no) === 9)?.key ?? api.call('tableKeys')[8].key;
+  assert.deepEqual(api.public.guestMenu({ table: 9, key }).mine, []);
+  assert.ok(!api.public.guestMenu({ table: 9, key }).products.some((p) => p.name.includes('تورتة')));
+  api.call('sendKitchen', { orderId: o.id });
+  api.call('wasteItem', { itemId: withCake.items[0].id, qty: 1, kind: 'طبيعي', note: 'وقعت', remake: false });
+  api.call('pay', { orderId: o.id, payments: [{ method: 'كاش', amount: 600 }] });
+  const r = api.call('report', range);
+  assert.deepEqual([r.net, r.cost, r.waste, r.profit], [600, 400, 400, -200]);
+  treeOk(api);
+  api.call('login', { name: 'ويتر', pin: '7777' });
+  assert.throws(() => api.call('addSpecial', { orderId: o.id, name: 'x', price: 1, cost: 0 }), /مش مسموح لك/);
+});
+
+test('permissions saved before a new feature keep working and get its default, and can take it away', () => {
+  const { api, db } = setup();
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('permissions', ?)").run(JSON.stringify({ roles: { cashier: ['pos', 'pay'] }, users: {} }));
+  const u = api.call('login', { name: 'كاشير', pin: '5555' });
+  assert.deepEqual(u.features, ['pos', 'pay', 'special']);
+  api.call('login', { name: 'مدير', pin: '1234' });
+  db.prepare("UPDATE users SET role='owner' WHERE name='مدير'").run();
+  api.call('login', { name: 'مدير', pin: '1234' });
+  api.call('savePermissions', { roles: { cashier: ['pos', 'pay'] }, users: {} });
+  assert.deepEqual(api.call('login', { name: 'كاشير', pin: '5555' }).features, ['pos', 'pay']);
+});
