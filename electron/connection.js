@@ -4,7 +4,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 // عنوان الوسيط بعد ما يتنشر على حساب Cloudflare. ممكن يتغير من شاشة «الدخول من بعيد»
-const RELAY = '';
+const RELAY = 'https://jireh-relay.jireh-pos.workers.dev';
 
 function createStore(dir, safe) {
   const file = path.join(dir, 'connection.json');
