@@ -1,0 +1,61 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { openDb } = require('../electron/db');
+const { createApi } = require('../electron/api');
+const { writeCopy, openCopy, LAST } = require('../electron/cloud-copy');
+const { createStore } = require('../electron/connection');
+
+test('encrypted copy: opens with the passphrase for viewing only', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jireh-copy-'));
+  const dir = path.join(root, 'drive'); fs.mkdirSync(dir);
+  const db = openDb(path.join(root, 'live.db'));
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')").run();
+  db.exec("INSERT INTO products (id, name, price) VALUES (1, 'لاتيه', 100)");
+  const api = createApi(db);
+  api.call('setup', { name: 'محاسب', pin: '1234' });
+  api.call('login', { name: 'محاسب', pin: '1234' });
+  const o = api.call('newOrder', { type: 'تيك أواي' });
+  api.call('addItem', { orderId: o.id, productId: 1 });
+  fs.writeFileSync(path.join(dir, 'صورة.txt'), 'ملف مش بتاعنا');
+  for (let i = 1; i <= 9; i += 1) writeCopy({ db, dir, pass: 'سر طويل 1', day: `2026-01-0${i}`, temp: path.join(root, 't.db') });
+  const files = fs.readdirSync(dir);
+  assert.equal(files.filter((f) => /^jireh-2026/.test(f)).length, 7);
+  assert.ok(files.includes('صورة.txt') && !files.some((f) => f.endsWith('.tmp')) && !fs.existsSync(path.join(root, 't.db')));
+  const raw = fs.readFileSync(path.join(dir, LAST));
+  assert.ok(!raw.includes('SQLite format') && !raw.includes('لاتيه'));
+
+  const file = path.join(dir, LAST);
+  const temp = path.join(root, 'view.db');
+  assert.throws(() => openCopy({ file, pass: 'غلط', temp }), /كلمة سر النسخة غلط/);
+  assert.throws(() => writeCopy({ db, dir: path.join(root, 'none'), pass: 'x', day: 'x', temp }), /فولدر النسخة/);
+  const copy = openCopy({ file, pass: 'سر طويل 1', temp });
+  t.after(() => { copy.db.close(); db.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  copy.api.call('login', { name: 'محاسب', pin: '1234' });
+  assert.equal(copy.api.call('openOrders').length, 1);
+  copy.api.call('drawer');
+  const count = () => ['audit_log', 'orders', 'products', 'shifts'].map((x) => copy.db.prepare(`SELECT COUNT(*) AS n FROM ${x}`).get().n);
+  const before = count();
+  assert.throws(() => copy.api.call('newOrder', { type: 'تيك أواي' }), /للعرض بس/);
+  assert.throws(() => copy.api.call('setProductPrice', { id: 1, price: 5 }), /للعرض بس/);
+  assert.throws(() => copy.api.call('saveSettings', { tableCount: 3 }), /للعرض بس/);
+  assert.deepEqual(count(), before);
+  assert.equal(copy.db.prepare('SELECT price FROM products').get().price, 100);
+});
+
+test('café identity stays, only the connection code changes, secrets are not in plain text', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jireh-conn-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const safe = { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from([...s].reverse().join('')), decryptString: (b) => [...b.toString()].reverse().join('') };
+  const store = createStore(dir, safe);
+  const a = store.host();
+  store.setHost({ on: true, relay: 'https://x.dev' });
+  const b = store.host(true);
+  assert.deepEqual([b.id, b.hostKey, b.on, b.relay], [a.id, a.hostKey, true, 'https://x.dev']);
+  assert.notEqual(b.secret, a.secret);
+  assert.deepEqual(store.host(), b);
+  const text = fs.readFileSync(path.join(dir, 'connection.json'), 'utf8');
+  assert.ok(!text.includes(b.secret) && !text.includes(b.hostKey));
+});

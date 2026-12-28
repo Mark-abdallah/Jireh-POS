@@ -22,6 +22,7 @@ import Payroll, { SUBS as payrollSubs } from './screens/Payroll';
 import Recipes, { SUBS as recipeSubs } from './screens/Recipes';
 import Staff from './screens/Staff';
 import Suppliers from './screens/Suppliers';
+import { ConnBar, FirstRun, Offline } from './screens/Remote';
 
 function beep() {
   try {
@@ -121,7 +122,9 @@ const TABS = [
 ];
 const visible = (tab, user) => (tab.owner ? ['owner', 'programmer'].includes(user?.role) : can(user, tab.feature));
 // الإيجارات لمين يقدر يصرف بس
-const subsOf = (tab, user) => (tab.id === 'payroll' && !can(user, 'payroll_pay') ? tab.subs.filter((s) => s !== 'الإيجارات') : tab.subs);
+// الجهاز البعيد مبيظهرش له اللي بيتعمل من جهاز الكافيه نفسه بس
+const CAFE_ONLY = ['الموبايل والتابلت', 'أكواد QR', 'الدخول من بعيد', 'البيانات'];
+const subsOf = (tab, user, mode) => (tab.id === 'settings' && ['remote', 'copy'].includes(mode) ? tab.subs.filter((s) => !CAFE_ONLY.includes(s)) : tab.id === 'payroll' && !can(user, 'payroll_pay') ? tab.subs.filter((s) => s !== 'الإيجارات') : tab.subs);
 
 function AskModal({ ask, done }) {
   const [value, setValue] = useState('');
@@ -188,6 +191,7 @@ export default function App() {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('menu') === 'small' || window.innerWidth < 900);
   const [message, setMessage] = useState(null);
   const [ask, setAsk] = useState(null);
+  const [conn, setConn] = useState(null); // الجهاز الأساسي ولا متوصل من بعيد
 
   const toast = useCallback((text, error) => {
     setMessage({ text, error });
@@ -200,7 +204,7 @@ export default function App() {
     try { return await fn(); } catch (e) { toast(arabicError(e), true); return undefined; }
   }, [toast]);
   const prompt = useCallback((title, input = true) => new Promise((resolve) => setAsk({ title, input, resolve })), []);
-  const ui = useMemo(() => ({ toast, run, prompt, user: status?.user }), [toast, run, prompt, status]);
+  const ui = useMemo(() => ({ toast, run, prompt, user: status?.user, conn }), [toast, run, prompt, status, conn?.mode]);
 
   const [intro, setIntro] = useState(true);
   useEffect(() => {
@@ -208,10 +212,22 @@ export default function App() {
     return () => clearTimeout(timer);
   }, []);
 
-  const refresh = () => run(async () => setStatus(await call('status')));
+  const refresh = () => run(async () => {
+    const c = await call('connection');
+    setConn(c);
+    if (c.mode === 'new') return;
+    try { setStatus(await call('status')); } finally { setConn(await call('connection')); }
+  });
   useEffect(() => { refresh(); }, []);
+  // حالة الاتصال بتتقري من الجهاز نفسه، من غير طلبات على النت
+  useEffect(() => {
+    if (conn?.mode !== 'remote') return undefined;
+    const timer = setInterval(async () => { const c = await call('connection'); setConn((old) => (JSON.stringify(old) === JSON.stringify(c) ? old : c)); }, 3000);
+    return () => clearInterval(timer);
+  }, [conn?.mode]);
+  const cut = conn?.mode === 'remote' && conn.online === false && !status;
 
-  const tabs = TABS.filter((t) => visible(t, status?.user)).map((t) => (t.subs ? { ...t, subs: subsOf(t, status.user) } : t));
+  const tabs = TABS.filter((t) => visible(t, status?.user)).map((t) => (t.subs ? { ...t, subs: subsOf(t, status.user, conn?.mode) } : t));
   const current = tabs.find((t) => t.id === nav.tab) ?? tabs[0] ?? TABS[0];
   const { Screen } = current;
   const go = (tab, sub = null) => {
@@ -250,6 +266,9 @@ export default function App() {
 
   return (
     <Ui.Provider value={ui}>
+      {conn?.mode === 'new' && <FirstRun run={run} />}
+      {cut && <Offline conn={conn} run={run} retry={refresh} />}
+      {status && <ConnBar conn={conn} run={run} />}
       {status && (!status.user ? <Login status={status} onDone={() => { setNav({ tab: 'pos', sub: null }); refresh(); }} run={run} /> : status.needsOpening ? (
         <Opening user={status.user} onDone={refresh} onLogout={() => run(async () => { await call('logout'); refresh(); })} />
       ) : (
@@ -304,7 +323,7 @@ export default function App() {
           {!collapsed && <div className="side-shade" onClick={toggleMenu} />}
         </div>
       ))}
-      {(intro || !status) && <div className="splash" onClick={() => setIntro(false)}><Loader full /></div>}
+      {(intro || (!status && !cut && conn?.mode !== 'new')) && <div className="splash" onClick={() => setIntro(false)}><Loader full /></div>}
       {ask && <AskModal ask={ask} done={(v) => { ask.resolve(v); setAsk(null); }} />}
       {message && <div className={`toast${message.error ? ' error' : ''}`} onClick={() => setMessage(null)}>{message.text}</div>}
     </Ui.Provider>

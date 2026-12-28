@@ -1340,14 +1340,22 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   }
 
   // كل تابلت ليه دخوله المستقل. العمليات متزامنة فتبديل المستخدم آمن
-  function createSession() {
+  function createSession(where = 'موبايل / تابلت') {
     let mine = null;
     return {
+      can: (feature) => !!mine && !!get('SELECT 1 FROM users WHERE name=? AND role=? AND active=1', mine.name, mine.role) && perms.featuresOf(mine).includes(feature),
+      log(action, details) {
+        const desktop = user;
+        const at = device;
+        user = mine;
+        device = where;
+        try { log(action, details); } finally { user = desktop; device = at; }
+      },
       call(name, args) {
         const desktop = user;
         const at = device;
         user = mine;
-        device = 'موبايل / تابلت';
+        device = where;
         try {
           return call(name, args);
         } finally {
@@ -1387,7 +1395,9 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     } finally { device = at; }
   }
 
-  return { call, log, flag, createSession, currentUser: () => user, can, has: (name) => Object.hasOwn(handlers, name),
+  const usersWith = (feature) => all('SELECT name, role FROM users WHERE active=1').filter((u) => perms.featuresOf(u).includes(feature)).map((u) => u.name);
+
+  return { call, log, flag, createSession, usersWith, currentUser: () => user, can, has: (name) => Object.hasOwn(handlers, name),
     public: Object.fromEntries(Object.entries({ ...extras.public, guestMenu, guestOrder, ...hr.public, uploadSlot }).map(([name, fn]) => [name, (args) => fromPhone(name, fn, args)])), withIngredients: extras.withIngredients };
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import RemoteSettings from './Remote';
 import { PasswordInput, Field, Modal, call, useUi, matches, simple } from '../ui';
 
 function General() {
@@ -287,9 +288,9 @@ function QrCodes() {
   );
 }
 
-const SECTIONS = { 'الهالك': WasteRules, 'الضريبة والخدمة': Taxes, 'أكواد QR': QrCodes, 'الموبايل والتابلت': Tablets, 'الإيصال والطابعات': General, 'المنتجات': Products, 'المخزن': Stock, 'المستخدمين': Users, 'البيانات': Data };
+const SECTIONS = { 'الدخول من بعيد': RemoteSettings, 'الهالك': WasteRules, 'الضريبة والخدمة': Taxes, 'أكواد QR': QrCodes, 'الموبايل والتابلت': Tablets, 'الإيصال والطابعات': General, 'المنتجات': Products, 'المخزن': Stock, 'المستخدمين': Users, 'البيانات': Data };
 
-export const SUBS = ['الإيصال والطابعات', 'الضريبة والخدمة', 'الهالك', 'المنتجات', 'المخزن', 'المستخدمين', 'الموبايل والتابلت', 'أكواد QR', 'البيانات'];
+export const SUBS = ['الإيصال والطابعات', 'الضريبة والخدمة', 'الهالك', 'المنتجات', 'المخزن', 'المستخدمين', 'الموبايل والتابلت', 'أكواد QR', 'الدخول من بعيد', 'البيانات'];
 
 export default function Settings({ sub }) {
   const section = sub || SUBS[0];

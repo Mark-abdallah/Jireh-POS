@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, Menu, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell, safeStorage } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { openDb } = require('./db');
@@ -8,7 +8,11 @@ const receipts = require('./receipts');
 const QRCode = require('qrcode');
 const crypto = require('node:crypto');
 const os = require('node:os');
-const { createServer } = require('./server');
+const { createServer, createGate } = require('./server');
+const { openTunnel } = require('./tunnel');
+const { createRemote, makeCode, readCode } = require('./remote');
+const { createStore } = require('./connection');
+const cloud = require('./cloud-copy');
 const { explain } = require('./errors');
 const { labelOf } = require('./audit');
 const { simple } = require('./plain-text');
@@ -17,6 +21,10 @@ let win;
 let db;
 let api;
 let photos;
+let store;
+let gate;
+let mode = ''; // main: جهاز الكافيه، remote: متوصل من بعيد، copy: آخر نسخة للعرض، new: لسه متحددش
+let copyAt = null;
 
 // JIREH_DATA_DIR للتجربة من غير ما نلمس بيانات المحل
 app.setPath('userData', process.env.JIREH_DATA_DIR || path.join(app.getPath('appData'), 'JirehPOS'));
@@ -94,22 +102,22 @@ const portOf = (settings) => Number(settings.port) || 8080;
 const readSettings = () => Object.fromEntries(db.prepare('SELECT key, value FROM settings').all().map((r) => [r.key, r.value]));
 
 // طلب من التابلت أو الموبايل متطبعش: ننبه الكاشير
-async function printRemoteKitchen(order, items) {
+async function printRemoteKitchen(order, items, title) {
   try {
-    await printKitchen(order, items);
+    await printKitchen(order, items, title);
   } catch (e) {
     api.flag(`تيكت المطبخ متطبعش — أوردر #${order.id}${order.table_no ? ` ترابيزة ${order.table_no}` : ''}`);
     throw e;
   }
 }
 
-function printKitchen(order, items) {
+function printKitchen(order, items, title) {
   const settings = readSettings();
   items = api.withIngredients(items);
   const printer = settings.kitchenPrinter || settings.cashierPrinter;
   // من غير طابعة متحددة هيفتح نافذة طباعة على الكاشير ويعلّق التابلت
   if (!printer) throw new Error('no kitchen printer');
-  return printHtml(receipts.kitchen(order, items, settings), printer, undefined, false);
+  return printHtml(receipts.kitchen(order, items, settings, title), printer, undefined, false);
 }
 
 // تشغيل أو إيقاف سيرفر التابلت حسب الإعدادات
@@ -120,7 +128,7 @@ function syncServer() {
   server = null;
   serverError = '';
   if (settings.tablets !== '1') return;
-  server = createServer({ api, dist: path.join(__dirname, '..', 'dist'), printKitchen: printRemoteKitchen });
+  server = createServer({ api, dist: path.join(__dirname, '..', 'dist'), gate });
   // آخر جهاز من برّه اتصل، علشان نعرف الموبايل بيوصل ولا لأ
   server.on('connection', (socket) => {
     const ip = String(socket.remoteAddress).replace('::ffff:', '');
@@ -131,23 +139,129 @@ function syncServer() {
   server.listen(portOf(settings), '0.0.0.0');
 }
 
+// الدخول من بعيد: اتصال واحد بالوسيط طول ما الإعداد مفتوح
+let tunnel = null;
+function syncTunnel() {
+  tunnel?.close();
+  tunnel = null;
+  const host = store.read().host?.on ? store.host() : null;
+  if (host?.relay) tunnel = openTunnel({ ...host, gate });
+}
+
+// نسخة Google Drive كل ربع ساعة لو في جديد
+const copy = { at: null, error: '', seen: -1 };
+function cloudCopy(force) {
+  const { dir, pass } = store.read().copy || {};
+  if (!dir || !pass || mode !== 'main') return;
+  const changes = db.prepare('SELECT total_changes() AS n').get().n;
+  if (!force && changes === copy.seen && !copy.error) return;
+  try {
+    const secret = store.open(pass);
+    if (!secret) throw Object.assign(new Error(), { userMessage: 'كلمة سر النسخة محتاجة تتكتب تاني على الجهاز ده' });
+    cloud.writeCopy({ db, dir, pass: secret, day: localDate(), temp: path.join(app.getPath('userData'), 'copy.tmp.db') });
+    Object.assign(copy, { at: new Date().toISOString(), error: '', seen: changes });
+  } catch (e) {
+    copy.error = explain(e);
+    if (force) throw e;
+  }
+}
+
+const refuse = (message) => { throw Object.assign(new Error(message), { userMessage: message }); };
+// عمليات الجهاز نفسه: شغال إزاي ومتوصل بإيه. شغالة في كل الأوضاع
+const device = {
+  connection() {
+    if (mode === 'remote') return { mode, ...api.state(), hasLocal: hasLocal() };
+    if (mode === 'copy') return { mode, at: copyAt, hasLocal: hasLocal() };
+    return { mode };
+  },
+  async connectTo({ code }) {
+    if (mode === 'main') requireUser('settings');
+    readCode(code);
+    // بنجرب الكود قبل ما نقفل حاجة
+    await createRemote({ code }).call('status');
+    store.save({ mode: 'remote', code: store.seal(String(code).trim()) });
+    await begin('remote');
+  },
+  async useMain() {
+    if (!['new', 'remote', 'copy'].includes(mode)) return;
+    store.save({ mode: 'main' });
+    await begin('main');
+  },
+  async reconnect() {
+    if (!store.read().code) refuse('مفيش كود اتصال متسجل على الجهاز ده');
+    await begin('remote');
+  },
+  async openCopy({ pass }) {
+    if (mode === 'main') requireUser('settings');
+    const picked = await dialog.showOpenDialog(win, { defaultPath: store.read().copyFrom || undefined, filters: [{ name: 'Jireh copy', extensions: ['jpc'] }], properties: ['openFile'] });
+    if (picked.canceled) return null;
+    const file = picked.filePaths[0];
+    cloud.decrypt(fs.readFileSync(file), pass);
+    store.save({ copyFrom: path.dirname(file) });
+    await begin('copy', { file, pass });
+    return true;
+  },
+  // شاشة «الدخول من بعيد» على جهاز الكافيه
+  remoteAccess() {
+    needRemote();
+    const h = store.host();
+    const { dir } = store.read().copy || {};
+    return { on: h.on, relay: h.relay, code: h.relay ? makeCode(h) : '', ...(tunnel?.status() || { connected: false, error: '' }), on: h.on, online: gate.online(), copy: { dir: dir || '', at: copy.at, error: copy.error } };
+  },
+  saveRemoteAccess({ on, relay, fresh }) {
+    needRemote();
+    const url = String(relay ?? store.host().relay).trim().replace(/\/+$/, '');
+    if (on && !url) refuse('اكتب عنوان الوسيط الأول');
+    if (url) makeSure(url);
+    const was = store.host();
+    if (fresh) store.host(true);
+    store.setHost({ on: !!on, relay: url });
+    if (fresh || !on) gate.dropRemote();
+    syncTunnel();
+    api.log('الدخول من بعيد', [fresh ? 'كود جديد — القديم اتوقف' : '', was.on !== !!on ? (on ? 'اتفتح' : 'اتقفل') : ''].filter(Boolean).join('، ') || 'تعديل');
+  },
+  async pickCopyDir() {
+    needRemote();
+    const picked = await dialog.showOpenDialog(win, { title: 'فولدر Google Drive', properties: ['openDirectory'] });
+    return picked.canceled ? null : picked.filePaths[0];
+  },
+  saveCopy({ dir, pass, off }) {
+    needRemote();
+    if (off) { store.save({ copy: null }); Object.assign(copy, { at: null, error: '', seen: -1 }); api.log('نسخة Google Drive', 'اتقفلت'); return; }
+    if (!dir) refuse('اختار فولدر Google Drive الأول');
+    if (path.resolve(dir).startsWith(path.resolve(app.getPath('userData')))) refuse('ده فولدر البرنامج نفسه — اختار فولدر جوه Google Drive');
+    const old = store.read().copy?.pass;
+    if (!pass && !old) refuse('اكتب كلمة سر للنسخة');
+    if (pass && String(pass).length < 8) refuse('كلمة سر النسخة 8 حروف على الأقل');
+    store.save({ copy: { dir, pass: pass ? store.seal(pass) : old } });
+    cloudCopy(true);
+    api.log('نسخة Google Drive', dir);
+  },
+};
+const needRemote = () => { if (mode !== 'main') refuse('الشاشة دي من جهاز الكافيه نفسه'); requireUser('remote'); };
+const makeSure = (url) => readCode(makeCode({ relay: url, id: '0'.repeat(32), secret: '0'.repeat(64) }));
+const hasLocal = () => fs.existsSync(path.join(app.getPath('userData'), 'jireh.db'));
+// محتاجة جهاز الكافيه نفسه (ملف الداتا أو شبكته)
+const CAFE_ONLY = new Set(['network', 'photoQr', 'qrCodes', 'openQr', 'printQr', 'importSheet', 'backup']);
+const ON_CAFE_PRINTER = new Set(['kitchen', 'void', 'remake']);
+
 // عمليات محتاجة Electron (طباعة وملفات)
 const native = {
   async print({ kind, orderId, items, shift, id, lang }) {
     if (['salary', 'rent'].includes(kind)) requireUser('payroll_view');
     else requireUser();
-    const settings = api.call('settings');
-    if (kind === 'daily') return printHtml(receipts.daily(api.call('dayReport', { shiftId: id }), settings), settings.a4Printer, 'A4');
-    if (kind === 'daySlip') return printHtml(receipts.daySlip(api.call('dayReport', { shiftId: id }), settings), settings.cashierPrinter);
+    const settings = await api.call('settings');
+    if (kind === 'daily') return printHtml(receipts.daily(await api.call('dayReport', { shiftId: id }), settings), settings.a4Printer, 'A4');
+    if (kind === 'daySlip') return printHtml(receipts.daySlip(await api.call('dayReport', { shiftId: id }), settings), settings.cashierPrinter);
     if (kind === 'shift') return printHtml(receipts.shift(shift, settings), settings.cashierPrinter);
-    if (kind === 'salary') return printHtml(receipts.salary(api.call('payroll').salaries.find((r) => r.id === id), settings), settings.cashierPrinter);
-    if (kind === 'rent') return printHtml(receipts.rent(api.call('payroll').rents.find((r) => r.id === id), settings), settings.cashierPrinter);
-    if (kind === 'booking') return printHtml(receipts.booking(api.call('eventReceipt', { id }), settings, lang === 'en' ? api.call('names') : null), settings.cashierPrinter);
-    const order = api.call('order', { id: orderId });
+    if (kind === 'salary') return printHtml(receipts.salary((await api.call('payroll')).salaries.find((r) => r.id === id), settings), settings.cashierPrinter);
+    if (kind === 'rent') return printHtml(receipts.rent((await api.call('payroll')).rents.find((r) => r.id === id), settings), settings.cashierPrinter);
+    if (kind === 'booking') return printHtml(receipts.booking(await api.call('eventReceipt', { id }), settings, lang === 'en' ? await api.call('names') : null), settings.cashierPrinter);
+    const order = await api.call('order', { id: orderId });
     if (kind === 'customer') {
       // لغة الزبون اللي فتح بيها المنيو، ولو مفتحوش يبقى لغة البرنامج
-      await printHtml(receipts.customer(order, settings, (order.lang || lang) === 'en' ? api.call('names') : null), settings.cashierPrinter);
-      if (order.status === 'open') api.call('markBilled', { orderId });
+      await printHtml(receipts.customer(order, settings, (order.lang || lang) === 'en' ? await api.call('names') : null), settings.cashierPrinter);
+      if (order.status === 'open') await api.call('markBilled', { orderId });
       return undefined;
     }
     const title = kind === 'void' ? 'إلغاء' : kind === 'remake' ? 'هالك — اعمله تاني' : 'المطبخ';
@@ -184,7 +298,7 @@ const native = {
       ip,
       running: !!server?.listening,
       lastPhone,
-      tables: await Promise.all(api.call('tableKeys').map((t) => make(`ترابيزة ${t.table}`, 'اتصل بواي فاي المحل وصوّر الكود واطلب', `${base}?t=${t.table}&k=${t.key}`))),
+      tables: await Promise.all((await api.call('tableKeys')).map((t) => make(`ترابيزة ${t.table}`, 'اتصل بواي فاي المحل وصوّر الكود واطلب', `${base}?t=${t.table}&k=${t.key}`))),
       staff: [await make('دخول الفريق', 'اختار اسمك واكتب الرقم السري — من الموبايل أو التابلت', base),
         await make('الحضور والإجازات', 'سجّل دخولك وخروجك واطلب إجازتك', `${base}?page=attendance`)],
     };
@@ -192,7 +306,7 @@ const native = {
   // تقرير الفترة: A4 (بالعرض لو الجدول عريض) أو على ورق الريسيت
   async printReport({ paper, doc }) {
     requireUser();
-    const settings = api.call('settings');
+    const settings = await api.call('settings');
     if (paper === 'slip') return printHtml(receipts.reportSlip(doc, settings), settings.cashierPrinter);
     const landscape = doc.tables.some((t) => t.headers.length + (t.bars ? 1 : 0) > 8);
     return printHtml(receipts.reportA4(doc, settings, landscape), settings.a4Printer, 'A4', true, landscape);
@@ -221,17 +335,17 @@ const native = {
     return result;
   },
   async exportReport({ from, to }) {
-    const report = api.call('report', { from, to });
+    const report = await api.call('report', { from, to });
     const picked = await dialog.showSaveDialog(win, { defaultPath: `تقرير-${from}-${to}.xlsx`, filters: [{ name: 'Excel', extensions: ['xlsx'] }] });
     if (picked.canceled) return null;
-    const { salaries, rents } = api.call('payroll');
+    const { salaries, rents } = await api.call('payroll');
     await exportReport({ ...report, salaries, rents }, picked.filePath);
     return picked.filePath;
   },
   // الجرد: تصدير ورقة للعدّ، واستيرادها بعد ما تتملى (بتتحمّل في الشاشة للمراجعة قبل الاعتماد)
   async exportCount({ actual = {} } = {}) {
     requireUser('inventory');
-    const rows = api.call('stockCountData').rows.map((r) => ({ ...r, actual: actual[r.id] }));
+    const rows = (await api.call('stockCountData')).rows.map((r) => ({ ...r, actual: actual[r.id] }));
     const picked = await dialog.showSaveDialog(win, { defaultPath: `جرد-${localDate()}.xlsx`, filters: [{ name: 'Excel', extensions: ['xlsx'] }] });
     if (picked.canceled) return null;
     await exportCount(rows, picked.filePath);
@@ -241,7 +355,7 @@ const native = {
     requireUser('inventory');
     const picked = await dialog.showOpenDialog(win, { filters: [{ name: 'Excel', extensions: ['xlsx'] }], properties: ['openFile'] });
     if (picked.canceled) return null;
-    const rows = api.call('stockCountData').rows;
+    const rows = (await api.call('stockCountData')).rows;
     const found = {};
     const unknown = [];
     for (const r of await readCount(picked.filePaths[0])) {
@@ -253,7 +367,7 @@ const native = {
     return { actual: found, unknown };
   },
   async exportSales({ from, to }) {
-    const data = api.call('salesSheet', { from, to });
+    const data = await api.call('salesSheet', { from, to });
     const picked = await dialog.showSaveDialog(win, { defaultPath: `شيت-المبيعات-${from}-${to}.xlsx`, filters: [{ name: 'Excel', extensions: ['xlsx'] }] });
     if (picked.canceled) return null;
     await exportSales(data, picked.filePath, (file) => photos.read(file));
@@ -289,10 +403,17 @@ const NATIVE_LOG = {
 
 ipcMain.handle('api', async (_event, name, args) => {
   try {
-    const data = Object.hasOwn(native, name) ? await native[name](args || {}) : api.call(name, args || {});
+    if (Object.hasOwn(device, name)) return { data: await device[name](args || {}) };
+    if (mode === 'new') refuse('اختار الأول الجهاز ده هيشتغل إزاي');
+    if (mode !== 'main' && CAFE_ONLY.has(name)) refuse('العملية دي من جهاز الكافيه بس');
+    if (name === 'print' && ON_CAFE_PRINTER.has(args?.kind)) {
+      if (mode === 'copy') refuse('دي نسخة للعرض بس');
+      if (mode === 'remote') return { data: await api.call('print', args) };
+    }
+    const data = Object.hasOwn(native, name) ? await native[name](args || {}) : await api.call(name, args || {});
     // الطباعة والتصدير بيتسجلوا في سجل العمليات زي أي عملية
     if (NATIVE_LOG[name] && (data || !NATIVE_LOG[name].file)) api.log(labelOf(name), NATIVE_LOG[name].text(args || {}, data));
-    if (name === 'saveSettings') syncServer();
+    if (name === 'saveSettings' && mode === 'main') syncServer();
     return { data };
   } catch (e) {
     console.error(e);
@@ -300,7 +421,36 @@ ipcMain.handle('api', async (_event, name, args) => {
   }
 });
 
-app.whenReady().then(async () => {
+// بيقفل اللي شغال ويفتح بالوضع المطلوب، وبعدها الشاشة بتتحمل من جديد
+async function begin(next, { file, pass } = {}) {
+  const old = db;
+  tunnel?.close();
+  tunnel = null;
+  server?.close();
+  server?.closeAllConnections();
+  server = null;
+  gate = null;
+  mode = next;
+  db = null;
+  api = null;
+  copyAt = null;
+  old?.close();
+  if (next === 'main') await beginMain();
+  if (next === 'remote') {
+    const { code, printers } = store.read();
+    api = createRemote({ code: store.open(code), printers: printers || {}, savePrinters: (values) => store.save({ printers: values }) });
+    photos = { read: () => null };
+  }
+  if (next === 'copy') {
+    const opened = cloud.openCopy({ file, pass, temp: path.join(app.getPath('userData'), 'view.tmp.db') });
+    ({ db, api } = opened);
+    copyAt = opened.at.toISOString();
+    photos = { read: () => null };
+  }
+  win?.webContents.reload();
+}
+
+async function beginMain() {
   db = openDb(path.join(app.getPath('userData'), 'jireh.db'));
   const userRoot = app.getPath('userData');
   const photoDir = path.join(userRoot, 'attendance');
@@ -338,7 +488,22 @@ app.whenReady().then(async () => {
     await importPreps(db, path.join(__dirname, '..', 'seed', 'data.xlsx')).catch((e) => console.error(e));
   }
   dailyBackup();
+  gate = createGate({ api, printKitchen: printRemoteKitchen, printTicket: (order, items, kind) => printRemoteKitchen(order, items, kind === 'void' ? 'إلغاء' : kind === 'remake' ? 'هالك — اعمله تاني' : 'المطبخ') });
   syncServer();
+  syncTunnel();
+}
+
+app.whenReady().then(async () => {
+  fs.mkdirSync(app.getPath('userData'), { recursive: true });
+  store = createStore(app.getPath('userData'), safeStorage);
+  for (const f of ['view.tmp.db', 'view.tmp.db-wal', 'view.tmp.db-shm']) fs.rmSync(path.join(app.getPath('userData'), f), { force: true });
+  // البرنامج المتسطب من قبل كده بيفضل هو الجهاز الأساسي من غير سؤال
+  const saved = store.read();
+  let first = saved.mode || (hasLocal() ? 'main' : 'new');
+  if (first === 'remote' && !store.open(saved.code)) first = 'new';
+  await begin(first);
+  setInterval(() => cloudCopy(), 15 * 60 * 1000);
+  setTimeout(() => cloudCopy(), 60 * 1000);
   Menu.setApplicationMenu(null);
   win = new BrowserWindow({
     width: 1366,

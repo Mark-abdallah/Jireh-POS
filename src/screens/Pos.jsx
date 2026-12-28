@@ -200,7 +200,7 @@ function PayModal({ order, methods, rates, canDiscount, onDiscount, onPay, onReq
 }
 
 export default function Pos() {
-  const { run, toast, prompt, user } = useUi();
+  const { run, toast, prompt, user, conn } = useUi();
   const [menu, setMenu] = useState(null);
   const [open, setOpen] = useState([]);
   const [order, setOrder] = useState(null);
@@ -243,8 +243,8 @@ export default function Pos() {
         guestItems.current = count;
         setOpen(rows);
         setOrder((current) => current && (rows.find((o) => o.id === current.id) ?? null));
-      } catch { /* هيحاول تاني بعد 3 ثواني */ }
-    }, 3000);
+      } catch { /* هيحاول تاني بعد شوية */ }
+    }, conn?.mode === 'remote' ? 12000 : 3000);
     return () => clearInterval(timer);
   }, []);
   if (!menu) return <Loader />;

@@ -440,3 +440,15 @@ tr.checked td { background: #eef7ee; }
 .bookings td small { display: block; }
 .hint-days { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .hint-days b { font-size: 1em; }
+
+.conn-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 6px 16px; background: #2f6b46; color: #fff; font-size: 14px; }
+.conn-bar.off { background: #a32a20; }
+.conn-bar.copy { background: #7a5a12; }
+.conn-bar .ghost { color: #fff; text-decoration: underline; padding: 2px 6px; margin-inline-start: auto; }
+.ok-line { color: #2f6b46; font-weight: 600; }
+.login.wide { width: min(460px, 92vw); }
+.stack { display: grid; gap: 10px; width: 100%; }
+.conn-bar { min-height: 38px; box-sizing: border-box; }
+#root:has(.conn-bar) .shell { height: calc(100vh - 38px); grid-template-rows: calc(100vh - 38px); }
+.conn-bar { height: 38px; padding-block: 0; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+.conn-bar .ghost { min-height: 0; height: 30px; line-height: 1; }

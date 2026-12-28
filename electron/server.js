@@ -11,8 +11,12 @@ const DENIED = new Set(['setup', 'saveSettings']);
 const LIMITED = new Set(['uploadSlot', 'attendanceState', 'punch', 'portal', 'requestLeave', 'decideLeave', 'cancelLeave', 'leaveFile']);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg' };
 const IDLE = 12 * 60 * 60 * 1000;
+// إعدادات خاصة بجهاز الكافيه نفسه: متتغيرش من بعيد
+const LOCAL_SETTINGS = ['cashierPrinter', 'kitchenPrinter', 'a4Printer', 'port', 'hostIp', 'tablets'];
+const TICKETS = new Set(['kitchen', 'void', 'remake']);
 
-function createServer({ api, dist, printKitchen }) {
+// البوابة: الجلسات والمحاولات الغلط واحدة سواء الطلب جاي من الواي فاي أو من النت
+function createGate({ api, printKitchen, printTicket }) {
   const hits = new Map(); // تحديد عدد المحاولات من نفس الجهاز
   function limit(key, max, message) {
     const now = Date.now();
@@ -39,13 +43,66 @@ function createServer({ api, dist, printKitchen }) {
 
   const sessions = new Map(); // token → { session, seen }
   const failures = new Map(); // ip → { count, until }
+  let wrong = []; // كل محاولات الدخول الغلط من بعيد، من أي عنوان
 
-  async function handle(ip, token, name, args) {
+  // من بعيد (عن طريق النت): لازم الحساب يكون معاه صلاحية «الدخول من بعيد»
+  async function handleRemote(ip, token, name, args) {
+    const entry = sessions.get(token);
+    if (entry && !entry.remote) throw { userMessage: 'سجّل الدخول الأول' };
+    if (name === 'login') {
+      wrong = wrong.filter((t) => Date.now() - t < 600000);
+      if (wrong.length >= 30) throw { userMessage: 'محاولات كتير غلط من بعيد — استنى 10 دقايق' };
+      let out;
+      try {
+        out = await handle(`remote:${ip}`, '', name, args, true);
+      } catch (e) {
+        wrong.push(Date.now());
+        throw e;
+      }
+      const fresh = sessions.get(out.token);
+      if (!fresh.session.can('remote')) {
+        fresh.session.call('logout', {});
+        sessions.delete(out.token);
+        throw { userMessage: 'الحساب ده مش مسموح له يدخل من بعيد — صاحب البيزنس يقدر يفتحها من الصلاحيات' };
+      }
+      fresh.name = out.data.name;
+      return out;
+    }
+    if (name === 'status') {
+      const out = await handle(ip, token, name, args, true);
+      const allowed = new Set(api.usersWith('remote'));
+      return { data: { ...out.data, users: out.data.users.filter((u) => allowed.has(u.name)) } };
+    }
+    if (name === 'names') return handle(ip, token, name, args, true);
+    if (!entry) throw { userMessage: 'سجّل الدخول الأول' };
+    if (!entry.session.can('remote')) {
+      sessions.delete(token);
+      throw { userMessage: 'سجّل الدخول الأول' };
+    }
+    entry.seen = Date.now();
+    // تيكت المطبخ بيتطبع في الكافيه مهما كان مين طلبه
+    if (name === 'print') {
+      if (!TICKETS.has(args.kind)) throw { userMessage: 'العملية دي من جهاز الكافيه بس' };
+      const order = entry.session.call('order', { id: args.orderId });
+      const items = (Array.isArray(args.items) ? args.items : []).slice(0, 100);
+      await printTicket(order, items, args.kind);
+      return { data: null };
+    }
+    if (name === 'remoteLog') {
+      entry.session.log(String(args.action || '').slice(0, 60), String(args.details || '').slice(0, 200));
+      return { data: null };
+    }
+    if (name === 'saveSettings') return { data: entry.session.call(name, Object.fromEntries(Object.entries(args).filter(([k]) => !LOCAL_SETTINGS.includes(k)))) };
+    return handle(ip, token, name, args, true);
+  }
+
+  async function handle(ip, token, name, args, remote = false) {
     if (DENIED.has(name) || !api.has(name)) throw { userMessage: 'العملية دي من جهاز الكاشير بس' };
     for (const [key, value] of sessions) if (Date.now() - value.seen > IDLE) sessions.delete(key);
 
     const entry = sessions.get(token);
-    const session = entry?.session ?? api.createSession();
+    if (entry && !!entry.remote !== remote) throw { userMessage: 'سجّل الدخول الأول' };
+    const session = entry?.session ?? api.createSession(remote ? 'عن بعد' : undefined);
     if (entry) entry.seen = Date.now();
 
     if (name === 'login') {
@@ -55,7 +112,7 @@ function createServer({ api, dist, printKitchen }) {
         const user = session.call('login', args);
         failures.delete(ip);
         const fresh = crypto.randomBytes(24).toString('hex');
-        sessions.set(fresh, { session, seen: Date.now() });
+        sessions.set(fresh, { session, seen: Date.now(), remote });
         return { data: user, token: fresh };
       } catch (e) {
         failures.set(ip, { count: (bad && Date.now() < bad.until ? bad.count : 0) + 1, until: Date.now() + 60000 });
@@ -67,7 +124,8 @@ function createServer({ api, dist, printKitchen }) {
     if (name === 'status') data.needsSetup = false;
     if (name === 'logout') sessions.delete(token);
     // التيكت بيتطبع من جهاز الكاشير، مش من التابلت
-    if (name === 'sendKitchen') {
+    // (الجهاز البعيد بيطلب التيكت بنفسه بعدها زي جهاز الكاشير)
+    if (name === 'sendKitchen' && !remote) {
       try {
         await printKitchen(data.order, data.items);
       } catch (e) {
@@ -77,6 +135,17 @@ function createServer({ api, dist, printKitchen }) {
     }
     return { data };
   }
+
+  return {
+    handle, handlePublic, handleRemote,
+    // مين داخل من بعيد دلوقتي (آخر حركة في خلال دقيقتين)
+    online: () => [...sessions.values()].filter((s) => s.remote && Date.now() - s.seen < 120000).map((s) => ({ name: s.name, at: s.seen })),
+    dropRemote() { for (const [key, s] of sessions) if (s.remote) sessions.delete(key); },
+  };
+}
+
+function createServer({ api, dist, printKitchen, gate = createGate({ api, printKitchen }) }) {
+  const { handle, handlePublic } = gate;
 
   function serveFile(req, res) {
     const url = decodeURIComponent(req.url.split('?')[0]);
@@ -118,4 +187,4 @@ function createServer({ api, dist, printKitchen }) {
   });
 }
 
-module.exports = { createServer };
+module.exports = { createServer, createGate };

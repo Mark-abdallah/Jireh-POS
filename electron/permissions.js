@@ -21,6 +21,7 @@ const FEATURES = [
   { id: 'reports', label: 'التقارير والأرباح والتكلفة', handlers: ['report', 'books', 'salesSheet', 'accountTree', 'accountEntries', 'taxService', 'shiftDiffs', 'assets', 'saveAsset', 'deleteAsset', 'assetReport', 'disposeAsset', 'undisposeAsset', 'audit'] },
   { id: 'recipes', label: 'الوصفات والمخزن والمنتجات والأسعار', handlers: ['kitchenData', 'pricingData', 'saveRise', 'saveMinMargin', 'setProductPrice', 'saveEventPricing', 'saveEventPolicy', 'saveRecipe', 'createRecipe', 'addIngredient', 'savePrep', 'makeBatch', 'deleteBatch', 'renameIngredient', 'deleteIngredient', 'deleteProduct', 'recipe', 'stock', 'saveIngredient', 'saveProduct'] },
   { id: 'settings', label: 'الإعدادات والمستخدمين والطابعات والنسخ الاحتياطي', handlers: ['users', 'saveUser', 'disableUser', 'saveSettings', 'tableKeys'] },
+  { id: 'remote', label: 'الدخول من بعيد (من جهاز بره الكافيه)', handlers: [] },
 ];
 const ALL = FEATURES.map((f) => f.id);
 // زي ما البرنامج كان شغال قبل الصلاحيات
@@ -28,11 +29,11 @@ const DEFAULTS = {
   waiter: ['pos'],
   cashier: ['pos', 'pay', 'special', 'events', 'purchases', 'drawer', 'waste_add'],
   manager: ['pos', 'pay', 'special', 'discount', 'manage', 'events', 'sales', 'attendance', 'waste_add'],
-  accountant: ALL,
+  accountant: ALL.filter((f) => f !== 'remote'),
   hr: ['payroll_view', 'employees', 'attendance', 'waste'],
 };
 // صلاحيات اتضافت بعد أول نسخة: لو الصلاحيات متسجلة من قبلها، بتاخد الوضع الافتراضي لحد ما تتحفظ تاني
-const ADDED = ['special'];
+const ADDED = ['special', 'remote'];
 const ROLE_LABELS = { programmer: 'مبرمج', owner: 'صاحب البيزنس', accountant: 'محاسب', manager: 'مدير', cashier: 'كاشير', waiter: 'ويتر', hr: 'شؤون العاملين' };
 const FEATURE_OF = Object.fromEntries(FEATURES.flatMap((f) => f.handlers.map((h) => [h, f.id])));
 
