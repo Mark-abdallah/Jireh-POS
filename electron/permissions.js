@@ -14,7 +14,7 @@ const FEATURES = [
   { id: 'waste_add', label: 'تسجيل الهالك', handlers: ['wasteLists', 'addWaste', 'wasteItem'] },
   { id: 'waste', label: 'مراجعة الهالك وتواريخ الصلاحية والخصم من المرتب', handlers: ['wasteReport', 'voidWaste', 'deductWaste', 'expiryLots', 'addLot', 'removeLot', 'expireLot'] },
   { id: 'inventory', label: 'الجرد وأسعار الخامات', handlers: ['ingredientPrices', 'setIngredientPrice', 'priceHistory', 'stockCountData', 'applyCount'] },
-  { id: 'suppliers', label: 'الموردين والآجل', handlers: ['suppliers', 'saveSupplier', 'addSupplierInvoice', 'paySupplier', 'voidSupplierTxn', 'editSupplierInvoice'] },
+  { id: 'suppliers', label: 'الموردين والآجل', handlers: ['suppliers', 'saveSupplier', 'saveSupplierBalances', 'addSupplierInvoice', 'paySupplier', 'voidSupplierTxn', 'editSupplierInvoice'] },
   { id: 'payroll_view', label: 'عرض المرتبات والسلف', handlers: ['payroll'] },
   { id: 'payroll_pay', label: 'صرف المرتبات والسلف والإيجارات', handlers: ['addAdjustment', 'voidAdjustment', 'paySalary', 'payRent', 'payoutRequests', 'decidePayout'] },
   { id: 'employees', label: 'شؤون العاملين: الموظفين والهيكل والإجازات وتقريرهم', handlers: ['employeesList', 'saveEmployee', 'disableEmployee', 'leaves', 'decideLeaveDesk', 'addLeaveDesk', 'leaveFileDesk', 'hrReport', 'saveHrPolicy'] },

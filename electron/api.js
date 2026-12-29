@@ -232,6 +232,23 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     return dues.sort((a, b) => (a.dueOn || '9999').localeCompare(b.dueOn || '9999'));
   }
 
+  // رصيد سابق: اللي كان علينا للمورد قبل البرنامج. رصيد واحد لكل مورد بيتعدل في مكانه، ومش مشتريات ولا بيأثر على المخزن أو الأرباح
+  function openingBalance(supplier, amount, dueOn) {
+    const value = amountOf(amount || 0, `رصيد ${supplier.name}`);
+    const due = value ? String(dueOn || '') : '';
+    if (due && (!/^\d{4}-\d{2}-\d{2}$/.test(due) || Number.isNaN(Date.parse(due)))) fail(`ميعاد سداد ${supplier.name} مش صحيح`);
+    const old = get('SELECT * FROM supplier_txns WHERE supplier_id=? AND opening=1 AND voided=0', supplier.id);
+    if (value === (old?.total || 0) && due === (old?.due_on || '')) return false;
+    const rest = supplierOwed(supplier.id) - (old?.total || 0);
+    if (money(rest + value) < 0) fail(`اندفع لـ ${supplier.name} أكتر من الرصيد ده — أقل رصيد ينفع ${money(-rest)} ج`);
+    if (!old) run("INSERT INTO supplier_txns (supplier_id, item, total, paid, method, note, at, by, due_on, opening) VALUES (?,'رصيد سابق',?,0,'','',?,?,?,1)", supplier.id, value, stamp(), user.name, due);
+    else if (value) run('UPDATE supplier_txns SET total=?, due_on=? WHERE id=?', value, due, old.id);
+    else run('UPDATE supplier_txns SET voided=1 WHERE id=?', old.id);
+    log('رصيد مورد سابق', `${supplier.name}: ${old ? `${old.total} ← ` : ''}${value}${due ? ` — السداد ${due}` : ''}`);
+    return true;
+  }
+  const supplierOwed = (id) => money(get('SELECT COALESCE(SUM(t.total - CASE WHEN e.voided=1 THEN 0 ELSE t.paid END), 0) AS v FROM supplier_txns t LEFT JOIN expenses e ON e.id=t.expense_id WHERE t.voided=0 AND t.supplier_id=?', id).v);
+
   function supplierInvoice({ supplierId, ingredientId, item, qty, total, terms, paid, method, fromDrawer, note, dueOn }) {
     const supplier = get('SELECT * FROM suppliers WHERE id=?', supplierId) || fail('اختار المورد من القايمة الأول');
     const value = amountOf(total, 'قيمة الفاتورة');
@@ -792,30 +809,50 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       const rows = txns.filter((t) => t.supplier_id === id).map((t) => {
         balance = money(balance + t.total - t.paid_now);
         const due = dues.find((d) => d.id === t.id);
-        return { id: t.id, purchaseId: t.purchase_id, at: t.at, item: t.item, qty: t.qty, total: t.total, paid: t.paid_now, method: t.paid_now ? t.method : '', note: t.note, by: t.by, balance,
+        return { id: t.id, opening: !!t.opening, purchaseId: t.purchase_id, at: t.at, item: t.item, qty: t.qty, total: t.total, paid: t.paid_now, method: t.paid_now ? t.method : '', note: t.note, by: t.by, balance,
           dueOn: t.total > t.paid_now ? t.due_on || '' : '', remaining: due?.remaining ?? 0, days: due?.days ?? null };
       }).reverse();
       return {
         suppliers: all('SELECT * FROM suppliers ORDER BY name').map((s) => {
           const mine = txns.filter((t) => t.supplier_id === s.id);
           const next = dues.find((d) => d.supplierId === s.id && d.dueOn);
-          return { ...s, total: sum(mine, 'total'), paid: sum(mine, 'paid_now'), balance: money(sum(mine, 'total') - sum(mine, 'paid_now')), nextDue: next?.dueOn || '', nextDays: next?.days ?? null };
+          const start = mine.find((t) => t.opening);
+          return { ...s, opening: start?.total || 0, openingDue: start?.due_on || '', total: sum(mine, 'total'), paid: sum(mine, 'paid_now'), balance: money(sum(mine, 'total') - sum(mine, 'paid_now')), nextDue: next?.dueOn || '', nextDays: next?.days ?? null };
         }),
-        rows, dues, alertDays: alertDays(), methods: METHODS, ingredients: all('SELECT id, name, unit FROM ingredients ORDER BY name'),
+        rows, dues, owed: (() => {
+          const part = (ok) => money(dues.filter(ok).reduce((s, d) => s + d.remaining, 0));
+          return { total: part(() => true), late: part((d) => d.days !== null && d.days < 0), week: part((d) => d.days !== null && d.days >= 0 && d.days <= 7), month: part((d) => d.days > 7 && d.days <= 30), later: part((d) => d.days > 30), open: part((d) => d.days === null) };
+        })(),
+        alertDays: alertDays(), methods: METHODS, ingredients: all('SELECT id, name, unit FROM ingredients ORDER BY name'),
       };
     }],
-    saveSupplier: ['accountant', ({ id, name, phone, note }) => {
+    saveSupplier: ['accountant', ({ id, name, phone, note, opening, openingDue }) => tx(db, () => {
       const clean = String(name || '').trim();
       if (!clean) fail('اكتب اسم المورد');
       if (get('SELECT 1 FROM suppliers WHERE name=? AND id<>?', clean, id || 0)) fail('المورد ده موجود');
       if (id) run('UPDATE suppliers SET name=?, phone=?, note=? WHERE id=?', clean, phone || '', note || '', id);
       else run('INSERT INTO suppliers (name, phone, note) VALUES (?,?,?)', clean, phone || '', note || '');
       log('حفظ مورد', clean);
-    }],
+      if (opening !== undefined) openingBalance(get('SELECT * FROM suppliers WHERE name=?', clean), opening, openingDue);
+    })],
+    // أرصدة كل الموردين مرة واحدة: المورد الموجود بيتعدل، والاسم الجديد بيتضاف
+    saveSupplierBalances: ['accountant', ({ rows }) => tx(db, () => {
+      if (!Array.isArray(rows) || rows.length > 1000) fail('مفيش أرصدة');
+      let count = 0;
+      for (const r of rows) {
+        const name = String(r.name || '').trim();
+        if (!r.id && !name) { if (Number(r.amount) > 0) fail('في رصيد من غير اسم مورد'); continue; }
+        let supplier = r.id ? get('SELECT * FROM suppliers WHERE id=?', Number(r.id)) || fail('المورد مش موجود') : get('SELECT * FROM suppliers WHERE name=?', name);
+        if (supplier && !r.id) fail(`${name} موجود في القايمة — اكتب رصيده في سطره`);
+        if (!supplier) { run("INSERT INTO suppliers (name, phone, note) VALUES (?,'','')", name); log('حفظ مورد', name); supplier = get('SELECT * FROM suppliers WHERE name=?', name); count += 1; openingBalance(supplier, r.amount, r.dueOn); } else if (openingBalance(supplier, r.amount, r.dueOn)) count += 1;
+      }
+      return { count };
+    })],
     addSupplierInvoice: ['accountant', (args) => tx(db, () => supplierInvoice(args))],
     // تعديل فاتورة مورد: المحاسب وصاحب الكافيه. فواتير المشتريات الجديدة بتتعدل الملاحظة والميعاد بس
     editSupplierInvoice: ['accountant', ({ id, total, dueOn, note, item }) => tx(db, () => {
       const t = get('SELECT * FROM supplier_txns WHERE id=? AND voided=0', id) || fail('الفاتورة مش موجودة');
+      if (t.opening) fail('الرصيد السابق بيتعدل من «أرصدة الموردين»');
       const before = `${t.item}: ${t.total}${t.due_on ? ` — السداد ${t.due_on}` : ''}`;
       let value = t.total;
       let label = t.item;
@@ -838,7 +875,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       const supplier = get('SELECT * FROM suppliers WHERE id=?', supplierId) || fail('اختار المورد من القايمة الأول');
       const value = amountOf(amount, 'المبلغ');
       if (!value) fail('اكتب المبلغ في خانة المبلغ — رقم أكبر من صفر');
-      const owed = money(get('SELECT COALESCE(SUM(t.total - CASE WHEN e.voided=1 THEN 0 ELSE t.paid END), 0) AS v FROM supplier_txns t LEFT JOIN expenses e ON e.id=t.expense_id WHERE t.voided=0 AND t.supplier_id=?', supplier.id).v);
+      const owed = supplierOwed(supplier.id);
       if (value > owed) fail(`الباقي للمورد ${owed} ج بس`);
       const expenseId = supplierExpense('دفعة لمورد', value, method, supplier.name, note, fromDrawer);
       run('INSERT INTO supplier_txns (supplier_id, item, total, paid, method, expense_id, note, at, by) VALUES (?,?,0,?,?,?,?,?,?)',
@@ -848,6 +885,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     voidSupplierTxn: ['accountant', ({ id }) => tx(db, () => {
       const t = get('SELECT * FROM supplier_txns WHERE id=? AND voided=0', id) || fail('الحركة مش موجودة');
       if (t.purchase_id) fail('دي فاتورة مشتريات — إلغاؤها من شاشة المشتريات');
+      if (t.opening) { openingBalance(get('SELECT * FROM suppliers WHERE id=?', t.supplier_id), 0); return; }
       const e = t.expense_id && get('SELECT * FROM expenses WHERE id=? AND voided=0', t.expense_id);
       if (e) {
         if (get('SELECT closed_at FROM shifts WHERE id=?', e.shift_id).closed_at) fail('اليوم ده اتقفل');

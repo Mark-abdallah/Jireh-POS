@@ -109,7 +109,7 @@ const TABS = [
   { id: 'sales', label: 'المبيعات والفريق', Screen: Sales, subs: salesSubs, feature: 'sales' },
   { id: 'expenses', label: 'المصروفات والمشتريات', Screen: Expenses, feature: 'expenses' },
   { id: 'review', label: 'مراجعة عمليات الكاشير', Screen: CashierReview, feature: 'expenses' },
-  { id: 'suppliers', label: 'الموردين', Screen: Suppliers, feature: 'suppliers' },
+  { id: 'suppliers', label: 'الموردين والالتزامات', Screen: Suppliers, feature: 'suppliers' },
   { id: 'payroll', label: 'المرتبات والإيجارات', Screen: Payroll, subs: payrollSubs, feature: 'payroll_view' },
   { id: 'drawer', label: 'الدرج وتقفيل اليوم', Screen: Drawer, feature: 'drawer' },
   { id: 'waste', label: 'هالك', Screen: Waste, feature: 'waste_add' },

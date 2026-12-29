@@ -94,3 +94,33 @@ test('accountant edits a supplier invoice: value, due date and note; logged', ()
   api.call('login', { name: 'كاشير', pin: '5555' });
   assert.throws(() => api.call('editSupplierInvoice', { id, total: 1 }), /مش مسموح/);
 });
+
+test('previous balances: set for all suppliers at once, show as dues by date, and touch neither stock nor profit', () => {
+  const db = openDb(':memory:');
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('requirePhotos','0')").run();
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')").run();
+  const api = createApi(db);
+  api.call('setup', { name: 'محاسب', pin: '1234' });
+  api.call('login', { name: 'محاسب', pin: '1234' });
+  const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+  api.call('saveSupplier', { name: 'أ', opening: 1000, openingDue: day(-3) });
+  const id = () => api.call('suppliers').suppliers.find((s) => s.name === 'أ').id;
+  assert.equal(api.call('saveSupplierBalances', { rows: [{ id: id(), amount: 1000, dueOn: day(-3) }, { name: 'ب', amount: 500, dueOn: day(5) }, { name: 'ج', amount: 300, dueOn: day(20) }, { name: 'د', amount: 200, dueOn: day(60) }, { name: 'هـ', amount: 50, dueOn: '' }, { name: '', amount: '', dueOn: '' }] }).count, 4);
+  assert.deepEqual(api.call('suppliers').owed, { total: 2050, late: 1000, week: 500, month: 300, later: 200, open: 50 });
+  assert.ok(api.call('alerts').some((a) => /سداد متأخر للمورد أ: 1000/.test(a.text)));
+  // الحفظ مرة تانية مبيكررش الرصيد
+  assert.equal(api.call('saveSupplierBalances', { rows: [{ id: id(), amount: 1000, dueOn: day(-3) }] }).count, 0);
+  api.call('paySupplier', { supplierId: id(), amount: 400, method: 'كاش' });
+  assert.equal(api.call('suppliers').owed.late, 600);
+  assert.throws(() => api.call('saveSupplierBalances', { rows: [{ id: id(), amount: 399, dueOn: '' }] }), /أقل رصيد ينفع 400/);
+  api.call('saveSupplierBalances', { rows: [{ id: id(), amount: 900, dueOn: day(2) }] });
+  const s = api.call('suppliers', { id: id() });
+  assert.deepEqual([s.suppliers.find((x) => x.name === 'أ').balance, s.owed.late, s.rows.length], [500, 0, 2]);
+  // غلطة في سطر بتوقف الحفظ كله
+  assert.throws(() => api.call('saveSupplierBalances', { rows: [{ name: 'جديد', amount: 5 }, { name: 'ب', amount: 5 }] }), /موجود في القايمة/);
+  assert.ok(!api.call('suppliers').suppliers.some((x) => x.name === 'جديد'));
+  assert.throws(() => api.call('voidSupplierTxn', { id: s.rows.find((r) => r.opening).id }), /أقل رصيد/);
+  const tree = api.call('accountTree', { from: day(-1), to: day(1) });
+  assert.deepEqual([tree.profit, tree.check], [0, 0]);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM stock_moves').get().n, 0);
+});

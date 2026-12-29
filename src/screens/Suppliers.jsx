@@ -20,6 +20,13 @@ export default function Suppliers() {
   const unit = data.ingredients.find((i) => i.id === Number(form?.ingredientId))?.unit;
   const invoice = () => setForm({ kind: 'invoice', supplierId: selected, ingredientId: '', item: '', qty: '', total: '', terms: 'آجل', paid: '', dueOn: '', method: 'كاش', fromDrawer: false, note: '' });
   const payment = (supplierId = selected, amount = current.balance) => setForm({ kind: 'payment', supplierId, amount, method: 'كاش', fromDrawer: false, note: '' });
+  const balances = () => setForm({ kind: 'balances', rows: [...data.suppliers.map((s) => ({ id: s.id, name: s.name, amount: s.opening || '', dueOn: s.openingDue })), ...Array.from({ length: 3 }, () => ({ name: '', amount: '', dueOn: '' }))] });
+  const setRow = (i, key, value) => {
+    const rows = form.rows.map((r, j) => (j === i ? { ...r, [key]: value } : r));
+    // دايماً فيه سطر فاضي لمورد جديد
+    if (rows.at(-1).name) rows.push({ name: '', amount: '', dueOn: '' });
+    setForm({ ...form, rows });
+  };
   const Due = ({ days, on }) => (on ? <span className={dueClass(days, data.alertDays)}>{on}{days !== null && <small> · {dueText(days)}</small>}</span> : '—');
 
   const methods = form && (
@@ -33,6 +40,11 @@ export default function Suppliers() {
 
   return (
     <div className="page">
+      <h2>الالتزامات اللي عليك للموردين</h2>
+      <div className="kpis">
+        {[['إجمالي اللي عليك', data.owed.total, ''], ['متأخر', data.owed.late, data.owed.late ? 'bad' : ''], ['خلال 7 أيام', data.owed.week, ''], ['من 8 لـ 30 يوم', data.owed.month, ''], ['بعد 30 يوم', data.owed.later, ''], ['من غير ميعاد', data.owed.open, '']].map(([label, value, tone]) => <div className={`kpi ${tone}`} key={label}><small>{label}</small><b>{fmt(value)} <span>ج</span></b></div>)}
+      </div>
+
       <div className="card">
         <h2>مواعيد السداد (الآجل)</h2>
         <form className="row" onSubmit={(e) => { e.preventDefault(); run(async () => { await call('saveSettings', { dueAlertDays: e.target.days.value }); toast('اتحفظ'); load(); }); }}>
@@ -57,7 +69,8 @@ export default function Suppliers() {
 
       <div className="card">
         <div className="row">
-          <button className="primary" onClick={() => setForm({ kind: 'supplier', name: '', phone: '', note: '' })}>+ مورد جديد</button>
+          <button className="primary" onClick={() => setForm({ kind: 'supplier', name: '', phone: '', note: '', opening: '', openingDue: '' })}>+ مورد جديد</button>
+          <button onClick={balances}>أرصدة الموردين</button>
           <b>إجمالي اللي علينا للموردين: {fmt(data.suppliers.reduce((s, x) => s + x.balance, 0))} ج</b>
         </div>
         <table className="data">
@@ -79,7 +92,7 @@ export default function Suppliers() {
           <div className="row">
             <button className="primary" onClick={invoice}>+ فاتورة مشتريات</button>
             <button disabled={current.balance <= 0} onClick={() => payment()}>دفع للمورد</button>
-            <button onClick={() => setForm({ kind: 'supplier', id: current.id, name: current.name, phone: current.phone, note: current.note })}>تعديل</button>
+            <button onClick={() => setForm({ kind: 'supplier', id: current.id, name: current.name, phone: current.phone, note: current.note, opening: current.opening || '', openingDue: current.openingDue })}>تعديل</button>
           </div>
           <table className="data">
             <thead><tr><th>التاريخ</th><th>البيان</th><th>الكمية</th><th>قيمة الفاتورة</th><th>المدفوع</th><th>الدفع</th><th>ميعاد السداد</th><th>الرصيد</th><th>سجّله</th><th /></tr></thead>
@@ -87,7 +100,7 @@ export default function Suppliers() {
               {data.rows.map((r) => (
                 <tr key={r.id}>
                   <td>{r.at.slice(0, 16)}</td><td>{r.item}{r.note && <small> — {r.note}</small>}</td><td>{r.qty ?? '—'}</td><td>{fmt(r.total)}</td><td>{fmt(r.paid)}</td><td>{r.method || 'آجل'}</td><td>{r.remaining > 0 ? <Due days={r.days} on={r.dueOn} /> : r.dueOn ? 'اتسدد ✔' : '—'}</td><td><b>{fmt(r.balance)}</b></td><td>{r.by}</td>
-                  <td><button onClick={() => setForm({ kind: 'edit', id: r.id, purchaseId: r.purchaseId, item: r.item, total: r.total, dueOn: r.dueOn, note: r.note || '' })}>تعديل</button> <button className="danger" onClick={async () => { if (await prompt('إلغاء الحركة دي؟', false)) run(async () => { await call('voidSupplierTxn', { id: r.id }); load(); }); }}>إلغاء</button></td>
+                  <td><button onClick={() => (r.opening ? balances() : setForm({ kind: 'edit', id: r.id, purchaseId: r.purchaseId, item: r.item, total: r.total, dueOn: r.dueOn, note: r.note || '' }))}>تعديل</button> <button className="danger" onClick={async () => { if (await prompt('إلغاء الحركة دي؟', false)) run(async () => { await call('voidSupplierTxn', { id: r.id }); load(); }); }}>إلغاء</button></td>
                 </tr>
               ))}
             </tbody>
@@ -101,8 +114,31 @@ export default function Suppliers() {
           <form onSubmit={save('saveSupplier', 'اتحفظ')}>
             <Field label="اسم المورد" value={form.name} onChange={set('name')} />
             <Field label="التليفون" value={form.phone} onChange={set('phone')} />
+            <Field label="رصيد سابق عليك ليه (ج) — من قبل البرنامج" type="number" min="0" step="any" value={form.opening} onChange={set('opening')} />
+            {Number(form.opening) > 0 && <Field label="ميعاد سداد الرصيد" type="date" value={form.openingDue} onChange={set('openingDue')} />}
             <Field label="ملاحظة" value={form.note} onChange={set('note')} />
             <button className="primary">حفظ</button>
+          </form>
+        </Modal>
+      )}
+      {form?.kind === 'balances' && (
+        <Modal title="أرصدة الموردين" wide onClose={() => setForm(null)}>
+          <form onSubmit={(e) => { e.preventDefault(); run(async () => { const r = await call('saveSupplierBalances', { rows: form.rows }); setForm(null); toast(r.count ? 'اتحفظت الأرصدة' : 'مفيش تغيير'); load(); }); }}>
+            <p className="muted-line">اكتب اللي كان عليك لكل مورد قبل البرنامج وميعاد سداده. الرصيد ده مش بيتحسب مشتريات جديدة، والفواتير والدفعات بعد كده بتزود وتنقص لوحدها.</p>
+            <table className="data">
+              <thead><tr><th>المورد</th><th>الرصيد السابق (ج)</th><th>ميعاد السداد</th></tr></thead>
+              <tbody>
+                {form.rows.map((r, i) => (
+                  <tr key={r.id ?? `new-${i}`}>
+                    <td data-keep="1">{r.id ? r.name : <input aria-label="اسم المورد" placeholder="مورد جديد" value={r.name} onChange={(e) => setRow(i, 'name', e.target.value)} />}</td>
+                    <td><input aria-label="الرصيد السابق" type="number" min="0" step="any" value={r.amount} onChange={(e) => setRow(i, 'amount', e.target.value)} /></td>
+                    <td><input aria-label="ميعاد السداد" type="date" value={r.dueOn} onChange={(e) => setRow(i, 'dueOn', e.target.value)} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="total">إجمالي الأرصدة السابقة: {fmt(form.rows.reduce((s, r) => s + (Number(r.amount) || 0), 0))} ج</div>
+            <button className="primary big">حفظ الأرصدة</button>
           </form>
         </Modal>
       )}
