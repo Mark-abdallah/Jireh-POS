@@ -5,7 +5,7 @@ const { explain } = require('./errors');
 const PART = 200000; // حجم حتة الرد الواحدة (حروف)
 const sha = (text) => crypto.createHash('sha256').update(text).digest('hex');
 
-function openTunnel({ relay, id, hostKey, secret, gate, Socket = globalThis.WebSocket, beat = 30000, retry = 2000 }) {
+function openTunnel({ relay, id, hostKey, secret, gate, staff = true, guest = false, Socket = globalThis.WebSocket, beat = 30000, retry = 2000 }) {
   let ws = null;
   let stopped = false;
   let timer = null;
@@ -14,13 +14,14 @@ function openTunnel({ relay, id, hostKey, secret, gate, Socket = globalThis.WebS
   let error = '';
 
   async function answer(socket, text) {
-    const { id: request, ip, token, body } = JSON.parse(text);
+    const { id: request, ip, token, body, guest: visitor, local } = JSON.parse(text);
     let out;
     let asked = '';
     try {
       const { name, args } = JSON.parse(body);
       asked = String(name || '');
-      out = await gate.handleRemote(ip, token, asked, args || {});
+      if (visitor ? !guest : !staff) throw { userMessage: 'الخدمة دي مقفولة دلوقتي' };
+      out = visitor ? await gate.handleGuest(!!local, asked, args || {}) : await gate.handleRemote(ip, token, asked, args || {});
     } catch (e) {
       if (!e.userMessage) console.error(e);
       out = { error: explain(e, asked) };
@@ -45,7 +46,7 @@ function openTunnel({ relay, id, hostKey, secret, gate, Socket = globalThis.WebS
       delay = Math.min(delay * 2, 120000);
     };
     try {
-      socket = new Socket(`${relay.replace(/^http/, 'ws').replace(/\/+$/, '')}/host/${id}`, { headers: { Authorization: `Bearer ${hostKey}`, 'X-Code': sha(secret) } });
+      socket = new Socket(`${relay.replace(/^http/, 'ws').replace(/\/+$/, '')}/host/${id}`, { headers: { Authorization: `Bearer ${hostKey}`, 'X-Code': sha(staff ? secret : crypto.randomBytes(32).toString('hex')), 'X-Guest': guest ? '1' : '0' } });
     } catch (e) {
       error = 'عنوان الوسيط مكتوب غلط';
       return;

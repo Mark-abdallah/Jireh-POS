@@ -5,3 +5,5 @@ release/
 .env
 license-keys/
 *.private.pem
+relay/site/
+relay/.wrangler/

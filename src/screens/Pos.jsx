@@ -214,6 +214,16 @@ export default function Pos() {
   const [waiters, setWaiters] = useState([]);
   const [tableCount, setTableCount] = useState(20);
   const guestItems = useRef(null);
+  const [requests, setRequests] = useState([]); // طلبات من باقة الموبايل مستنية الموافقة
+  const lastRequest = useRef(0);
+  const canGuests = can(user, 'guest_orders');
+  const loadRequests = async () => {
+    if (!canGuests) return;
+    const rows = await call('guestRequests');
+    const last = rows.at(-1)?.id || 0;
+    if (last > lastRequest.current) { lastRequest.current = last; window.dispatchEvent(new Event('alerts-now')); }
+    setRequests(rows);
+  };
   const [choosing, setChoosing] = useState(null); // { tableNo } أو { orderId }
   const [wasting, setWasting] = useState(null); // صنف من الأوردر
   const [discounting, setDiscounting] = useState(false);
@@ -222,7 +232,7 @@ export default function Pos() {
   const [eventsForm, setEventsForm] = useState(false);
   const [booked, setBooked] = useState([]); // حجوزات النهارده على الترابيزات
 
-  const reload = async () => { setOpen(await call('openOrders')); setBooked(await call('eventsToday')); };
+  const reload = async () => { await loadRequests(); setOpen(await call('openOrders')); setBooked(await call('eventsToday')); };
   useEffect(() => {
     run(async () => {
       setMenu(await call('menu'));
@@ -237,6 +247,7 @@ export default function Pos() {
       try {
         const rows = await call('openOrders');
         setBooked(await call('eventsToday'));
+        await loadRequests();
         // تنبيه الكاشير لما الزبون يطلب من موبايله
         const count = rows.filter((o) => o.guest).reduce((s, o) => s + o.items.length, 0);
         if (guestItems.current !== null && count > guestItems.current) toast('📱 طلب جديد من الزبون');
@@ -320,6 +331,18 @@ export default function Pos() {
     toast(`اتسجل دفع أوردر #${paid.id}`);
   });
 
+  const decideGuest = async (r, ok) => {
+    const reason = ok ? '' : await prompt(`سبب رفض طلب ترابيزة ${r.table} (بيظهر للزبون)`);
+    if (!ok && !reason) return;
+    act(async () => {
+      const out = await call('decideGuest', { id: r.id, ok, reason });
+      setRequests((rows) => rows.filter((x) => x.id !== r.id));
+      if (guestItems.current !== null && ok) guestItems.current += r.items.length;
+      toast(ok ? `طلب ترابيزة ${r.table} نزل المطبخ` : `اترفض طلب ترابيزة ${r.table}`);
+      if (ok) await call('print', { kind: 'kitchen', orderId: out.order.id, items: out.items });
+    });
+  };
+
   const takeaway = (o) => o.type === 'تيك أواي';
   const cancel = async (id, away) => {
     const reason = await prompt(away ? `سبب إلغاء أوردر التيك أواي #${id}` : `سبب إلغاء الأوردر #${id}`);
@@ -344,6 +367,16 @@ export default function Pos() {
   return (
     <div className="pos">
       <section className="board">
+        {requests.map((r) => (
+          <div className="card guest-request" key={r.id}>
+            <div>
+              <h3>📱 ترابيزة {r.table} — طلب مستني موافقتك</h3>
+              {r.items.map((i, n) => <div key={n}>{i.qty} × {i.name}{(i.options || i.note) && <small> {[i.options, i.note].filter(Boolean).join(' — ')}</small>}</div>)}
+              <small>{fmt(r.total)} ج · {r.at.slice(11, 16)} · من باقة الموبايل: اتأكد إن في حد على الترابيزة</small>
+            </div>
+            <div className="row"><button className="primary" onClick={() => decideGuest(r, true)}>موافقة</button><button className="danger" onClick={() => decideGuest(r, false)}>رفض</button></div>
+          </div>
+        ))}
         {!order ? (
           <>
             <div className="row">

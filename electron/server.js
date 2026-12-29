@@ -12,7 +12,7 @@ const LIMITED = new Set(['uploadSlot', 'attendanceState', 'punch', 'portal', 're
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg' };
 const IDLE = 12 * 60 * 60 * 1000;
 // إعدادات خاصة بجهاز الكافيه نفسه: متتغيرش من بعيد
-const LOCAL_SETTINGS = ['cashierPrinter', 'kitchenPrinter', 'a4Printer', 'port', 'hostIp', 'tablets'];
+const LOCAL_SETTINGS = ['cashierPrinter', 'kitchenPrinter', 'a4Printer', 'port', 'hostIp', 'tablets', 'guestOnline'];
 const TICKETS = new Set(['kitchen', 'void', 'remake']);
 
 // البوابة: الجلسات والمحاولات الغلط واحدة سواء الطلب جاي من الواي فاي أو من النت
@@ -39,6 +39,19 @@ function createGate({ api, printKitchen, printTicket }) {
       console.error(e);
     }
     return { data: { ok: true } };
+  }
+
+  // الزبون من كود الترابيزة عن طريق النت: المنيو والطلب بس.
+  // اللي على واي فاي الكافيه طلبه بينزل علطول، واللي من باقته بيستنى موافقة الكاشير
+  async function handleGuest(local, name, args) {
+    if (!['names', 'guestMenu', 'guestOrder', 'guestStatus'].includes(name)) throw { userMessage: 'عملية غير معروفة' };
+    // ناس كتير بيطلعوا بنفس العنوان من شركة الموبايل، فالعدد محسوب على الترابيزة
+    const from = `table:${Number(args.table)}:${String(args.key || '').slice(0, 20)}`;
+    if (name === 'guestOrder' && !local && api.guestApproval()) {
+      limit(`order:${from}`, 4, 'استنى دقيقة قبل ما تطلب تاني');
+      return { data: api.public.guestRequest(args) };
+    }
+    return handlePublic(from, name, args);
   }
 
   const sessions = new Map(); // token → { session, seen }
@@ -125,7 +138,7 @@ function createGate({ api, printKitchen, printTicket }) {
     if (name === 'logout') sessions.delete(token);
     // التيكت بيتطبع من جهاز الكاشير، مش من التابلت
     // (الجهاز البعيد بيطلب التيكت بنفسه بعدها زي جهاز الكاشير)
-    if (name === 'sendKitchen' && !remote) {
+    if ((name === 'sendKitchen' || (name === 'decideGuest' && data.order)) && !remote) {
       try {
         await printKitchen(data.order, data.items);
       } catch (e) {
@@ -137,7 +150,7 @@ function createGate({ api, printKitchen, printTicket }) {
   }
 
   return {
-    handle, handlePublic, handleRemote,
+    handle, handlePublic, handleRemote, handleGuest,
     // مين داخل من بعيد دلوقتي (آخر حركة في خلال دقيقتين)
     online: () => [...sessions.values()].filter((s) => s.remote && Date.now() - s.seen < 120000).map((s) => ({ name: s.name, at: s.seen })),
     dropRemote() { for (const [key, s] of sessions) if (s.remote) sessions.delete(key); },

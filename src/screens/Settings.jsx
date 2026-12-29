@@ -254,15 +254,22 @@ function QrCodes() {
   const [form, setForm] = useState(null);
   const load = () => run(async () => {
     const s = await call('settings');
-    setForm({ guestOrders: s.guestOrders || '0', hostIp: s.hostIp || '' });
+    setForm({ guestOrders: s.guestOrders || '0', guestOnline: s.guestOnline || '0', guestApproval: s.guestApproval ?? '1', hostIp: s.hostIp || '' });
     setCodes(await call('qrCodes'));
   });
   useEffect(() => { load(); }, []);
   if (!form) return null;
-  const save = (next) => run(async () => { await call('saveSettings', next); toast('اتحفظ'); load(); });
+  const save = (next) => run(async () => { await call('saveSettings', next); toast('اتحفظ'); await load(); if (next.guestOnline === '1') setTimeout(load, 3000); });
   return (
     <div className="card">
       <label className="check"><input type="checkbox" checked={form.guestOrders === '1'} onChange={(e) => save({ ...form, guestOrders: e.target.checked ? '1' : '0' })} /> الزبون يقدر يطلب من موبايله (لازم كمان "الموبايل والتابلت" يكون شغال)</label>
+      {form.guestOrders === '1' && (
+        <>
+          <label className="check"><input type="checkbox" checked={form.guestOnline === '1'} onChange={(e) => save({ ...form, guestOnline: e.target.checked ? '1' : '0' })} /> أكواد الترابيزات تفتح من باقة الموبايل كمان (من غير واي فاي)</label>
+          {form.guestOnline === '1' && <label className="check"><input type="checkbox" checked={form.guestApproval !== '0'} onChange={(e) => save({ ...form, guestApproval: e.target.checked ? '1' : '0' })} /> طلب الباقة يستنى موافقة الكاشير قبل المطبخ (طلب واي فاي الكافيه بينزل علطول)</label>}
+          {codes?.online && <p className={codes.online.connected ? 'ok-line' : 'warn'}>{codes.online.connected ? 'أكواد الباقة شغالة. اطبع بادجات الترابيزات من جديد مرة واحدة' : codes.online.error || 'بيتصل…'} <button onClick={load}>تحديث</button></p>}
+        </>
+      )}
       {codes && (
         <>
           <label className="field"><span>عنوان الجهاز اللي بيتطبع في الأكواد — لازم يكون ثابت من الراوتر</span>
@@ -272,7 +279,7 @@ function QrCodes() {
             <button className="primary" onClick={() => run(() => call('printQr', { kind: 'tables' }))}>طباعة بادجات الترابيزات (A4)</button>
             <button onClick={() => run(() => call('printQr', { kind: 'staff' }))}>طباعة كود دخول الفريق والحضور</button>
           </div>
-          <p><small>الموبايل لازم يكون على نفس الواي فاي (مش باقة الموبايل). لو العنوان <b dir="ltr">{codes.ip}</b> اتغير، اطبع الأكواد من جديد.</small></p>
+          <p><small>{codes.online ? 'كود الفريق والحضور بيشتغل على واي فاي الكافيه بس.' : 'الموبايل لازم يكون على نفس الواي فاي (مش باقة الموبايل).'} لو العنوان <b dir="ltr">{codes.ip}</b> اتغير، اطبع الأكواد من جديد.</small></p>
           <div className="notice">
             {!codes.running ? '⛔ الدخول من الموبايل متوقف — شغّله من "الموبايل والتابلت"'
               : codes.lastPhone ? `✔ آخر جهاز وصل للبرنامج: ${codes.lastPhone.ip} الساعة ${codes.lastPhone.at}`

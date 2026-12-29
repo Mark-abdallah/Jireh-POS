@@ -1,5 +1,6 @@
 // عربي / English: الواجهة مكتوبة عربي، وفي الإنجليزي بنترجم النصوص اللي على الشاشة
 import ui from './en.json';
+import { endpoint } from './public/api';
 
 const ARABIC = /[\u0621-\u064A]/;
 // الكلام على الشاشة بألف من غير همزة ومن غير تشكيل. الداتا المتسجلة بتفضل زي ما هي
@@ -12,7 +13,7 @@ export const lang = localStorage.getItem('lang') === 'en' ? 'en' : 'ar';
 async function productNames() {
   try {
     if (location.protocol === 'file:') return await window.pos.call('names');
-    const r = await fetch('/api/public', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'names', args: {} }) });
+    const r = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'names', args: {} }) });
     return (await r.json()).data || {};
   } catch {
     return {};

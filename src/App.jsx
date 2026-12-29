@@ -64,7 +64,9 @@ function Alerts({ run, onGo }) {
   useEffect(() => {
     load();
     const timer = setInterval(load, 15000);
-    return () => clearInterval(timer);
+    // شاشة البيع لقت طلب زبون: الجرس يرن علطول
+    window.addEventListener('alerts-now', load);
+    return () => { clearInterval(timer); window.removeEventListener('alerts-now', load); };
   }, []);
   return (
     <>

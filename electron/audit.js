@@ -2,7 +2,7 @@
 const LABELS = {
   setup: 'أول تشغيل', newOrder: 'فتح أوردر', addItem: 'إضافة صنف', setQty: 'تعديل كمية', sendKitchen: 'إرسال للمطبخ', pay: 'دفع', markBilled: 'طباعة الحساب', closeEmptyOrder: 'قفل ترابيزة فاضية',
   setOrderEvent: 'رسوم الحجز على الفاتورة', newEvent: 'حجز', saveEvent: 'تسجيل حجز', cancelEvent: 'إلغاء حجز', saveEventPricing: 'تسعير المناسبات', saveEventPolicy: 'سياسة الديبوزيت والشيفتات', addEventDeposit: 'ديبوزيت حجز', voidEventDeposit: 'إلغاء ديبوزيت', refundEventDeposit: 'رد ديبوزيت', addEventPurchase: 'مشتريات مناسبة', voidEventPurchase: 'إلغاء مشتريات مناسبة', eventHint: 'متوسط مبيعات اليوم', eventReceipt: 'ريسيت حجز', addSpecial: 'منتج اسبيشيال', events: 'الحجوزات', quoteEvent: 'حساب سعر الحجز',
-  requestHospitality: 'طلب ضيافة', decideHospitality: 'قرار ضيافة', cancelOrder: 'إلغاء أوردر', recentOrders: 'الأوردرات السابقة', salesReport: 'تقرير المبيعات',
+  requestHospitality: 'طلب ضيافة', guestRequests: 'طلبات الزباين المستنية', decideGuest: 'قرار طلب زبون', guestRequest: 'طلب زبون مستني موافقة', guestStatus: 'حالة طلب الزبون', decideHospitality: 'قرار ضيافة', cancelOrder: 'إلغاء أوردر', recentOrders: 'الأوردرات السابقة', salesReport: 'تقرير المبيعات',
   saveSupplier: 'حفظ مورد', addSupplierInvoice: 'فاتورة مورد', editSupplierInvoice: 'تعديل فاتورة مورد', paySupplier: 'دفع لمورد', voidSupplierTxn: 'إلغاء حركة مورد', suppliers: 'الموردين',
   addExpense: 'تسجيل مصروف', voidExpense: 'إلغاء مصروف', openingCash: 'عهدة أول الوردية', closeShift: 'تقفيل اليوم', report: 'التقارير', books: 'التقارير',
   saveAsset: 'حفظ أصل', disposeAsset: 'بيع أو تخريد أصل', undisposeAsset: 'إلغاء بيع أصل', deleteAsset: 'مسح أصل', drawer: 'الدرج', addDrawerExpense: 'مصروف من الدرج', voidDrawerExpense: 'إلغاء مصروف من الدرج',
@@ -20,7 +20,7 @@ const LABELS = {
 const labelOf = (name) => LABELS[name] || 'العملية دي';
 
 // العمليات اللي بتتفرج بس (ممكن تفتح وردية اليوم من ورا الستار) متتسجلش
-const QUIET = new Set(['saveSettings', 'status', 'login', 'logout', 'alerts', 'clearAlert', 'drawer', 'shift', 'dayReport', 'recentOrders', 'menu', 'openOrders', 'order', 'report', 'books', 'photoSlot', 'slotPhoto', 'tableKeys', 'wasteLists', 'expenseLists', 'purchaseLists', 'reviewOps']);
+const QUIET = new Set(['saveSettings', 'status', 'login', 'logout', 'alerts', 'clearAlert', 'drawer', 'shift', 'dayReport', 'recentOrders', 'menu', 'openOrders', 'guestRequests', 'order', 'report', 'books', 'photoSlot', 'slotPhoto', 'tableKeys', 'wasteLists', 'expenseLists', 'purchaseLists', 'reviewOps']);
 
 module.exports = ({ all, get }) => {
   // البحث ميفرقش بين أ وإ وا، ولا ة وه، ولا ى وي

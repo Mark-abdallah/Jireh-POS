@@ -136,30 +136,68 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
       categoryEn: Object.fromEntries(products.map((p) => [p.category, en[p.category] || ''])),
       // الزبون يشوف الأسعار بس، من غير تكلفة ولا مكونات
       products: products.filter((p) => p.price > 0).map(({ id, name, name_en, category, shown, hasMilk, hasSugar, prices }) => ({ id, name, nameEn: name_en, category, price: shown, hasMilk, hasSugar, prices })),
+      waiting: pending().filter((r) => r.table === table).map((r) => r.id),
       mine: order ? all('SELECT name, options, qty, price FROM order_items WHERE order_id=? AND special=0 ORDER BY id', order.id) : [],
     };
   }
 
+  // الأصناف اللي الزبون بعتها بعد المراجعة، بالسعر الحالي
+  function readLines(items) {
+    if (!Array.isArray(items) || !items.length || items.length > 20) fail('اختار من 1 لـ 20 صنف');
+    return items.map((line) => {
+      const product = get('SELECT * FROM products WHERE id=? AND active=1', Number(line?.productId));
+      if (!product || !(product.price > 0)) fail('في صنف مش متاح');
+      const qty = Number(line.qty);
+      if (!Number.isInteger(qty) || qty < 1 || qty > 10) fail('الكمية من 1 لـ 10');
+      const milk = line.milkId ? get(`SELECT id, name FROM ingredients WHERE id=? AND ${MILK_WHERE}`, Number(line.milkId)) : null;
+      const sweet = line.sweetenerId ? get('SELECT id, name FROM ingredients WHERE id=? AND sweetener_dose > 0', Number(line.sweetenerId)) : null;
+      return { productId: product.id, name: product.name, milkId: milk?.id ?? null, sweetenerId: sweet?.id ?? null, qty,
+        options: [milk?.name, sweet?.name].filter(Boolean).join('، '), note: String(line.note || '').slice(0, 100) || null, price: priceFor(product, milk?.id, sweet?.id) };
+    });
+  }
+
+  // ---- طلب من باقة الموبايل: بيستنى موافقة الكاشير نص ساعة ----
+  const WAIT = 30 * 60000;
+  const pending = () => all("SELECT * FROM guest_requests WHERE status='pending' AND ms > ? ORDER BY id", Date.now() - WAIT).map((r) => ({ id: r.id, table: r.table_no, items: JSON.parse(r.items), total: r.total, at: r.at }));
+  function guestRequest({ table, key, items, lang }) {
+    checkTable(table, key);
+    const lines = readLines(items);
+    if (pending().filter((r) => r.table === table).length >= 2) fail('في طلب لسه مستني موافقة الكاشير — استنى الرد أو نادي الويتر');
+    const total = Math.round(lines.reduce((s, l) => s + l.price * l.qty, 0) * 100) / 100;
+    const id = Number(run('INSERT INTO guest_requests (table_no, items, total, lang, ms, at) VALUES (?,?,?,?,?,?)', table, JSON.stringify(lines), total, ['ar', 'en'].includes(lang) ? lang : null, Date.now(), stamp()).lastInsertRowid);
+    asUser({ name: 'زبون', role: 'waiter' }, () => log('طلب زبون مستني موافقة', `ترابيزة ${table} — طلب ${id}: ${total} ج`));
+    return { waiting: id };
+  }
+  function guestStatus({ table, key, id }) {
+    checkTable(table, key);
+    const r = get('SELECT status, reason, ms FROM guest_requests WHERE id=? AND table_no=?', Number(id), table) || fail('الطلب مش موجود');
+    return { status: r.status === 'pending' && r.ms <= Date.now() - WAIT ? 'expired' : r.status, reason: r.reason || '' };
+  }
+  function decideGuest({ id, ok, reason }, who, place) {
+    return tx(db, () => {
+      const r = get('SELECT * FROM guest_requests WHERE id=?', Number(id)) || fail('الطلب مش موجود');
+      if (r.status !== 'pending') fail(`${r.decided_by} رد على الطلب ده قبلك`);
+      if (r.ms <= Date.now() - WAIT) fail('الطلب ده عدى عليه نص ساعة واتلغى — الزبون يطلب تاني');
+      const why = String(reason || '').trim().slice(0, 200) || null;
+      const out = ok ? place({ table: r.table_no, key: tableKey(r.table_no), items: JSON.parse(r.items), lang: r.lang }) : { ok: true };
+      run('UPDATE guest_requests SET status=?, reason=?, decided_by=?, decided_at=?, order_id=? WHERE id=?', ok ? 'approved' : 'rejected', ok ? null : why, who, stamp(), out.order?.id ?? null, r.id);
+      log(ok ? 'موافقة على طلب زبون' : 'رفض طلب زبون', `ترابيزة ${r.table_no} — طلب ${r.id}: ${r.total} ج${!ok && why ? ` — ${why}` : ''}`);
+      return out;
+    });
+  }
+
   function guestOrder({ table, key, items, lang }) {
     checkTable(table, key);
-    if (!Array.isArray(items) || !items.length || items.length > 20) fail('اختار من 1 لـ 20 صنف');
+    const lines = readLines(items);
     return asUser({ name: 'زبون', role: 'waiter' }, () => tx(db, () => {
       let id = openTable(table)?.id;
       if (!id) {
         id = Number(run("INSERT INTO orders (type, table_no, created_at, created_by, shift_id) VALUES ('صالة',?,?,?,?)", table, stamp(), 'زبون', currentShift().id).lastInsertRowid);
       }
       const added = [];
-      for (const line of items) {
-        const product = get('SELECT * FROM products WHERE id=? AND active=1', Number(line.productId));
-        if (!product || !(product.price > 0)) fail('في صنف مش متاح');
-        const qty = Number(line.qty);
-        if (!Number.isInteger(qty) || qty < 1 || qty > 10) fail('الكمية من 1 لـ 10');
-        const milk = line.milkId ? get(`SELECT id, name FROM ingredients WHERE id=? AND ${MILK_WHERE}`, Number(line.milkId)) : null;
-        const sweet = line.sweetenerId ? get('SELECT id, name FROM ingredients WHERE id=? AND sweetener_dose > 0', Number(line.sweetenerId)) : null;
-        const options = [milk?.name, sweet?.name].filter(Boolean).join('، ');
-        const note = String(line.note || '').slice(0, 100) || null;
+      for (const l of lines) {
         const r = run('INSERT INTO order_items (order_id, product_id, name, price, qty, milk_id, sweetener_id, options, note, sent) VALUES (?,?,?,?,?,?,?,?,?,1)',
-          id, product.id, product.name, priceFor(product, milk?.id, sweet?.id), qty, milk?.id ?? null, sweet?.id ?? null, options, note);
+          id, l.productId, l.name, l.price, l.qty, l.milkId, l.sweetenerId, l.options, l.note);
         added.push(get('SELECT * FROM order_items WHERE id=?', Number(r.lastInsertRowid)));
       }
       run('UPDATE orders SET guest=1 WHERE id=?', id);
@@ -233,11 +271,13 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     priceFor,
     riseNow,
     menuData,
+    pending,
+    decideGuest,
     withIngredients,
     findEmployee,
     openRecord,
     takeLang,
-    public: { names, guestMenu, guestOrder, attendanceEmployees, attendanceState, punch },
+    public: { names, guestMenu, guestOrder, guestRequest, guestStatus, attendanceEmployees, attendanceState, punch },
     handlers: {
       names: ['public', names],
       attendance: [['manager', 'hr'], attendanceMonth],

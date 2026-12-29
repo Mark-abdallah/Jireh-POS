@@ -38,7 +38,7 @@ function amountOf(value, label) {
 
 const SETTING_LABELS = { serviceOn: 'الخدمة', serviceRate: 'نسبة الخدمة', serviceTakeaway: 'الخدمة على التيك أواي', taxOn: 'الضريبة', taxRate: 'نسبة الضريبة', taxOnService: 'الضريبة على الخدمة', eventTaxed: 'الخدمة والضريبة على رسوم الحجز',
   requirePhotos: 'صور الإثبات إجبارية', tableCount: 'عدد الترابيزات', cafeName: 'اسم الكافيه', footer: 'آخر الإيصال', footerEn: 'آخر الإيصال (إنجليزي)', width: 'عرض الورق', cashierPrinter: 'طابعة الكاشير', kitchenPrinter: 'طابعة المطبخ', a4Printer: 'طابعة A4',
-  tablets: 'الموبايل والتابلت', port: 'المنفذ', hostIp: 'عنوان الجهاز', guestOrders: 'طلب الزبون من الموبايل', dueAlertDays: 'أيام تنبيه السداد', expiryAlertDays: 'أيام تنبيه الصلاحية', wasteCharge: 'تحميل الهالك على الموظف', wasteBasis: 'أساس تحميل الهالك',
+  tablets: 'الموبايل والتابلت', port: 'المنفذ', hostIp: 'عنوان الجهاز', guestOrders: 'طلب الزبون من الموبايل', guestOnline: 'طلب الزبون من باقة الموبايل', guestApproval: 'موافقة الكاشير على طلبات الباقة', dueAlertDays: 'أيام تنبيه السداد', expiryAlertDays: 'أيام تنبيه الصلاحية', wasteCharge: 'تحميل الهالك على الموظف', wasteBasis: 'أساس تحميل الهالك',
   wasteFirstPct: 'تحميل أول مرة %', wasteSecondPct: 'تحميل تاني مرة %', wasteThirdPct: 'تحميل تالت مرة %', countCharge: 'تحميل عجز الجرد', countReviewPct: 'نسبة مراجعة الجرد' };
 
 function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
@@ -1161,7 +1161,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       if ('expiryAlertDays' in values && !(Number.isInteger(Number(values.expiryAlertDays)) && Number(values.expiryAlertDays) >= 0 && Number(values.expiryAlertDays) <= 365)) fail('أيام تنبيه الصلاحية من 0 لـ 365');
       for (const key of ['serviceRate', 'taxRate']) if (key in values && values[key] !== '' && !(Number(values[key]) >= 0 && Number(values[key]) <= 100)) fail('النسبة من 0 لـ 100');
       if ('dueAlertDays' in values && !(Number.isInteger(Number(values.dueAlertDays)) && Number(values.dueAlertDays) >= 0 && Number(values.dueAlertDays) <= 60)) fail('أيام التنبيه من 0 لـ 60');
-      for (const key of ['dueAlertDays', 'guestOrders', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'footerEn', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount', 'serviceOn', 'serviceRate', 'serviceTakeaway', 'taxOn', 'taxRate', 'taxOnService', 'requirePhotos', 'wasteCharge', 'wasteBasis', 'wasteFirstPct', 'wasteSecondPct', 'wasteThirdPct', 'expiryAlertDays', 'countCharge', 'countReviewPct', 'eventTaxed']) {
+      for (const key of ['dueAlertDays', 'guestOrders', 'guestOnline', 'guestApproval', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'footerEn', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount', 'serviceOn', 'serviceRate', 'serviceTakeaway', 'taxOn', 'taxRate', 'taxOnService', 'requirePhotos', 'wasteCharge', 'wasteBasis', 'wasteFirstPct', 'wasteSecondPct', 'wasteThirdPct', 'expiryAlertDays', 'countCharge', 'countReviewPct', 'eventTaxed']) {
         if (key in values) run('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(values[key] ?? ''));
       }
       const now = settingsObject();
@@ -1193,6 +1193,10 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       add(`payout-${r.id}-${r.status}`, r.status === 'approved'
         ? `${r.decided_by} وافق على صرف ${r.amount} ج لـ ${r.name} — اصرفها من الدرج`
         : `${r.decided_by} رفض صرف ${r.amount} ج لـ ${r.name}${r.decision_note ? `: ${r.decision_note}` : ''}`);
+    }
+    if (can('guest_orders')) {
+      const waiting = extras.pending();
+      if (waiting.length) add(`guest-${waiting.at(-1).id}`, `في ${waiting.length} طلب من موبايل زبون مستني موافقتك — من البيع`);
     }
     if (!can('pos') && !can('drawer') && !can('purchases') && !can('reports')) return withTargets(list);
     const s = shiftSummary(currentShift().id);
@@ -1258,7 +1262,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   }
 
   // كل تنبيه بيفتح الشاشة اللي منها بتتصلح المشكلة (التبويب والقسم الفرعي)
-  const TARGETS = { leaves: ['hr', 'الإجازات'], payouts: ['payroll', 'قبض الشهر'], payout: ['drawer'], drawer: ['drawer'], old: ['pos'], billed: ['pos'], stock: ['settings', 'المخزن'],
+  const TARGETS = { leaves: ['hr', 'الإجازات'], payouts: ['payroll', 'قبض الشهر'], payout: ['drawer'], drawer: ['drawer'], old: ['pos'], billed: ['pos'], guest: ['pos'], stock: ['settings', 'المخزن'],
     price: ['expenses'], ops: ['review'], hosp: ['pos'], hosprej: ['pos'], expiry: ['recipes', 'هالك وتواريخ صلاحية'], pricerev: ['purchases'], margin: ['recipes', 'الأسعار والمكسب'], pline: ['purchases'], close: ['reports', 'التقفيل اليومي'], due: ['suppliers'], printers: ['settings', 'الإيصال والطابعات'] };
   const withTargets = (list) => list.map((a) => ({ ...a, go: TARGETS[a.key.split('-')[0]] || null }));
 
@@ -1378,6 +1382,16 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     if (held) fail(`آسفين، ترابيزة ${Number(a.table)} محجوزة دلوقتي. ${held.free.length ? `الترابيزات المتاحة: ${held.free.join('، ')}` : 'مفيش ترابيزات فاضية دلوقتي، اسأل الويتر'}`);
     return extras.public.guestOrder(a);
   }
+  // من باقة الموبايل: نفس الشروط، بس بيستنى الكاشير
+  function guestRequest(a) {
+    if (needsOpening()) fail('الطلب من الموبايل هيشتغل بعد ما الكافيه يفتح');
+    const { held } = guestMenu(a);
+    if (held) fail(`آسفين، ترابيزة ${Number(a.table)} محجوزة دلوقتي. ${held.free.length ? `الترابيزات المتاحة: ${held.free.join('، ')}` : 'مفيش ترابيزات فاضية دلوقتي، اسأل الويتر'}`);
+    return extras.public.guestRequest(a);
+  }
+  handlers.guestRequests = ['cashier', () => extras.pending()];
+  handlers.decideGuest = ['cashier', (a) => extras.decideGuest(a, user.name, guestOrder)];
+  const guestApproval = () => get("SELECT value FROM settings WHERE key='guestApproval'")?.value !== '0';
   // الترابيزة المحجوزة: اعتذار والترابيزات المتاحة بدل المنيو، من غير اسم صاحب الحجز
   function guestMenu(a) {
     const menu = extras.public.guestMenu(a);
@@ -1397,8 +1411,8 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
 
   const usersWith = (feature) => all('SELECT name, role FROM users WHERE active=1').filter((u) => perms.featuresOf(u).includes(feature)).map((u) => u.name);
 
-  return { call, log, flag, createSession, usersWith, currentUser: () => user, can, has: (name) => Object.hasOwn(handlers, name),
-    public: Object.fromEntries(Object.entries({ ...extras.public, guestMenu, guestOrder, ...hr.public, uploadSlot }).map(([name, fn]) => [name, (args) => fromPhone(name, fn, args)])), withIngredients: extras.withIngredients };
+  return { call, log, flag, createSession, guestApproval, usersWith, currentUser: () => user, can, has: (name) => Object.hasOwn(handlers, name),
+    public: Object.fromEntries(Object.entries({ ...extras.public, guestMenu, guestOrder, guestRequest, ...hr.public, uploadSlot }).map(([name, fn]) => [name, (args) => fromPhone(name, fn, args)])), withIngredients: extras.withIngredients };
 }
 
 module.exports = { createApi, localDate };

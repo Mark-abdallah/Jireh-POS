@@ -141,11 +141,16 @@ function syncServer() {
 
 // الدخول من بعيد: اتصال واحد بالوسيط طول ما الإعداد مفتوح
 let tunnel = null;
+// لينك الترابيزة بيفتح من باقة الموبايل
+const guestOnline = () => { const s = readSettings(); return s.guestOnline === '1' && s.guestOrders === '1'; };
 function syncTunnel() {
   tunnel?.close();
   tunnel = null;
-  const host = store.read().host?.on ? store.host() : null;
-  if (host?.relay) tunnel = openTunnel({ ...host, gate });
+  const staff = !!store.read().host?.on;
+  const guest = guestOnline();
+  if (!staff && !guest) return;
+  const host = store.host();
+  if (host.relay) tunnel = openTunnel({ ...host, gate, staff, guest });
 }
 
 // نسخة Google Drive كل ربع ساعة لو في جديد
@@ -292,13 +297,18 @@ const native = {
     const ip = ips.includes(settings.hostIp) ? settings.hostIp : ips[0];
     if (!ip) throw Object.assign(new Error(), { userMessage: 'الجهاز مش متوصل بشبكة' });
     const base = `http://${ip}:${portOf(settings)}/`;
+    const online = guestOnline();
+    const cafe = online ? store.host() : null;
+    const tableBase = online ? `${cafe.relay}/` : base;
+    const room = online ? `&c=${cafe.id}` : '';
     const make = async (title, hint, url) => ({ title, hint, url, img: await QRCode.toDataURL(url, { margin: 1, width: 500 }) });
     return {
       ips,
       ip,
       running: !!server?.listening,
+      online: online ? { connected: !!tunnel?.status().connected, error: tunnel?.status().error || '' } : null,
       lastPhone,
-      tables: await Promise.all((await api.call('tableKeys')).map((t) => make(`ترابيزة ${t.table}`, 'اتصل بواي فاي المحل وصوّر الكود واطلب', `${base}?t=${t.table}&k=${t.key}`))),
+      tables: await Promise.all((await api.call('tableKeys')).map((t) => make(`ترابيزة ${t.table}`, online ? 'صوّر الكود واطلب — من الباقة أو الواي فاي' : 'اتصل بواي فاي المحل وصوّر الكود واطلب', `${tableBase}?t=${t.table}&k=${t.key}${room}`))),
       staff: [await make('دخول الفريق', 'اختار اسمك واكتب الرقم السري — من الموبايل أو التابلت', base),
         await make('الحضور والإجازات', 'سجّل دخولك وخروجك واطلب إجازتك', `${base}?page=attendance`)],
     };
@@ -410,10 +420,11 @@ ipcMain.handle('api', async (_event, name, args) => {
       if (mode === 'copy') refuse('دي نسخة للعرض بس');
       if (mode === 'remote') return { data: await api.call('print', args) };
     }
+    const before = name === 'saveSettings' && mode === 'main' ? guestOnline() : null;
     const data = Object.hasOwn(native, name) ? await native[name](args || {}) : await api.call(name, args || {});
     // الطباعة والتصدير بيتسجلوا في سجل العمليات زي أي عملية
     if (NATIVE_LOG[name] && (data || !NATIVE_LOG[name].file)) api.log(labelOf(name), NATIVE_LOG[name].text(args || {}, data));
-    if (name === 'saveSettings' && mode === 'main') syncServer();
+    if (name === 'saveSettings' && mode === 'main') { syncServer(); if (guestOnline() !== before) syncTunnel(); }
     return { data };
   } catch (e) {
     console.error(e);

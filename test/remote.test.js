@@ -38,7 +38,7 @@ async function relay(t) {
   t.after(() => { globalThis.Response = RealResponse; });
   const server = http.createServer(async (req, res) => {
     let body = ''; for await (const c of req) body += c;
-    const r = await worker.fetch(new Request(`http://x${req.url}`, { method: req.method, headers: { ...req.headers, 'cf-connecting-ip': '1.2.3.4' }, body: req.method === 'POST' ? body : undefined }), env);
+    const r = await worker.fetch(new Request(`http://x${req.url}`, { method: req.method, headers: { ...req.headers, 'cf-connecting-ip': req.headers['x-test-ip'] || '1.2.3.4' }, body: req.method === 'POST' ? body : undefined }), env);
     res.writeHead(r.status, { 'Content-Type': 'application/json' }).end(await r.text());
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -48,7 +48,7 @@ async function relay(t) {
       const face = { readyState: 0, on: {}, addEventListener(k, f) { (this.on[k] ||= []).push(f); }, send: (d) => face.ws.send(d), close: () => face.ws?.close() };
       Socket.last = face;
       const h = new Headers(headers);
-      const fake = { url: url.replace('ws', 'http'), method: 'GET', headers: { get: (k) => (k === 'Upgrade' ? 'websocket' : h.get(k)) } };
+      const fake = { url: url.replace('ws', 'http'), method: 'GET', headers: { get: (k) => (k === 'Upgrade' ? 'websocket' : k === 'CF-Connecting-IP' ? '1.2.3.4' : h.get(k)) } };
       worker.fetch(fake, env).then((r) => {
         if (r.code !== 101) { Socket.refused = r.status; face.readyState = 3; (face.on.error || []).forEach((f) => f({})); return; }
         face.ws = r.webSocket; face.readyState = 1;
@@ -186,4 +186,75 @@ test('café offline: clear message, reconnects alone, lost reply is not repeated
   await assert.rejects(far.call('addExpense', { amount: 5 }), /راجعها قبل ما تكررها/);
   assert.equal(runs, 1);
   assert.ok(gate);
+});
+
+test('guest orders over mobile data wait for the cashier, café Wi-Fi goes straight to the kitchen', async (t) => {
+  const { db, api, tickets, host, tunnel, open } = await cafe(t);
+  api.call('saveSettings', { guestOrders: '1', guestOnline: '1' });
+  const key = api.call('tableKeys').find((x) => x.table === 3).key;
+  const ask = async (name, args = {}, ip = '9.9.9.9') => (await fetch(`${host.relay}/g/${host.id}`, { method: 'POST', headers: { 'x-test-ip': ip }, body: JSON.stringify({ name, args: { table: 3, key, ...args } }) })).json();
+  assert.deepEqual(await ask('guestMenu'), { closed: true }); // لسه متفتحتش عند الوسيط
+
+  tunnel.close();
+  const mine = open({ guest: true, staff: false });
+  t.after(() => mine.close());
+  await until(() => mine.status().connected);
+  assert.equal((await ask('guestMenu')).data.products[0].price, 100);
+  // الكود الغلط والعمليات التانية مرفوضة، والدخول من بعيد مقفول
+  assert.match((await ask('guestMenu', { key: 'x' })).error, /الكود مش صحيح/);
+  for (const name of ['login', 'openOrders', 'punch', 'attendanceEmployees', 'guestRequest', 'decideGuest', 'uploadSlot']) assert.match((await ask(name)).error, /غير معروفة/);
+  await assert.rejects(createRemote({ code: makeCode(host) }).call('status'));
+
+  const items = [{ productId: 1, qty: 2, note: 'سخن' }];
+  const { data: { waiting } } = await ask('guestOrder', { items });
+  assert.ok(waiting);
+  assert.equal(db.prepare("SELECT user FROM audit_log WHERE action='طلب زبون مستني موافقة'").get().user, 'زبون');
+  assert.equal(api.call('openOrders').length, 0);
+  assert.equal(tickets.length, 0);
+  assert.deepEqual((await ask('guestMenu')).data.waiting, [waiting]);
+  assert.equal((await ask('guestStatus', { id: waiting })).data.status, 'pending');
+
+  api.call('login', { name: 'كاشير', pin: '5555' }); // صلاحية الكاشير من الأول
+  assert.match(api.call('alerts').find((a) => a.key.startsWith('guest-')).text, /مستني موافقتك/);
+  const [r] = api.call('guestRequests');
+  assert.deepEqual([r.table, r.total, r.items[0].qty, r.items[0].note], [3, 200, 2, 'سخن']);
+  const out = api.call('decideGuest', { id: r.id, ok: true });
+  assert.equal(out.items.length, 1);
+  assert.equal(api.currentUser().name, 'كاشير');
+  assert.deepEqual(api.call('openOrders').map((o) => [o.table_no, o.subtotal]), [[3, 200]]);
+  assert.throws(() => api.call('decideGuest', { id: r.id, ok: true }), /قبلك/); // مرة واحدة بس
+  assert.equal((await ask('guestStatus', { id: waiting })).data.status, 'approved');
+
+  const second = (await ask('guestOrder', { items })).data.waiting;
+  api.call('decideGuest', { id: second, ok: false, reason: 'مفيش حد' });
+  assert.deepEqual((await ask('guestStatus', { id: second })).data, { status: 'rejected', reason: 'مفيش حد' });
+  assert.equal(api.call('openOrders')[0].subtotal, 200);
+
+  // من غير رد نص ساعة: بيقع لوحده
+  const third = (await ask('guestOrder', { items })).data.waiting;
+  db.prepare('UPDATE guest_requests SET ms=ms-1900000 WHERE id=?').run(third);
+  assert.equal((await ask('guestStatus', { id: third })).data.status, 'expired');
+  assert.throws(() => api.call('decideGuest', { id: third, ok: true }), /نص ساعة/);
+  assert.equal(api.call('guestRequests').length, 0);
+
+  // نفس نت الكافيه: للمطبخ علطول
+  assert.deepEqual((await ask('guestOrder', { items }, '1.2.3.4')).data, { ok: true });
+  assert.equal(api.call('openOrders')[0].subtotal, 400);
+  assert.deepEqual(tickets, ['auto']);
+  // صلاحية الويتر متسمحش
+  api.call('login', { name: 'صاحب', pin: '9999' });
+  api.call('saveUser', { name: 'ويتر', pin: '7777', role: 'waiter' });
+  api.call('login', { name: 'ويتر', pin: '7777' });
+  assert.throws(() => api.call('guestRequests'), /مش مسموح/);
+});
+
+test('approval can be turned off, and networks compare by router', async (t) => {
+  const { sameNet } = await import('../relay/worker.mjs');
+  assert.ok(sameNet('41.1.1.1', '41.1.1.1') && !sameNet('41.1.1.1', '41.1.1.2') && !sameNet('', ''));
+  assert.ok(sameNet('2001:db8:1:2::5', '2001:0db8:0001:0002:aaaa:bbbb:cccc:dddd') && !sameNet('2001:db8:1:2::5', '2001:db8:1:3::5') && !sameNet('41.1.1.1', '2001:db8::1'));
+  const { api, gate, tickets } = await cafe(t);
+  api.call('saveSettings', { guestOrders: '1', guestApproval: '0' });
+  const key = api.call('tableKeys')[0].key;
+  assert.deepEqual(await gate.handleGuest(false, 'guestOrder', { table: 1, key, items: [{ productId: 1, qty: 1 }] }), { data: { ok: true } });
+  assert.deepEqual(tickets, ['auto']);
 });

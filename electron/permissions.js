@@ -4,6 +4,7 @@ const FEATURES = [
   { id: 'pay', label: 'تحصيل الحساب والأوردرات السابقة وضيافة العاملين', handlers: ['pay', 'billableEvents', 'setOrderEvent', 'markBilled', 'recentOrders', 'staffAllowances', 'requestHospitality'] },
   { id: 'special', label: 'منتج اسبيشيال: إضافة منتج مش في المنيو بسعره وتوريده', handlers: ['addSpecial'] },
   { id: 'discount', label: 'الخصم والضيافة والموافقة على طلبات الضيافة', handlers: ['setOrderDiscount', 'hospitalityRequests', 'decideHospitality'] },
+  { id: 'guest_orders', label: 'الموافقة على طلبات الزباين من باقة الموبايل', handlers: ['guestRequests', 'decideGuest'] },
   { id: 'manage', label: 'إلغاء الأوردرات والأصناف بعد المطبخ وتغيير الويتر', handlers: ['cancelOrder', 'saveWaiter', 'removeWaiter'] },
   { id: 'events', label: 'الحجوزات والمناسبات', handlers: ['events', 'quoteEvent', 'saveEvent', 'cancelEvent', 'eventHint', 'eventReceipt', 'addEventDeposit', 'voidEventDeposit', 'refundEventDeposit', 'addEventPurchase', 'voidEventPurchase'] },
   { id: 'sales', label: 'المبيعات والفريق', handlers: ['salesReport'] },
@@ -27,13 +28,13 @@ const ALL = FEATURES.map((f) => f.id);
 // زي ما البرنامج كان شغال قبل الصلاحيات
 const DEFAULTS = {
   waiter: ['pos'],
-  cashier: ['pos', 'pay', 'special', 'events', 'purchases', 'drawer', 'waste_add'],
-  manager: ['pos', 'pay', 'special', 'discount', 'manage', 'events', 'sales', 'attendance', 'waste_add'],
+  cashier: ['pos', 'pay', 'guest_orders', 'special', 'events', 'purchases', 'drawer', 'waste_add'],
+  manager: ['pos', 'pay', 'guest_orders', 'special', 'discount', 'manage', 'events', 'sales', 'attendance', 'waste_add'],
   accountant: ALL.filter((f) => f !== 'remote'),
   hr: ['payroll_view', 'employees', 'attendance', 'waste'],
 };
 // صلاحيات اتضافت بعد أول نسخة: لو الصلاحيات متسجلة من قبلها، بتاخد الوضع الافتراضي لحد ما تتحفظ تاني
-const ADDED = ['special', 'remote'];
+const ADDED = ['special', 'remote', 'guest_orders'];
 const ROLE_LABELS = { programmer: 'مبرمج', owner: 'صاحب البيزنس', accountant: 'محاسب', manager: 'مدير', cashier: 'كاشير', waiter: 'ويتر', hr: 'شؤون العاملين' };
 const FEATURE_OF = Object.fromEntries(FEATURES.flatMap((f) => f.handlers.map((h) => [h, f.id])));
 
