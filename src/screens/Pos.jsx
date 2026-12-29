@@ -298,7 +298,7 @@ export default function Pos() {
   const requestHosp = async () => {
     const reason = await prompt(`سبب الضيافة على أوردر #${order.id}`);
     if (!reason) return;
-    act(async () => { await call('requestHospitality', { orderId: order.id, reason }); setPaying(false); setOrder(null); toast('الطلب راح للمدير — الترابيزة فضيت والمبلغ معلق على الكاشير لحد القرار'); });
+    act(async () => { await call('requestHospitality', { orderId: order.id, reason }); setPaying(false); setOrder(null); toast(takeaway(order) ? 'الطلب راح للمدير — المبلغ معلق على الكاشير لحد القرار' : 'الطلب راح للمدير — الترابيزة فضيت والمبلغ معلق على الكاشير لحد القرار'); });
   };
   const decideHosp = async (approve) => {
     const note = approve ? '' : await prompt('سبب الرفض');
@@ -320,8 +320,9 @@ export default function Pos() {
     toast(`اتسجل دفع أوردر #${paid.id}`);
   });
 
-  const cancel = async (id) => {
-    const reason = await prompt(`سبب إلغاء الأوردر #${id}`);
+  const takeaway = (o) => o.type === 'تيك أواي';
+  const cancel = async (id, away) => {
+    const reason = await prompt(away ? `سبب إلغاء أوردر التيك أواي #${id}` : `سبب إلغاء الأوردر #${id}`);
     if (!reason) return;
     act(async () => {
       const full = await call('order', { id });
@@ -426,14 +427,14 @@ export default function Pos() {
             <div className="total">{order.deposit > 0 ? 'الباقي' : 'الإجمالي'}: {fmt(order.due ?? order.subtotal)} ج</div>
             {stale(order) && <p className="warn-line">الحساب اتغيّر بعد الطباعة (المطبوع {fmt(order.billed_total)} ج) — اطبعه تاني</p>}
             {canDiscount && order.items.length > 0 && <button onClick={() => setDiscounting(true)}>{order.discount > 0 ? 'تعديل الخصم' : 'الخصم'}</button>}
-            {!order.items.length && <button className="danger big" onClick={() => act(async () => { await call('closeEmptyOrder', { orderId: order.id }); setOrder(null); toast('الترابيزة اتقفلت'); })}>إغلاق الترابيزة (من غير طلب)</button>}
+            {!order.items.length && <button className="danger big" onClick={() => act(async () => { await call('closeEmptyOrder', { orderId: order.id }); setOrder(null); toast(takeaway(order) ? 'أوردر التيك أواي اتلغى' : 'الترابيزة اتقفلت'); })}>{takeaway(order) ? 'إلغاء أوردر التيك أواي (من غير طلب)' : 'إغلاق الترابيزة (من غير طلب)'}</button>}
             <button disabled={!order.items.some((i) => !i.sent)} onClick={sendKitchen}>إرسال للمطبخ</button>
             {!isWaiter && order.items.some((i) => i.sent) && (
               <button onClick={() => run(() => call('print', { kind: 'kitchen', orderId: order.id, items: order.items.filter((i) => i.sent) }))}>إعادة طباعة تيكت المطبخ</button>
             )}
             {!isWaiter && <button className="big" disabled={!order.items.length && !order.event_fee} onClick={() => act(async () => { await call('print', { kind: 'customer', orderId: order.id }); setOrder(await call('order', { id: order.id })); })}>طباعة الحساب للعميل</button>}
             {!isWaiter && <button className="primary big" onClick={() => setPaying(true)}>تسجيل الدفع</button>}
-            {isManager && <button className="danger" onClick={() => cancel(order.id)}>إلغاء الأوردر</button>}
+            {isManager && (order.items.length > 0 || !takeaway(order)) && <button className="danger" onClick={() => cancel(order.id, takeaway(order))}>{takeaway(order) ? 'إلغاء أوردر التيك أواي' : 'إلغاء الأوردر'}</button>}
           </>
         )}
       </aside>
@@ -480,7 +481,7 @@ export default function Pos() {
                   <td>{o.status === 'paid' ? 'مدفوع' : o.status === 'hosp' ? 'ضيافة معلقة' : 'ملغي'}</td>
                   <td>
                     {o.status === 'paid' && <button onClick={(e) => { e.stopPropagation(); run(() => call('print', { kind: 'customer', orderId: o.id })); }}>إعادة طباعة</button>}
-                    {o.status === 'paid' && isManager && <button className="danger" onClick={(e) => { e.stopPropagation(); cancel(o.id); }}>إلغاء</button>}
+                    {o.status === 'paid' && isManager && <button className="danger" onClick={(e) => { e.stopPropagation(); cancel(o.id, takeaway(o)); }}>إلغاء</button>}
                   </td>
                 </tr>
               ))}

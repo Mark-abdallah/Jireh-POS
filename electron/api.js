@@ -78,7 +78,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     s.photo = data;
     return { ok: true };
   };
-  const OPS_SKIP = ['دخول', 'خروج', 'محاولة دخول غلط', 'دفع', 'إرسال للمطبخ', 'ويتر', 'طلب من الزبون', 'حذف صنف', 'قفل ترابيزة فاضية', 'فتح أوردر', 'إضافة صنف', 'تعديل كمية', 'طباعة الحساب', 'طباعة', 'طباعة تقرير'];
+  const OPS_SKIP = ['دخول', 'خروج', 'محاولة دخول غلط', 'دفع', 'إرسال للمطبخ', 'ويتر', 'طلب من الزبون', 'حذف صنف', 'قفل ترابيزة فاضية', 'إلغاء تيك أواي فاضي', 'فتح أوردر', 'إضافة صنف', 'تعديل كمية', 'طباعة الحساب', 'طباعة', 'طباعة تقرير'];
   const OPS_WHERE = `WHERE a.action NOT IN (${OPS_SKIP.map((x) => `'${x}'`).join(',')}) AND a.user IN (SELECT name FROM users WHERE role NOT IN ('accountant','owner','programmer'))`;
   const log = (action, details) => {
     logged += 1;
@@ -593,7 +593,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       const o = openOrder(orderId);
       if (get('SELECT 1 FROM order_items WHERE order_id=?', orderId)) fail('الأوردر فيه أصناف — مينفعش يتقفل فاضي');
       run("UPDATE orders SET status='cancelled', note='اتقفلت من غير طلب' WHERE id=?", orderId);
-      log('قفل ترابيزة فاضية', `أوردر ${orderId}${o.table_no ? ` (ترابيزة ${o.table_no})` : ''}`);
+      log(o.type === 'تيك أواي' ? 'إلغاء تيك أواي فاضي' : 'قفل ترابيزة فاضية', `أوردر ${orderId}${o.table_no ? ` (ترابيزة ${o.table_no})` : ''}`);
     })],
     addItem: ['waiter', ({ orderId, productId, milkId, sweetenerId, note }) => tx(db, () => {
       openOrder(orderId);
@@ -912,9 +912,9 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     }],
     closeShift: ['cashier', ({ actualCash, actualElectronic, note, count }) => tx(db, () => {
       // ترابيزات اتفتحت ومطلبوش حاجة: بتتقفل لوحدها وقت التقفيل
-      for (const o of all("SELECT id, table_no FROM orders WHERE status='open' AND event_main=0 AND NOT EXISTS (SELECT 1 FROM order_items WHERE order_id=orders.id)")) {
+      for (const o of all("SELECT id, table_no, type FROM orders WHERE status='open' AND event_main=0 AND NOT EXISTS (SELECT 1 FROM order_items WHERE order_id=orders.id)")) {
         run("UPDATE orders SET status='cancelled', note='اتقفلت من غير طلب' WHERE id=?", o.id);
-        log('قفل ترابيزة فاضية', `أوردر ${o.id}${o.table_no ? ` (ترابيزة ${o.table_no})` : ''} وقت التقفيل`);
+        log(o.type === 'تيك أواي' ? 'إلغاء تيك أواي فاضي' : 'قفل ترابيزة فاضية', `أوردر ${o.id}${o.table_no ? ` (ترابيزة ${o.table_no})` : ''} وقت التقفيل`);
       }
       const s = shiftSummary(currentShift().id);
       if (s.openOrders) fail(`في ${s.openOrders} أوردر لسه مفتوح`);

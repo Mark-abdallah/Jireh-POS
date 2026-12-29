@@ -86,6 +86,7 @@ const PATTERNS = [
   [/^مش متطابقين: (.+)$/, (m) => `Not matched: ${m[1]}`],
   [/^✔ آخر جهاز وصل للبرنامج: (\S+) الساعة (.+)$/, (m) => `✔ Last device that reached the program: ${m[1]} at ${m[2]}`],
   [/^⛔ الدخول من الموبايل متوقف — شغّله من "الموبايل والتابلت"$/, () => '⛔ Phone access is off — turn it on under "Phones & tablets"'],
+  [/^سبب إلغاء أوردر التيك أواي #(\d+)$/, (m) => `Reason for voiding takeaway order #${m[1]}`],
   [/^سبب إلغاء الأوردر #(\d+)(.*)$/, (m) => `Reason for voiding order #${m[1]}${m[2]}`],
   [/^قيمة المخزون: (.+) ج — .+$/, (m) => `Stock value: ${m[1]} EGP — adjust stock from Settings → Stock`],
 ];

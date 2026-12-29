@@ -2271,6 +2271,11 @@
   "الاستخدام المجاني بتاع النهارده خلص — هيرجع يشتغل بكرة. الكافيه نفسه شغال عادي": "Today's free usage has run out — remote access returns tomorrow. The café itself is working normally",
   "محاولات كتير غلط من بعيد — استنى 10 دقايق": "Too many wrong remote attempts — wait 10 minutes",
   "الحساب ده مش مسموح له يدخل من بعيد — صاحب البيزنس يقدر يفتحها من الصلاحيات": "This account is not allowed to connect remotely — the business owner can enable it in Permissions",
+  "إلغاء أوردر التيك أواي": "Cancel takeaway order",
+  "إلغاء أوردر التيك أواي (من غير طلب)": "Cancel takeaway order (no items)",
+  "أوردر التيك أواي اتلغى": "Takeaway order cancelled",
+  "إلغاء تيك أواي فاضي": "Cancel empty takeaway",
+  "الطلب راح للمدير — المبلغ معلق على الكاشير لحد القرار": "The request went to the manager — the amount stays on the cashier until the decision",
   "عن بعد": "Remote",
   "عنوان الوسيط مكتوب غلط": "The relay address is not valid",
   "مش قادر يوصل للوسيط — اتأكد من النت": "Cannot reach the relay — check the internet"
