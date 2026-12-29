@@ -115,8 +115,8 @@ function DiscountModal({ order, onSave, onClose }) {
 // الحساب اتغير بعد ما اتطبع للعميل
 const stale = (order) => order.billed && order.billed_total !== null && order.billed_total !== order.due;
 
-function PayModal({ order, methods, rates, canDiscount, onDiscount, onPay, onRequestHosp, onEvent, onClose }) {
-  const { run } = useUi();
+function PayModal({ order, methods, rates, canDiscount, hospOpen, onDiscount, onPay, onRequestHosp, onEvent, onClose }) {
+  const { run, user } = useUi();
   const [amounts, setAmounts] = useState({});
   const [proofs, setProofs] = useState({});
   // ضيافة العاملين: رصيد كل موظف على قد أيام شغله
@@ -167,9 +167,9 @@ function PayModal({ order, methods, rates, canDiscount, onDiscount, onPay, onReq
       <div className="total">{change ? `الباقي للعميل: ${fmt(change)} ج` : `المتبقي: ${fmt(rest)} ج`}</div>
       <div className="row">
         <button className="primary" disabled={rest !== 0 && !change} onClick={() => onPay(picked ? { staffId: picked.id, payments } : { payments })}>تم الدفع</button>
-        {canDiscount ? <button onClick={() => onPay({ hospitality: true })}>ضيافة</button> : <button onClick={onRequestHosp}>طلب ضيافة (بموافقة المدير)</button>}
+        {canDiscount ? <button onClick={() => onPay({ hospitality: true })}>ضيافة</button> : hospOpen && <button onClick={onRequestHosp}>طلب ضيافة (بموافقة المدير)</button>}
         <button onClick={() => run(async () => setStaff(await call('staffAllowances')))}>ضيافة عاملين</button>
-        {!event && <button onClick={() => run(async () => setEvents(await call('billableEvents')))}>الحجوزات والمناسبات</button>}
+        {!event && !user.closed?.includes('events') && <button onClick={() => run(async () => setEvents(await call('billableEvents')))}>الحجوزات والمناسبات</button>}
       </div>
       {events && (
         <div className="card">
@@ -485,7 +485,7 @@ export default function Pos() {
       }} />}
       {wasteForm && <Modal title="هالك" wide onClose={() => setWasteForm(false)}><WasteForm /></Modal>}
       {eventsForm && <Modal title="الحجوزات والمناسبات" wide onClose={() => { setEventsForm(false); run(reload); }}><EventsForm /></Modal>}
-      {paying && <PayModal order={order} methods={menu.methods} rates={menu.rates} canDiscount={canDiscount} onDiscount={() => setDiscounting(true)} onClose={() => setPaying(false)} onPay={pay} onRequestHosp={requestHosp} onEvent={async (eventId) => { setOrder(await call('setOrderEvent', { orderId: order.id, eventId })); await reload(); }} />}
+      {paying && <PayModal order={order} methods={menu.methods} rates={menu.rates} canDiscount={canDiscount} hospOpen={!user.closed?.includes('discount')} onDiscount={() => setDiscounting(true)} onClose={() => setPaying(false)} onPay={pay} onRequestHosp={requestHosp} onEvent={async (eventId) => { setOrder(await call('setOrderEvent', { orderId: order.id, eventId })); await reload(); }} />}
       {special && order && <SpecialModal order={order} onClose={() => setSpecial(false)} onAdd={(f) => act(async () => { setOrder(await call('addSpecial', { orderId: order.id, ...f })); setSpecial(false); toast('اتضاف على الحساب'); })} />}
       {discounting && <DiscountModal order={order} onClose={() => setDiscounting(false)} onSave={(data) => act(async () => { setOrder(await call('setOrderDiscount', { orderId: order.id, ...data })); setDiscounting(false); })} />}
       {invoice && <InvoiceView id={invoice} onClose={() => setInvoice(null)} />}

@@ -25,6 +25,21 @@ const FEATURES = [
   { id: 'remote', label: 'الدخول من بعيد (من جهاز بره الكافيه)', handlers: [] },
 ];
 const ALL = FEATURES.map((f) => f.id);
+// المجموعات اللي بتظهر في شاشة الصلاحيات. screens: الشاشات اللي جواها صفحات ينفع تتخفي
+const GROUPS = [
+  { id: 'sell', label: 'البيع والطلبات', features: ['pos', 'pay', 'special', 'discount', 'manage', 'sales'], screens: ['sales'] },
+  { id: 'events', label: 'الحجوزات والمناسبات', features: ['events'], screens: [] },
+  { id: 'buy', label: 'المشتريات والموردين', features: ['purchases', 'suppliers'], screens: [] },
+  { id: 'stock', label: 'المخزن والوصفات والهالك', features: ['recipes', 'inventory', 'waste_add', 'waste'], screens: ['recipes'] },
+  { id: 'money', label: 'الدرج والمصروفات والتقارير', features: ['drawer', 'expenses', 'reports'], screens: ['reports'] },
+  { id: 'staff', label: 'العاملين والمرتبات', features: ['employees', 'attendance', 'payroll_view', 'payroll_pay'], screens: ['payroll', 'hr'] },
+  { id: 'phone', label: 'الموبايل والدخول من بعيد', features: ['guest_orders', 'remote'], screens: [] },
+  { id: 'system', label: 'الإعدادات والنظام', features: ['settings'], screens: [] },
+];
+// من غيرهم الكافيه ميقدرش يبيع أو يقفل اليوم أو يرجع يفتح اللي اتقفل
+const CORE = ['pos', 'pay', 'drawer', 'settings'];
+// عمليات بتستخدمها شاشات تانية غير شاشتها، فبتفضل شغالة لو ميزتها اتقفلت
+const SHARED = new Set(['proofPhoto', 'saveAccount', 'mergeAccount', 'deleteAccount', 'voidExpense', 'recipe', 'stock', 'saveIngredient', 'renameIngredient', 'deleteIngredient', 'saveProduct', 'deleteProduct', 'saveEventPolicy', 'saveEventPricing', 'saveWaiter', 'removeWaiter', 'disableEmployee']);
 // زي ما البرنامج كان شغال قبل الصلاحيات
 const DEFAULTS = {
   waiter: ['pos'],
@@ -39,6 +54,8 @@ const ROLE_LABELS = { programmer: 'مبرمج', owner: 'صاحب البيزنس'
 const FEATURE_OF = Object.fromEntries(FEATURES.flatMap((f) => f.handlers.map((h) => [h, f.id])));
 
 module.exports = ({ get, run, fail }) => {
+  const cleanClosed = (list) => clean(list).filter((f) => !CORE.includes(f));
+  const cleanHidden = (list) => [...new Set((Array.isArray(list) ? list : []).filter((h) => typeof h === 'string' && h.length < 80 && GROUPS.some((g) => g.screens.includes(h.split('/')[0]))))].slice(0, 100);
   function read() {
     let saved = {};
     try { saved = JSON.parse(get("SELECT value FROM settings WHERE key='permissions'")?.value || '{}'); } catch { saved = {}; }
@@ -47,19 +64,22 @@ module.exports = ({ get, run, fail }) => {
     const plus = (role, list) => [...list, ...fresh.filter((f) => (DEFAULTS[role] || []).includes(f) && !list.includes(f))];
     const roles = Object.fromEntries(Object.entries(saved.roles || {}).map(([role, list]) => [role, plus(role, list)]));
     const users = Object.fromEntries(Object.entries(saved.users || {}).map(([name, list]) => [name, plus(get('SELECT role FROM users WHERE name=?', name)?.role, list)]));
-    return { roles: { ...DEFAULTS, ...roles }, users };
+    return { roles: { ...DEFAULTS, ...roles }, users, closed: cleanClosed(saved.closed), hidden: cleanHidden(saved.hidden) };
   }
   // صلاحيات المستخدم: الخاصة بيه لو متحددة، وإلا بتاعة دوره. صاحب البيزنس كل حاجة دايماً
-  const featuresOf = (u) => {
+  const grantsOf = (u) => {
     if (!u) return [];
     if (u.role === 'owner' || u.role === 'programmer') return ALL;
     const p = read();
     return (p.users[u.name] || p.roles[u.role] || []).filter((f) => ALL.includes(f));
   };
+  // المقفول من السيستم بيتقفل على الكل، حتى صاحب البيزنس
+  const isOpen = (feature) => !read().closed.includes(feature);
+  const featuresOf = (u) => { const { closed } = read(); return grantsOf(u).filter((f) => !closed.includes(f)); };
   const clean = (list) => [...new Set((Array.isArray(list) ? list : []).filter((f) => ALL.includes(f)))];
-  function save({ roles = {}, users = {} }) {
+  function save({ roles = {}, users = {}, closed, hidden }) {
     const current = read();
-    const next = { roles: { ...current.roles }, users: {}, known: ALL };
+    const next = { roles: { ...current.roles }, users: {}, known: ALL, closed: closed ? cleanClosed(closed) : current.closed, hidden: hidden ? cleanHidden(hidden) : current.hidden };
     for (const [role, list] of Object.entries(roles)) if (!['owner', 'programmer'].includes(role) && ROLE_LABELS[role]) next.roles[role] = clean(list);
     for (const [name, list] of Object.entries(users)) if (list) next.users[name] = clean(list);
     // لازم حد غير صاحب البيزنس يقدر يدخل الإعدادات أو يفضل صاحب البيزنس موجود
@@ -67,5 +87,5 @@ module.exports = ({ get, run, fail }) => {
     run("INSERT INTO settings VALUES ('permissions', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", JSON.stringify(next));
     return next;
   }
-  return { FEATURES, ROLE_LABELS, FEATURE_OF, read, save, featuresOf, label: (id) => FEATURES.find((f) => f.id === id)?.label || id };
+  return { FEATURES, GROUPS, CORE, SHARED, ROLE_LABELS, FEATURE_OF, read, save, featuresOf, grantsOf, isOpen, label: (id) => FEATURES.find((f) => f.id === id)?.label || id };
 };

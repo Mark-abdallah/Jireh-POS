@@ -126,7 +126,10 @@ const visible = (tab, user) => (tab.owner ? ['owner', 'programmer'].includes(use
 // الإيجارات لمين يقدر يصرف بس
 // الجهاز البعيد مبيظهرش له اللي بيتعمل من جهاز الكافيه نفسه بس
 const CAFE_ONLY = ['الموبايل والتابلت', 'أكواد QR', 'الدخول من بعيد', 'البيانات'];
-const subsOf = (tab, user, mode) => (tab.id === 'settings' && ['remote', 'copy'].includes(mode) ? tab.subs.filter((s) => !CAFE_ONLY.includes(s)) : tab.id === 'payroll' && !can(user, 'payroll_pay') ? tab.subs.filter((s) => s !== 'الإيجارات') : tab.subs);
+// صفحات جوه شاشة بتتبع صلاحية تانية غير صلاحية الشاشة
+const SUB_FEATURE = { payroll: { 'الإيجارات': 'payroll_pay' }, recipes: { 'أسعار الخامات': 'inventory', 'الجرد': 'inventory', 'هالك أخطاء': 'waste', 'هالك وتواريخ صلاحية': 'waste' } };
+const subsOf = (tab, user, mode) => (tab.id === 'settings' && ['remote', 'copy'].includes(mode) ? tab.subs.filter((s) => !CAFE_ONLY.includes(s)) : tab.subs)
+  .filter((s) => { const f = SUB_FEATURE[tab.id]?.[s]; return !f || can(user, f); }).filter((s) => !user?.hidden?.includes(`${tab.id}/${s}`));
 
 function AskModal({ ask, done }) {
   const [value, setValue] = useState('');
@@ -229,7 +232,7 @@ export default function App() {
   }, [conn?.mode]);
   const cut = conn?.mode === 'remote' && conn.online === false && !status;
 
-  const tabs = TABS.filter((t) => visible(t, status?.user)).map((t) => (t.subs ? { ...t, subs: subsOf(t, status.user, conn?.mode) } : t));
+  const tabs = TABS.filter((t) => visible(t, status?.user)).map((t) => (t.subs ? { ...t, subs: subsOf(t, status.user, conn?.mode) } : t)).filter((t) => !t.subs || t.subs.length);
   const current = tabs.find((t) => t.id === nav.tab) ?? tabs[0] ?? TABS[0];
   const { Screen } = current;
   const go = (tab, sub = null) => {
@@ -320,7 +323,7 @@ export default function App() {
               })}>🖨️ A4</button>}
               {status.user.role !== 'waiter' && <Alerts key={status.user.name} run={run} onGo={([id, sub]) => { const t = tabs.find((x) => x.id === id); if (t) { go(t, sub || null); setExpanded(t.subs ? t.id : null); } }} />}
             </header>
-            <main><Screen key={current.id} sub={nav.tab === current.id ? nav.sub : null} /></main>
+            <main><Screen key={current.id} sub={nav.tab === current.id ? nav.sub : null} {...(current.id === 'permissions' ? { screens: TABS, tabs, reload: refresh, onGo: (id, sub) => { const t = tabs.find((x) => x.id === id); if (t) { go(t, sub); setExpanded(t.subs ? t.id : null); } } } : {})} /></main>
           </section>
           {!collapsed && <div className="side-shade" onClick={toggleMenu} />}
         </div>

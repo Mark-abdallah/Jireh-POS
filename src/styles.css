@@ -454,3 +454,27 @@ tr.checked td { background: #eef7ee; }
 .conn-bar .ghost { min-height: 0; height: 30px; line-height: 1; }
 .guest-request { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; border: 2px solid var(--brand); margin-bottom: 12px; }
 .guest-request h3 { margin: 0 0 6px; }
+
+/* التحكم في السيستم: مجموعات بتتفتح وتتقفل */
+.ctl { padding: 0; overflow: hidden; }
+.ctl-head { width: 100%; display: flex; align-items: center; gap: 14px; background: none; border: 0; border-radius: 0; padding: 16px 20px; text-align: start; box-shadow: none; }
+.ctl-head b { flex: 1; font-size: 19px; }
+.ctl-body { padding: 4px 20px 20px; }
+.ctl-body h3 { margin: 20px 0 10px; }
+.ctl-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 10px; }
+.ctl-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #fbf7f0; border-radius: 10px; padding: 8px 12px; }
+.ctl-line input { width: 150px; flex: none; }
+.ctl-line input[type="text"] { width: 210px; }
+.scroll-x { overflow-x: auto; }
+button.switch, button.switch:hover, table.data td button.switch, table.data td button.switch:hover { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; box-shadow: none; padding: 4px; min-height: 40px; flex: none; color: #7a6352; transform: none; }
+.switch i { width: 44px; height: 24px; border-radius: 12px; background: #c9bba8; position: relative; transition: background .15s; }
+.switch i::after { content: ''; position: absolute; top: 3px; inset-inline-start: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: inset-inline-start .15s; }
+button.switch.on, button.switch.on:hover, table.data td button.switch.on, table.data td button.switch.on:hover { color: #2f6a14; }
+.switch.on i { background: #3f7d20; }
+.switch.on i::after { inset-inline-start: 23px; }
+.switch span { min-width: 48px; text-align: start; }
+.chips button.gone { text-decoration: line-through; opacity: .65; }
+.ctl-sep th { background: var(--soft); text-align: start !important; }
+.ctl-save { position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 14px; background: var(--card); border: 1px solid #efe5d6; border-radius: 14px; padding: 10px 16px; box-shadow: var(--shadow); }
+.ctl-save b { flex: 1; }
+.ctl-save button { width: auto; margin: 0; }

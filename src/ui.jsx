@@ -39,7 +39,7 @@ export const matches = (text, search) => { const hay = plain(text); return plain
 export const fmt = (v) => (Math.round((Number(v) || 0) * 100) / 100).toLocaleString('en-US');
 export const today = () => new Date().toLocaleDateString('en-CA');
 // المستخدم يقدر يعمل الحاجة دي؟ (من شاشة الصلاحيات)
-export const can = (user, feature) => user?.role === 'owner' || user?.role === 'programmer' || !!user?.features?.includes(feature);
+export const can = (user, feature) => !user?.closed?.includes(feature) && (user?.role === 'owner' || user?.role === 'programmer' || !!user?.features?.includes(feature));
 
 // بنصغّر الصورة قبل ما تتبعت (صورة الحضور أو الكشف الطبي)
 export function shrinkImage(file, size = 900, stamp = '') {

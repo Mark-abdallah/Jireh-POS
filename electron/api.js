@@ -98,8 +98,10 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
 
   // صلاحيات كل مستخدم من شاشة الصلاحيات (صاحب البيزنس بيحددها)
   const perms = require('./permissions')({ get, run, fail });
-  const can = (feature) => perms.featuresOf(user).includes(feature);
-  const withFeatures = (u) => (u ? { ...u, features: perms.featuresOf(u) } : null);
+  // can: من صلاحياته. on: من صلاحياته والميزة مفتوحة في السيستم
+  const can = (feature) => perms.grantsOf(user).includes(feature);
+  const on = (feature) => perms.featuresOf(user).includes(feature);
+  const withFeatures = (u) => { if (!u) return null; const { closed, hidden } = perms.read(); return { ...u, features: perms.featuresOf(u), closed, hidden }; };
   // التكلفة والأرباح لأصحاب صلاحية التقارير
   const isBoss = () => can('reports');
 
@@ -691,7 +693,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       if (pct > 100) fail('نسبة الخصم من 0 لـ 100%');
       const disc = covered ? 0 : saved ? order.discount : pct ? money((order.subtotal * pct) / 100) : amountOf(discount, 'الخصم');
       const reason = saved ? order.discount_reason : String(discountReason || '').trim();
-      if (((disc && !saved) || (hospitality && !staff)) && !can('discount')) fail('الخصم والضيافة من المدير');
+      if (((disc && !saved) || (hospitality && !staff)) && !on('discount')) fail(perms.isOpen('discount') ? 'الخصم والضيافة من المدير' : closedText('discount'));
       if (disc && !reason) fail('اكتب سبب الخصم');
       if (disc > order.subtotal) fail('الخصم أكبر من الأوردر');
       const net = money(order.subtotal - covered - disc);
@@ -754,6 +756,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       const order = openOrder(orderId);
       if (!String(reason || '').trim()) fail('اكتب سبب الضيافة');
       if (orderFull(orderId).event_fee) fail('الأوردر عليه رسوم حجز — شيلها من شاشة الدفع الأول وبعدين اطلب الضيافة');
+      if (!perms.isOpen('discount')) fail(closedText('discount'));
       if (order.hosp_status === 'pending') fail('طلب الضيافة متبعت قبل كده ومستني الموافقة');
       if (!order.items?.length && !get('SELECT 1 FROM order_items WHERE order_id=?', orderId)) fail('الأوردر فاضي');
       // الأوردر بيطلع من المفتوحين (الترابيزة تفضى) والمبلغ بيفضل معلق على الكاشير لحد القرار أو تقفيل الدرج
@@ -1223,7 +1226,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     const pendingLeaves = hr.pendingFor(user);
     if (pendingLeaves) add(`leaves-${pendingLeaves}`, `في ${pendingLeaves} طلب إجازة مستني موافقتك — من شؤون العاملين`);
     // طلبات صرف مرتبات أكتر من المتاح: للي يقدر يوافق، والرد للكاشير اللي طلبها
-    if (can('payroll_pay')) {
+    if (on('payroll_pay')) {
       const waiting = get("SELECT COUNT(*) AS n FROM payout_requests WHERE status='pending'").n;
       if (waiting) add(`payouts-${waiting}`, `في ${waiting} طلب صرف مرتب أكتر من المتاح مستني موافقتك — من المرتبات والإيجارات`);
     }
@@ -1232,11 +1235,11 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
         ? `${r.decided_by} وافق على صرف ${r.amount} ج لـ ${r.name} — اصرفها من الدرج`
         : `${r.decided_by} رفض صرف ${r.amount} ج لـ ${r.name}${r.decision_note ? `: ${r.decision_note}` : ''}`);
     }
-    if (can('guest_orders')) {
+    if (on('guest_orders')) {
       const waiting = extras.pending();
       if (waiting.length) add(`guest-${waiting.at(-1).id}`, `في ${waiting.length} طلب من موبايل زبون مستني موافقتك — من البيع`);
     }
-    if (!can('pos') && !can('drawer') && !can('purchases') && !can('reports')) return withTargets(list);
+    if (!on('pos') && !on('drawer') && !on('purchases') && !on('reports')) return withTargets(list);
     const s = shiftSummary(currentShift().id);
     if (s.expectedCash < 0) add('drawer', `المصروف من الدرج أكتر من اللي فيه (${s.expectedCash} ج) — اتأكد من العهدة`);
     const old = all("SELECT id, table_no FROM orders WHERE status='open' AND created_at < datetime('now','localtime','-3 hours')");
@@ -1251,7 +1254,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     for (const l of purchases.unusualLines(s.id)) {
       add(`pline-${l.id}`, `راجع فاتورة مشتريات #${l.purchaseId}: ${l.item} ${l.total} ج على ${l.qty} ${l.unit} — سعر غير معتاد`);
     }
-    if (can('reports')) {
+    if (on('reports')) {
       const last = get('SELECT * FROM shifts WHERE closed_at IS NOT NULL ORDER BY id DESC LIMIT 1');
       const diff = last ? money(last.actual_cash - last.expected_cash + last.actual_electronic - last.expected_electronic) : 0;
       if (diff) add(`close-${last.id}`, `تقفيل ${last.business_date} فيه ${diff < 0 ? 'عجز' : 'زيادة'} ${Math.abs(diff)} ج (${last.closed_by})`);
@@ -1259,7 +1262,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     const unpaid = all("SELECT id, table_no FROM orders WHERE status='open' AND billed < datetime('now','localtime','-30 minutes')");
     if (unpaid.length) add(`billed-${unpaid.length}`, `حساب اتطبع من أكتر من نص ساعة ولسه متسجلش دفعه: ${unpaid.map((o) => (o.table_no ? `ترابيزة ${o.table_no}` : `#${o.id}`)).join('، ')}`);
     // مواعيد سداد الموردين: للمحاسب بس
-    if (can('suppliers')) {
+    if (on('suppliers')) {
       const soon = new Map();
       for (const d of openDues().filter((x) => x.days !== null && x.days <= alertDays())) {
         const g = soon.get(d.supplierId) || { ...d, remaining: 0 };
@@ -1274,26 +1277,26 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       }
     }
     // مشروب بالسالب أو مكسبه أقل من النسبة اللي المحاسب كاتبها
-    if (can('recipes')) {
+    if (on('recipes')) {
       const bad = pricing.margins().rows.filter((r) => r.status === 'بالسالب' || r.status === 'أقل من النسبة');
       const negative = bad.filter((r) => r.status === 'بالسالب');
       if (negative.length) add(`margin-neg-${negative.length}`, `مشروبات بتتباع بخسارة (${negative.length}): ${negative.slice(0, 5).map((r) => `${r.name} (سعر ${r.price} وتكلفة ${r.cost})`).join('، ')}${negative.length > 5 ? '…' : ''}`);
       const low = bad.length - negative.length;
       if (low) add(`margin-low-${low}`, `مشروبات مكسبها أقل من ${pricing.margins().min}%: ${bad.filter((r) => r.status === 'أقل من النسبة').slice(0, 5).map((r) => `${r.name} (${r.margin}%)`).join('، ')}${low > 5 ? '…' : ''}`);
     }
-    if (can('discount')) {
+    if (on('discount')) {
       const hosp = get("SELECT COUNT(*) AS n FROM orders WHERE status='hosp' AND hosp_status='pending'").n;
       if (hosp) add(`hosp-${hosp}`, `في ${hosp} طلب ضيافة مستني موافقتك — شاشة البيع (ضيافة معلقة)`);
     }
     for (const o of all("SELECT id, hosp_reason FROM orders WHERE status='open' AND hosp_status='rejected' AND hosp_by=?", user?.name ?? '')) add(`hosprej-${o.id}`, `طلب الضيافة على أوردر #${o.id} اترفض: ${o.hosp_reason}`);
-    if (can('waste')) {
+    if (on('waste')) {
       const exp = waste.expiringSoon();
       if (exp.length) add(`expiry-${exp.length}`, `في ${exp.length} صنف انتهت صلاحيته أو قربت: ${exp.slice(0, 5).map((l) => `${l.name} (${l.expires_on})`).join('، ')}${exp.length > 5 ? '…' : ''}`);
     }
     const pendingPrices = purchases.pendingPriceReviews();
-    const ops = can('expenses') ? get(`SELECT COUNT(*) AS n FROM audit_log a ${OPS_WHERE} AND a.reviewed_at IS NULL`).n : 0;
+    const ops = on('expenses') ? get(`SELECT COUNT(*) AS n FROM audit_log a ${OPS_WHERE} AND a.reviewed_at IS NULL`).n : 0;
     if (ops) add(`ops-${ops}`, `في ${ops} عملية من الكاشير مستنية مراجعتك`);
-    if (pendingPrices && can('expenses')) add(`pricerev-${pendingPrices}`, `في ${pendingPrices} سعر اتغير عن آخر توريد مستني مراجعتك — فواتير المشتريات`);
+    if (pendingPrices && on('expenses')) add(`pricerev-${pendingPrices}`, `في ${pendingPrices} سعر اتغير عن آخر توريد مستني مراجعتك — فواتير المشتريات`);
     const settings = settingsObject();
     if (!settings.cashierPrinter || !settings.kitchenPrinter) add('printers', 'طابعة الكاشير أو المطبخ مش متحددة — من الإعدادات');
     return withTargets(list);
@@ -1362,6 +1365,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     return result;
   }
   const denied = (name, message) => { log('محاولة مرفوضة', `${labelOf(name)} — مش من صلاحياته`); fail(message); };
+  const closedText = (feature) => `"${perms.label(feature)}" مقفولة من السيستم — صاحب البيزنس يقدر يفتحها من الصلاحيات`;
   function call(name, args = {}) {
     const entry = Object.hasOwn(handlers, name) ? handlers[name] : fail('العملية دي مش موجودة في النسخة دي من البرنامج — اقفل البرنامج وافتحه تاني، ولو على موبايل حدّث الصفحة');
     if (BEFORE_OPENING.has(name) && needsOpening()) fail('البرنامج لسه مفتحش: لازم جرد أول المدة الأول (المحاسب)');
@@ -1371,6 +1375,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     if (role !== 'public' && !user) fail('سجّل الدخول الأول');
     const feature = perms.FEATURE_OF[name];
     if (feature) {
+      if (!perms.isOpen(feature) && !perms.SHARED.has(name)) fail(closedText(feature));
       if (!can(feature)) denied(name, `مش مسموح لك بـ "${perms.label(feature)}" — صاحب البيزنس يقدر يفتحها من الصلاحيات`);
       return tracked(name, fn, args);
     }
@@ -1409,9 +1414,20 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     };
   }
 
-  handlers.permissions = ['owner', () => ({ ...perms.read(), features: perms.FEATURES.map(({ id, label }) => ({ id, label })), roles_labels: perms.ROLE_LABELS,
+  handlers.permissions = ['owner', () => ({ ...perms.read(), features: perms.FEATURES.map(({ id, label }) => ({ id, label, core: perms.CORE.includes(id) })), groups: perms.GROUPS, roles_labels: perms.ROLE_LABELS,
     users: all('SELECT name, role FROM users WHERE active=1 ORDER BY name'), custom: perms.read().users })];
-  handlers.savePermissions = ['owner', (values) => { perms.save(values); log('تعديل الصلاحيات'); }];
+  handlers.savePermissions = ['owner', (values) => tx(db, () => {
+    const was = perms.read();
+    if ((values.closed || []).includes('discount') && !was.closed.includes('discount') && get("SELECT 1 FROM orders WHERE status='hosp'")) fail('في ضيافة معلقة مستنية قرار — وافق عليها أو ارفضها قبل ما تقفل الخصم والضيافة');
+    const now = perms.save(values);
+    const names = (list) => list.map((f) => perms.label(f)).join('، ');
+    const shut = now.closed.filter((f) => !was.closed.includes(f));
+    const opened = was.closed.filter((f) => !now.closed.includes(f));
+    const hid = now.hidden.filter((h) => !was.hidden.includes(h));
+    const shown = was.hidden.filter((h) => !now.hidden.includes(h));
+    const pages = (list) => list.map((h) => h.split('/')[1]).join('، ');
+    log('تعديل الصلاحيات', [shut.length && `قفل: ${names(shut)}`, opened.length && `فتح: ${names(opened)}`, hid.length && `إخفاء صفحات: ${pages(hid)}`, shown.length && `إظهار صفحات: ${pages(shown)}`].filter(Boolean).join(' — '));
+  })];
 
   // الزبون أو الموظف من موبايله: من غير دخول، وبرضه بيتسجل
   function guestOrder(a) {
@@ -1425,6 +1441,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     if (needsOpening()) fail('الطلب من الموبايل هيشتغل بعد ما الكافيه يفتح');
     const { held } = guestMenu(a);
     if (held) fail(`آسفين، ترابيزة ${Number(a.table)} محجوزة دلوقتي. ${held.free.length ? `الترابيزات المتاحة: ${held.free.join('، ')}` : 'مفيش ترابيزات فاضية دلوقتي، اسأل الويتر'}`);
+    if (!perms.isOpen('guest_orders')) fail('الطلب من الموبايل مقفول دلوقتي — اطلب من الويتر');
     return extras.public.guestRequest(a);
   }
   handlers.guestRequests = ['cashier', () => extras.pending()];
@@ -1449,8 +1466,8 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
 
   const usersWith = (feature) => all('SELECT name, role FROM users WHERE active=1').filter((u) => perms.featuresOf(u).includes(feature)).map((u) => u.name);
 
-  return { call, log, flag, createSession, guestApproval, usersWith, currentUser: () => user, can, has: (name) => Object.hasOwn(handlers, name),
-    public: Object.fromEntries(Object.entries({ ...extras.public, guestMenu, guestOrder, guestRequest, ...hr.public, uploadSlot }).map(([name, fn]) => [name, (args) => fromPhone(name, fn, args)])), withIngredients: extras.withIngredients };
+  return { call, log, flag, createSession, guestApproval, usersWith, currentUser: () => user, can: on, has: (name) => Object.hasOwn(handlers, name),
+    public: Object.fromEntries(Object.entries({ ...extras.public, guestMenu, guestOrder, guestRequest, ...hr.public, punch: (a) => { if (!perms.isOpen('attendance')) fail('تسجيل الحضور مقفول من السيستم — اسأل صاحب الكافيه'); return extras.public.punch(a); }, uploadSlot }).map(([name, fn]) => [name, (args) => fromPhone(name, fn, args)])), withIngredients: extras.withIngredients };
 }
 
 module.exports = { createApi, localDate };

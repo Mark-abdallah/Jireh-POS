@@ -700,3 +700,32 @@ test('bill language follows the language the guest opened the table menu with', 
   see(3, undefined);
   assert.equal(langOf(order.id), 'en');
 });
+
+test('closing a feature stops it for everyone, keeps the granted permissions, and opens again', () => {
+  const { api, db } = setup();
+  api.call('saveUser', { name: 'المالك', pin: '9999', role: 'owner' });
+  api.call('login', { name: 'المالك', pin: '9999' });
+  const groups = api.call('permissions').groups;
+  // كل ميزة في مجموعة واحدة بالظبط
+  assert.deepEqual(groups.flatMap((g) => g.features).sort(), api.call('permissions').features.map((f) => f.id).sort());
+  const before = api.call('permissions').roles;
+  api.call('savePermissions', { roles: {}, users: {}, closed: ['suppliers', 'purchases', 'discount', 'attendance', 'guest_orders', 'pos', 'settings', 'nope'], hidden: ['reports/المنتجات', 'settings/المستخدمين', 7] });
+  const p = api.call('permissions');
+  assert.deepEqual(p.closed.sort(), ['attendance', 'discount', 'guest_orders', 'purchases', 'suppliers']); // البيع والإعدادات مبيتقفلوش
+  assert.deepEqual(p.hidden, ['reports/المنتجات']);
+  assert.deepEqual(p.roles, before);
+  const me = api.call('status').user;
+  assert.ok(!me.features.includes('suppliers') && me.closed.includes('suppliers') && !api.can('suppliers'));
+  assert.throws(() => api.call('suppliers'), /مقفولة من السيستم/);
+  assert.throws(() => api.public.punch({}), /الحضور مقفول/);
+  assert.doesNotThrow(() => api.call('alerts'));
+  assert.ok(api.call('accountTree', { from: '2020-01-01', to: '2030-01-01' }));
+  assert.match(db.prepare("SELECT details FROM audit_log WHERE action='تعديل الصلاحيات' ORDER BY id DESC").get().details, /قفل: .*الموردين/);
+  // حفظ الصلاحيات من غير المقفول ميفتحوش
+  api.call('savePermissions', { roles: {}, users: {} });
+  assert.equal(api.call('permissions').closed.length, 5);
+  api.call('savePermissions', { roles: {}, users: {}, closed: [], hidden: [] });
+  assert.ok(api.call('suppliers'));
+  api.call('login', { name: 'كاشير', pin: '5555' });
+  assert.throws(() => api.call('savePermissions', { closed: ['reports'] }));
+});
