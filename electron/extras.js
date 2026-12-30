@@ -28,18 +28,22 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
 
   // رفع الأسعار: شغال لو متفعل ووقتنا جوه المدة (لو متحددة). السعر الأصلي في المنتج عمره ما بيتغير
   const nowLocal = () => `${localDate()}T${new Date().toTimeString().slice(0, 5)}`;
-  function riseNow() {
-    let r = null;
-    try { r = JSON.parse(get("SELECT value FROM settings WHERE key='priceRise'")?.value || 'null'); } catch { r = null; }
-    if (!r || !r.active || !(r.percent > 0)) return null;
-    const now = nowLocal();
-    if ((r.from && now < r.from) || (r.to && now >= r.to)) return null;
-    return r;
+  // كل رفع ليه قسم، والفاضي = المنيو كله. النسخ القديمة كانت بتحفظ رفع واحد للمنيو كله
+  function rises() {
+    let saved = null;
+    try { saved = JSON.parse(get("SELECT value FROM settings WHERE key='priceRise'")?.value || 'null'); } catch { saved = null; }
+    return (Array.isArray(saved) ? saved : saved ? [saved] : []).map((r) => ({ ...r, category: r.category || '' }));
   }
-  const risen = (value, r = riseNow()) => {
+  function risesNow() {
+    const now = nowLocal();
+    return rises().filter((r) => r.active && r.percent > 0 && !((r.from && now < r.from) || (r.to && now >= r.to)));
+  }
+  // نسبة القسم بتمشي بدل نسبة المنيو كله، مش فوقها
+  const risen = (value, category, live = risesNow()) => {
+    const r = live.find((x) => x.category && x.category === category) || live.find((x) => !x.category);
     return r ? Math.round(value * (1 + r.percent / 100)) : value;
   };
-  const priceFor = (product, milkId, sweetenerId) => risen(basePriceFor(product, milkId, sweetenerId));
+  const priceFor = (product, milkId, sweetenerId) => risen(basePriceFor(product, milkId, sweetenerId), product.category);
 
   function basePriceFor(product, milkId, sweetenerId, from = live) {
     let extra = 0;
@@ -67,8 +71,8 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     const sweeteners = all('SELECT id, name FROM ingredients WHERE sweetener_dose > 0');
     const en = names();
     const from = loaded();
-    const rise = riseNow();
-    const price = (p, m, s) => risen(basePriceFor(p, m, s, from), rise);
+    const rise = risesNow();
+    const price = (p, m, s) => risen(basePriceFor(p, m, s, from), p.category, rise);
     const products = all('SELECT * FROM products WHERE active=1 ORDER BY category, name').map((p) => {
       const hasMilk = !!from.line(p.id, BASE_MILK);
       const hasSugar = !!from.line(p.id, BASE_SUGAR);
@@ -81,7 +85,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
       }
       return { ...p, name_en: en[p.name] || '', hasMilk, hasSugar, prices, shown: p.price ? price(p, 0, 0) : 0 };
     });
-    return { products, milks, sweeteners, rise: rise && { since: rise.since || '', to: rise.to } };
+    return { products, milks, sweeteners, rise: rise.length ? { since: rise.map((r) => r.since || '').sort().at(-1) } : null };
   }
 
   // الخامات بكمياتها لكل صنف علشان تيكت المطبخ
@@ -269,7 +273,8 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
 
   return {
     priceFor,
-    riseNow,
+    rises,
+    risesNow,
     menuData,
     pending,
     decideGuest,

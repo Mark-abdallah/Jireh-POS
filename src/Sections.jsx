@@ -5,7 +5,7 @@ const KEY = 'work-section';
 const watchers = new Set();
 const watch = (fn) => { watchers.add(fn); return () => watchers.delete(fn); };
 const read = () => localStorage.getItem(KEY) || '';
-const pick = (name) => { localStorage.setItem(KEY, name); watchers.forEach((fn) => fn()); };
+export const pick = (name) => { localStorage.setItem(KEY, name); watchers.forEach((fn) => fn()); };
 
 // list: المنتجات. بيرجع القسم المختار، ولو القسم اتمسح أو اسمه اتغير بيرجع لكل الأقسام
 export function useSection(list) {

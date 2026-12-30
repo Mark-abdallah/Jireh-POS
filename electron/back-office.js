@@ -159,6 +159,27 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
       for (const [ingredientId, qty] of parsed) run('INSERT INTO recipes VALUES (?,?,?)', productId, ingredientId, qty);
       log('تعديل وصفة', `${product.name}: ${parsed.length} مكوّن`);
     }),
+    // خامة واحدة لكذا وصفة مرة واحدة. existing: لو الخامة موجودة في الوصفة — keep تسيب كميتها، replace تكتب الجديدة، remove تشيل الخامة
+    addToRecipes: ({ productIds, existing = 'keep', ...row }) => tx(db, () => {
+      if (!['keep', 'replace', 'remove'].includes(existing)) fail('اختار هتعمل إيه في الخامة الموجودة');
+      const products = [...new Set((productIds || []).map(Number))].map((id) => get('SELECT id, name FROM products WHERE id=?', id) || fail('المنتج مش موجود'));
+      if (!products.length) fail('اختار منتج واحد على الأقل');
+      const remove = existing === 'remove';
+      const [ingredientId, qty] = remove ? [Number(row.ingredientId), 0] : lines([row])[0];
+      const ing = get('SELECT name, unit FROM ingredients WHERE id=?', ingredientId) || fail('اختار الخامة');
+      const done = { added: [], changed: [], kept: [], removed: [] };
+      for (const p of products) {
+        const has = get('SELECT 1 FROM recipes WHERE product_id=? AND ingredient_id=?', p.id, ingredientId);
+        if (has && existing === 'keep') { done.kept.push(p.name); continue; }
+        if (has) run('DELETE FROM recipes WHERE product_id=? AND ingredient_id=?', p.id, ingredientId);
+        if (!remove) run('INSERT INTO recipes VALUES (?,?,?)', p.id, ingredientId, qty);
+        if (remove) { if (has) done.removed.push(p.name); } else done[has ? 'changed' : 'added'].push(p.name);
+      }
+      const touched = [...done.added, ...done.changed, ...done.removed];
+      const names = touched.slice(0, 15).join('، ') + (touched.length > 15 ? '…' : '');
+      if (touched.length) log(remove ? 'شيل خامة من وصفات' : 'خامة لكذا وصفة', `${ing.name}${remove ? '' : ` ${qty} ${ing.unit}`} — ${touched.length} منتج: ${names}`);
+      return Object.fromEntries(Object.entries(done).map(([k, v]) => [k, v.length]));
+    }),
     // وصفة جديدة: منتج جديد باسمه العربي والإنجليزي، وقسمه وسعره، ومكوناته بمقاديرها
     createRecipe: ({ name, nameEn, category, price, rows }) => tx(db, () => {
       const clean = required(name, 'اكتب اسم الوصفة بالعربي');

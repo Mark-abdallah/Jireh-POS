@@ -1,4 +1,4 @@
-// رفع الأسعار بنسبة (بسبب ومدة اختيارية، وتنفع تتوقف وترجع للسعر الأصلي) + ملخص تكلفة ومكسب كل مشروب
+// رفع الأسعار بنسبة للمنيو كله أو لقسم (بسبب ومدة اختيارية، وتنفع تتوقف وترجع للسعر الأصلي) + ملخص تكلفة ومكسب كل مشروب
 module.exports = ({ all, get, run, log, fail, money, extras }) => {
   const num = (key, fallback = 0) => { const v = get('SELECT value FROM settings WHERE key=?', key)?.value; return v === undefined || v === '' ? fallback : Number(v) || 0; };
 
@@ -28,24 +28,25 @@ module.exports = ({ all, get, run, log, fail, money, extras }) => {
     margins,
     handlers: {
       pricingData: ['accountant', () => {
-        let saved = null;
-        try { saved = JSON.parse(get("SELECT value FROM settings WHERE key='priceRise'")?.value || 'null'); } catch { saved = null; }
-        return { rise: saved, live: extras.riseNow(), history: history(), unpriced: unpriced(), ...margins() };
+        const live = extras.risesNow().map((r) => r.category);
+        return { rises: extras.rises().map((r) => ({ ...r, live: live.includes(r.category) })), history: history(), unpriced: unpriced(), ...margins() };
       }],
-      saveRise: ['accountant', ({ percent, reason, active, from, to }) => {
+      saveRise: ['accountant', ({ category, percent, reason, active, from, to }) => {
+        const c = String(category || '');
+        if (c && active && !get('SELECT 1 FROM products WHERE category=?', c)) fail('القسم مش موجود');
         const p = Number(percent);
         if (!(p > 0 && p <= 300)) fail('اكتب نسبة الرفع من 1 لـ 300 %');
         const f = String(from || '').slice(0, 16);
         const t = String(to || '').slice(0, 16);
         if (f && t && t <= f) fail('وقت النهاية لازم يبقى بعد البداية');
-        const before = get("SELECT value FROM settings WHERE key='priceRise'")?.value;
-        const old = before ? JSON.parse(before) : null;
+        const saved = extras.rises();
+        const old = saved.find((r) => r.category === c);
         // تاريخ التسعير: أول ما يتفعل أو لما النسبة تتغير
         const since = active ? (old?.active && old.percent === p && old.since ? old.since : today()) : old?.since || '';
-        const value = { percent: p, reason: String(reason || '').trim(), active: !!active, from: f, to: t, since };
-        run("INSERT INTO settings VALUES ('priceRise',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", JSON.stringify(value));
+        const value = { category: c, percent: p, reason: String(reason || '').trim(), active: !!active, from: f, to: t, since };
+        run("INSERT INTO settings VALUES ('priceRise',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", JSON.stringify([...saved.filter((r) => r.category !== c), value]));
         const window = f || t ? ` (من ${f || 'دلوقتي'} إلى ${t || 'لحد ما أوقفه'})` : '';
-        log(value.active ? 'تسعير جديد' : 'رجوع للتسعير الأصلي', value.active ? `أحدث تسعير بتاريخ ${since} — ${p}%${value.reason ? ` — ${value.reason}` : ''}${window}` : `إيقاف تسعير ${since}`);
+        log(value.active ? 'تسعير جديد' : 'رجوع للتسعير الأصلي', `${c ? `قسم ${c}: ` : ''}${value.active ? `أحدث تسعير بتاريخ ${since} — ${p}%${value.reason ? ` — ${value.reason}` : ''}${window}` : `إيقاف تسعير ${since}`}`);
       }],
       setProductPrice: ['accountant', ({ id, price }) => {
         const p = get('SELECT name FROM products WHERE id=?', id) || fail('المنتج مش موجود');

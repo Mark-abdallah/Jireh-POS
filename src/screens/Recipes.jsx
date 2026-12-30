@@ -1,12 +1,13 @@
 // الوصفات والتحضيرات والطبخات
 import { Loader } from '../Logo';
 import Pricing from './Pricing';
+import BulkIngredient from '../BulkIngredient';
 import { Sections, SectionNames, useSection } from '../Sections';
 import { Count, Prices, WasteErrors, WasteExpiry } from './Inventory';
 import { useEffect, useState } from 'react';
 import { Field, Modal, call, fmt, useUi, matches, simple } from '../ui';
 
-const UNITS = ['جرام', 'مل', 'قطعة', 'فتلة', 'معلقة', 'علبة'];
+export const UNITS = ['جرام', 'مل', 'قطعة', 'فتلة', 'معلقة', 'علبة'];
 
 // محرر مكونات مشترك بين وصفة المنتج وتحضير الصنف. "خامة جديدة" بتتكتب باسمها في نفس السطر وبتتضاف للمخزن مع الحفظ
 function Lines({ rows, setRows, ingredients }) {
@@ -64,6 +65,7 @@ export default function Recipes({ sub }) {
   const [edit, setEdit] = useState(null);
   const [batch, setBatch] = useState(null);
   const [ingredient, setIngredient] = useState(null);
+  const [bulk, setBulk] = useState(false);
   const { section, inSection } = useSection(data?.products);
   const load = () => run(async () => setData(await call('kitchenData')));
   useEffect(() => { load(); }, []);
@@ -92,6 +94,7 @@ export default function Recipes({ sub }) {
             <input placeholder="بحث عن منتج" value={search} onChange={(e) => setSearch(e.target.value)} />
             <button className="primary" onClick={openNew}>+ وصفة جديدة</button>
             <button onClick={() => setIngredient({ name: '', unit: 'جرام', unitCost: '' })}>+ خامة جديدة</button>
+            <button onClick={() => setBulk(true)}>+ خامة لقسم أو كذا منتج</button>
           </div>
           <Sections list={data.products} section={section} />
           <table>
@@ -161,6 +164,7 @@ export default function Recipes({ sub }) {
           <button className="primary" onClick={save}>حفظ</button>
         </Modal>
       )}
+      {bulk && <BulkIngredient data={data} units={UNITS} section={section} onClose={() => setBulk(false)} onDone={() => { setBulk(false); load(); }} />}
       {batch && (
         <Modal title={`طبخة ${batch.name}`} onClose={() => setBatch(null)}>
           <Field label="عدد الطبخات" type="number" min="0" step="any" value={batch.count} onChange={(e) => setBatch({ ...batch, count: e.target.value })} />

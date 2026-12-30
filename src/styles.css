@@ -524,3 +524,9 @@ main, .board { background: var(--bg); }
 .sections { gap: 6px; }
 .sections button { min-height: 38px; padding: 6px 14px; font-size: 15px; }
 .sections small { opacity: .65; font-size: 12.5px; margin-inline-start: 2px; }
+
+/* خامة لكذا منتج */
+.bulk-list { max-height: 34vh; overflow: auto; background: var(--card); border: 1px solid #d8c8b4; border-radius: 10px; padding: 10px; margin: 8px 0 12px; }
+.bulk-list > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 4px 12px; margin-bottom: 10px; }
+.bulk-list > div > b { grid-column: 1 / -1; color: var(--brand); }
+.bulk-list .check { margin: 0; padding: 6px 8px; }

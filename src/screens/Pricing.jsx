@@ -1,15 +1,18 @@
 import { Loader } from '../Logo';
 import { useEffect, useState } from 'react';
-import { Sections, useSection } from '../Sections';
+import { Sections, pick, useSection } from '../Sections';
 import { Field, call, fmt, useUi, matches } from '../ui';
 
 const STATUS_CLASS = { 'بالسالب': 'rejected', 'أقل من النسبة': 'pending', 'من غير وصفة': '', 'تمام': 'approved' };
 
-// رفع الأسعار بنسبة + ملخص تكلفة ومكسب كل مشروب
+const EMPTY = { percent: '', reason: '', active: false, from: '', to: '' };
+const when = (t) => t.replace('T', ' ');
+
+// رفع الأسعار بنسبة (للقسم المختار أو المنيو كله) + ملخص تكلفة ومكسب كل مشروب
 export default function Pricing() {
   const { run, toast } = useUi();
   const [data, setData] = useState(null);
-  const [form, setForm] = useState(null);
+  const [form, setForm] = useState(EMPTY);
   const [min, setMin] = useState('');
   const [search, setSearch] = useState('');
   const [only, setOnly] = useState(false);
@@ -21,16 +24,22 @@ export default function Pricing() {
     const d = await call('pricingData');
     setData(d);
     setMin(String(d.min));
-    setForm(d.rise || { percent: '', reason: '', active: false, from: '', to: '' });
   });
   useEffect(() => { load(); }, []);
-  if (!data || !form) return <Loader />;
+  // الخانات بتاعة القسم المختار، وبتتملى من جديد لما القسم أو الرفع نفسه يتغير
+  const rises = data?.rises || [];
+  const saved = rises.find((r) => r.category === section);
+  useEffect(() => { setForm(saved || EMPTY); }, [section, JSON.stringify(saved)]);
+  if (!data) return <Loader />;
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
-  const save = (active) => run(async () => {
-    await call('saveRise', { ...form, active });
-    toast(active ? 'الرفع شغال' : 'رجعت الأسعار الأصلية');
+  const save = () => run(async () => {
+    await call('saveRise', { ...form, category: section, active: true });
+    toast('الرفع شغال');
     load();
   });
+  const stop = (r) => run(async () => { await call('saveRise', { ...r, active: false }); toast('رجعت الأسعار الأصلية'); load(); });
+  const running = rises.filter((r) => r.active);
+  const whole = section && !saved?.live && rises.find((r) => !r.category && r.live);
   const rows = data.rows.filter((r) => (search ? matches(`${r.name} ${r.nameEn || ''}`, search) : inSection(r)) && (!only || ['بالسالب', 'أقل من النسبة'].includes(r.status)));
   const unpriced = data.unpriced.filter(inSection);
   const bad = data.rows.filter((r) => inSection(r) && ['بالسالب', 'أقل من النسبة'].includes(r.status)).length;
@@ -38,11 +47,17 @@ export default function Pricing() {
   return (
     <div className="page">
       <div className="card">
-        <h2>تسعير جديد بنسبة</h2>
-        <p className={data.live ? 'warn-line' : 'muted-line'}>
-          {data.live
-            ? `التسعير الجديد شغال دلوقتي: +${data.live.percent}%${data.live.since ? ` من ${data.live.since}` : ''}${data.live.reason ? ` — ${data.live.reason}` : ''}${data.live.to ? ` لحد ${data.live.to.replace('T', ' ')}` : ''}`
-            : form.active ? 'الرفع متفعل بس لسه مجاش وقته (أو خلص وقته) — الأسعار الأصلية شغالة' : 'مفيش رفع شغال — الأسعار الأصلية'}
+        <h2>القسم اللي بتشتغل عليه</h2>
+        <Sections list={all} section={section} />
+      </div>
+
+      <div className="card">
+        <h2>{section ? `تسعير جديد بنسبة — قسم ${section}` : 'تسعير جديد بنسبة — المنيو كله'}</h2>
+        <p className={saved?.live || whole ? 'warn-line' : 'muted-line'}>
+          {saved?.live
+            ? `التسعير الجديد شغال دلوقتي: +${saved.percent}%${saved.since ? ` من ${saved.since}` : ''}${saved.reason ? ` — ${saved.reason}` : ''}${saved.to ? ` لحد ${when(saved.to)}` : ''}`
+            : whole ? `القسم ده ماشي على رفع المنيو كله: +${whole.percent}%. لو فعّلت نسبة للقسم، هتمشي عليه لوحدها بدلها`
+              : saved?.active ? 'الرفع متفعل بس لسه مجاش وقته (أو خلص وقته) — الأسعار الأصلية شغالة' : 'مفيش رفع شغال — الأسعار الأصلية'}
         </p>
         <div className="new-recipe">
           <Field label="نسبة الرفع %" type="number" min="1" max="300" value={form.percent} onChange={set('percent')} />
@@ -51,20 +66,27 @@ export default function Pricing() {
           <Field label="لحد (اختياري)" type="datetime-local" value={form.to} onChange={set('to')} />
         </div>
         <div className="row">
-          <button className="primary" onClick={() => save(true)}>{form.active ? 'حفظ وتفعيل' : 'تفعيل الرفع'}</button>
-          {form.active && <button className="danger" onClick={() => save(false)}>إيقاف ورجوع الأسعار الأصلية</button>}
+          <button className="primary" onClick={save}>{saved?.active ? 'حفظ وتفعيل' : section ? `تفعيل الرفع على ${section}` : 'تفعيل الرفع على المنيو كله'}</button>
+          {saved?.active && <button className="danger" onClick={() => stop(saved)}>إيقاف ورجوع الأسعار الأصلية</button>}
         </div>
         <small>السعر الأصلي للمنتج مبيتغيرش أبداً — التسعير بيتحسب فوقه وبيتشال لما توقفه، والعاملين والزبون بيشوفوا "أحدث تسعير بتاريخ…" بس. الأوردرات المفتوحة بتفضل بسعرها اللي اتضافت بيه. الأسعار بتتقرب لأقرب جنيه.</small>
+        {!!running.length && (
+          <table>
+            <thead><tr><th>الرفع على</th><th>النسبة</th><th>من</th><th>لحد</th><th>السبب</th><th>الحالة</th><th /></tr></thead>
+            <tbody>
+              {running.map((r) => (
+                <tr key={r.category}><td>{r.category || 'المنيو كله'}</td><td>+{r.percent}%</td><td>{when(r.from || r.since || '')}</td><td>{r.to ? when(r.to) : 'لحد ما أوقفه'}</td><td>{r.reason}</td>
+                  <td><span className={`status ${r.live ? 'approved' : 'pending'}`}>{r.live ? 'شغال' : 'مش في وقته'}</span></td>
+                  <td><button onClick={() => pick(r.category)}>تعديل</button> <button className="danger" onClick={() => stop(r)}>إيقاف</button></td></tr>
+              ))}
+            </tbody>
+          </table>
+        )}
         {!!data.history.length && (
           <table>
             <tbody>{data.history.slice(0, 6).map((h, i) => <tr key={i}><td>{h.at}</td><td>{h.user}</td><td>{h.action}</td><td>{h.details}</td></tr>)}</tbody>
           </table>
         )}
-      </div>
-
-      <div className="card">
-        <h2>القسم اللي بتشتغل عليه</h2>
-        <Sections list={all} section={section} />
       </div>
 
       {!!unpriced.length && (

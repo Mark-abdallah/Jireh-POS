@@ -729,3 +729,55 @@ test('closing a feature stops it for everyone, keeps the granted permissions, an
   api.call('login', { name: 'كاشير', pin: '5555' });
   assert.throws(() => api.call('savePermissions', { closed: ['reports'] }));
 });
+
+test('price rise per category: each has its own percent and replaces the whole-menu one; an old saved rise still works', () => {
+  const { api, db } = setup();
+  const add = (name, category) => Number(db.prepare('INSERT INTO products (name, category, price) VALUES (?,?,100)').run(name, category).lastInsertRowid);
+  const [waffle, shake, tea] = [add('وافل تجربة', 'وافل ت'), add('شيك تجربة', 'شيك ت'), add('شاي تجربة', 'شاي ت')];
+  const prices = () => { const m = api.call('menu').products; return [waffle, shake, tea].map((id) => m.find((p) => p.id === id).shown); };
+  api.call('login', { name: 'مدير', pin: '1234' });
+  // المحفوظ من نسخة قديمة: رفع واحد من غير قسم
+  db.prepare("INSERT INTO settings VALUES ('priceRise',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify({ percent: 5, active: true, from: '', to: '', since: '2026-01-01' }));
+  assert.deepEqual(prices(), [105, 105, 105]);
+  api.call('saveRise', { percent: 5, active: false });
+  api.call('saveRise', { category: 'وافل ت', percent: 10, active: true });
+  api.call('saveRise', { category: 'شيك ت', percent: 15, active: true });
+  assert.deepEqual(prices(), [110, 115, 100]);
+  api.call('saveRise', { percent: 20, active: true });
+  assert.deepEqual(prices(), [110, 115, 120]);
+  assert.equal(api.call('pricingData').rows.find((r) => r.id === waffle).price, 110);
+  // الأوردر بياخد نفس سعر المنيو
+  const order = api.call('newOrder', { type: 'تيك أواي' });
+  api.call('addItem', { orderId: order.id, productId: shake });
+  assert.equal(db.prepare('SELECT price FROM order_items WHERE order_id=?').get(order.id).price, 115);
+  // إيقاف قسم بيرجعه لنسبة المنيو كله، وانتهاء مدته كمان
+  api.call('saveRise', { category: 'وافل ت', percent: 10, active: false });
+  api.call('saveRise', { category: 'شيك ت', percent: 15, active: true, from: '2000-01-01T10:00', to: '2000-01-02T10:00' });
+  assert.deepEqual(prices(), [120, 120, 120]);
+  assert.deepEqual(api.call('pricingData').rises.filter((r) => r.active).map((r) => [r.category, r.live]).sort(), [['', true], ['شيك ت', false]]);
+  assert.throws(() => api.call('saveRise', { category: 'مش موجود', percent: 10, active: true }), /القسم/);
+});
+
+test('one ingredient for many recipes: adds, never doubles, keeps or replaces what is there, and can be taken out again', () => {
+  const { api, db } = setup();
+  const add = (name) => Number(db.prepare("INSERT INTO products (name, category, price) VALUES (?,'قسم ت',50)").run(name).lastInsertRowid);
+  const ids = [add('أ ت'), add('ب ت'), add('ج ت')];
+  const cup = Number(db.prepare("INSERT INTO ingredients (name, unit, unit_cost) VALUES ('كوباية ت','قطعة',2)").run().lastInsertRowid);
+  db.prepare('INSERT INTO recipes VALUES (?,?,?)').run(ids[0], cup, 5);
+  const qty = () => ids.map((id) => db.prepare('SELECT qty FROM recipes WHERE product_id=? AND ingredient_id=?').all(id, cup).map((r) => r.qty));
+  api.call('login', { name: 'كاشير', pin: '5555' });
+  assert.throws(() => api.call('addToRecipes', { ingredientId: cup, qty: 1, productIds: ids }), /مش مسموح/);
+  api.call('login', { name: 'مدير', pin: '1234' });
+  assert.deepEqual(api.call('addToRecipes', { ingredientId: cup, qty: 1, productIds: [...ids, ids[1]] }), { added: 2, changed: 0, kept: 1, removed: 0 });
+  assert.deepEqual(qty(), [[5], [1], [1]]);
+  assert.equal(api.call('addToRecipes', { ingredientId: cup, qty: 2, productIds: ids, existing: 'replace' }).changed, 3);
+  assert.deepEqual(qty(), [[2], [2], [2]]);
+  assert.throws(() => api.call('addToRecipes', { ingredientId: cup, qty: 0, productIds: ids, existing: 'replace' }));
+  assert.throws(() => api.call('addToRecipes', { ingredientId: cup, qty: 1, productIds: [] }), /منتج واحد/);
+  assert.throws(() => api.call('addToRecipes', { ingredientId: cup, qty: 9, productIds: [ids[0], 99999], existing: 'replace' }), /مش موجود/);
+  assert.deepEqual(qty(), [[2], [2], [2]]); // الغلط مبيغيرش حاجة
+  assert.equal(api.call('addToRecipes', { ingredientId: cup, productIds: ids.slice(0, 2), existing: 'remove' }).removed, 2);
+  assert.deepEqual(qty(), [[], [], [2]]);
+  api.call('addToRecipes', { ingredientId: 'new', newName: 'شاليموه ت', unit: 'قطعة', unitCost: 1, qty: 1, productIds: ids });
+  assert.equal(db.prepare("SELECT COUNT(*) c FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE i.name='شاليموه ت'").get().c, 3);
+});
