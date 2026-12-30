@@ -4,7 +4,7 @@ const FEATURES = [
   { id: 'pay', label: 'تحصيل الحساب والأوردرات السابقة وضيافة العاملين', handlers: ['pay', 'guestPing', 'billableEvents', 'setOrderEvent', 'markBilled', 'recentOrders', 'staffAllowances', 'requestHospitality'] },
   { id: 'special', label: 'منتج اسبيشيال: إضافة منتج مش في المنيو بسعره وتوريده', handlers: ['addSpecial'] },
   { id: 'discount', label: 'الخصم والضيافة والموافقة على طلبات الضيافة', handlers: ['setOrderDiscount', 'hospitalityRequests', 'decideHospitality'] },
-  { id: 'guest_orders', label: 'الموافقة على طلبات الزباين من باقة الموبايل', handlers: ['guestRequests', 'decideGuest'] },
+  { id: 'guest_orders', label: 'الموافقة على طلبات الزباين من الموبايل', handlers: ['guestRequests', 'decideGuest'] },
   { id: 'manage', label: 'إلغاء الأوردرات والأصناف بعد المطبخ وتغيير الويتر', handlers: ['cancelOrder', 'saveWaiter', 'removeWaiter'] },
   { id: 'events', label: 'الحجوزات والمناسبات', handlers: ['events', 'quoteEvent', 'saveEvent', 'cancelEvent', 'eventHint', 'eventReceipt', 'addEventDeposit', 'voidEventDeposit', 'refundEventDeposit', 'addEventPurchase', 'voidEventPurchase'] },
   { id: 'sales', label: 'المبيعات والفريق', handlers: ['salesReport'] },

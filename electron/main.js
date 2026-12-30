@@ -316,16 +316,19 @@ const native = {
     const cafe = online ? store.host() : null;
     const tableBase = online ? `${cafe.relay}/` : base;
     const room = online ? `&c=${cafe.id}` : '';
-    const make = async (title, hint, url) => ({ title, hint, url, img: await QRCode.toDataURL(url, { margin: 1, width: 500 }) });
+    // البادج عليه عربي وإنجليزي مع بعض، علشان المصري والأجنبي يعرفوا يستخدموه
+    const make = async (title, titleEn, hint, hintEn, url) => ({ title, titleEn, hint, hintEn, url, img: await QRCode.toDataURL(url, { margin: 1, width: 500 }) });
     return {
       ips,
       ip,
       running: !!server?.listening,
       online: online ? { connected: !!tunnel?.status().connected, error: tunnel?.status().error || '' } : null,
       lastPhone,
-      tables: await Promise.all((await api.call('tableKeys')).map((t) => make(`ترابيزة ${t.table}`, online ? 'صوّر الكود واطلب — من الباقة أو الواي فاي' : 'اتصل بواي فاي المحل وصوّر الكود واطلب', `${tableBase}?t=${t.table}&k=${t.key}${room}`))),
-      staff: [await make('دخول الفريق', 'اختار اسمك واكتب الرقم السري — من الموبايل أو التابلت', base),
-        await make('الحضور والإجازات', 'سجّل دخولك وخروجك واطلب إجازتك', `${base}?page=attendance`)],
+      tables: await Promise.all((await api.call('tableKeys')).map((t) => make(`ترابيزة ${t.table}`, `Table ${t.table}`,
+        online ? 'صوّر الكود بالموبايل، شوف المنيو واطلب' : 'اتصل بواي فاي المحل، وصوّر الكود، واطلب',
+        online ? 'Scan with your phone to see the menu and order' : 'Join our Wi-Fi, scan the code, then order', `${tableBase}?t=${t.table}&k=${t.key}${room}`))),
+      staff: [await make('دخول الفريق', 'Staff login', 'اختار اسمك واكتب الرقم السري — من الموبايل أو التابلت', 'Choose your name and enter your PIN', base),
+        await make('الحضور والإجازات', 'Attendance & leave', 'سجّل دخولك وخروجك واطلب إجازتك', 'Check in, check out and request leave', `${base}?page=attendance`)],
     };
   },
   // تقرير الفترة: A4 (بالعرض لو الجدول عريض) أو على ورق الريسيت

@@ -188,7 +188,7 @@ test('café offline: clear message, reconnects alone, lost reply is not repeated
   assert.ok(gate);
 });
 
-test('guest orders over mobile data wait for the cashier, café Wi-Fi goes straight to the kitchen', async (t) => {
+test('guest orders wait for the cashier, over mobile data and on the café Wi-Fi', async (t) => {
   const { db, api, tickets, host, tunnel, open } = await cafe(t);
   api.call('saveSettings', { guestOrders: '1', guestOnline: '1' });
   const key = api.call('tableKeys').find((x) => x.table === 3).key;
@@ -237,10 +237,11 @@ test('guest orders over mobile data wait for the cashier, café Wi-Fi goes strai
   assert.throws(() => api.call('decideGuest', { id: third, ok: true }), /نص ساعة/);
   assert.equal(api.call('guestRequests').length, 0);
 
-  // نفس نت الكافيه: للمطبخ علطول
-  assert.deepEqual((await ask('guestOrder', { items }, '1.2.3.4')).data, { ok: true });
-  assert.equal(api.call('openOrders')[0].subtotal, 400);
-  assert.deepEqual(tickets, ['auto']);
+  // نفس نت الكافيه: برضه بيستنى الموافقة
+  assert.ok((await ask('guestOrder', { items }, '1.2.3.4')).data.waiting);
+  assert.equal(api.call('openOrders')[0].subtotal, 200);
+  assert.equal(api.call('guestRequests').length, 1);
+  assert.deepEqual(tickets, []);
   // صلاحية الويتر متسمحش
   api.call('login', { name: 'صاحب', pin: '9999' });
   api.call('saveUser', { name: 'ويتر', pin: '7777', role: 'waiter' });
@@ -255,6 +256,6 @@ test('approval can be turned off, and networks compare by router', async (t) => 
   const { api, gate, tickets } = await cafe(t);
   api.call('saveSettings', { guestOrders: '1', guestApproval: '0' });
   const key = api.call('tableKeys')[0].key;
-  assert.deepEqual(await gate.handleGuest(false, 'guestOrder', { table: 1, key, items: [{ productId: 1, qty: 1 }] }), { data: { ok: true } });
+  assert.deepEqual(await gate.handleGuest('guestOrder', { table: 1, key, items: [{ productId: 1, qty: 1 }] }), { data: { ok: true } });
   assert.deepEqual(tickets, ['auto']);
 });

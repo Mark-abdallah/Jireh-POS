@@ -32,6 +32,8 @@ function createGate({ api, printKitchen, printTicket }) {
     if (name === 'guestOrder') limit(`order:${ip}`, 4, 'استنى دقيقة قبل ما تطلب تاني');
     if (name === 'callWaiter') limit(`call:${ip}`, 4, 'النداء وصل — استنى دقيقة قبل ما تنادي تاني');
     if (LIMITED.has(name)) limit(`pin:${ip}`, 20, 'محاولات كتير — استنى دقيقة');
+    // أي طلب من موبايل زبون (واي فاي أو باقة) بيستنى الكاشير، إلا لو الموافقة مقفولة من الإعدادات
+    if (name === 'guestOrder' && api.guestApproval()) return { data: api.public.guestRequest(args) };
     const data = api.public[name](args);
     if (name !== 'guestOrder') return { data };
     try {
@@ -43,15 +45,10 @@ function createGate({ api, printKitchen, printTicket }) {
   }
 
   // الزبون من كود الترابيزة عن طريق النت: المنيو والطلب بس.
-  // اللي على واي فاي الكافيه طلبه بينزل علطول، واللي من باقته بيستنى موافقة الكاشير
-  async function handleGuest(local, name, args) {
+  async function handleGuest(name, args) {
     if (!['names', 'guestMenu', 'guestOrder', 'guestStatus', 'callWaiter', 'waiterStatus'].includes(name)) throw { userMessage: 'عملية غير معروفة' };
     // ناس كتير بيطلعوا بنفس العنوان من شركة الموبايل، فالعدد محسوب على الترابيزة
     const from = `table:${Number(args.table)}:${String(args.key || '').slice(0, 20)}`;
-    if (name === 'guestOrder' && !local && api.guestApproval()) {
-      limit(`order:${from}`, 4, 'استنى دقيقة قبل ما تطلب تاني');
-      return { data: api.public.guestRequest(args) };
-    }
     return handlePublic(from, name, args);
   }
 

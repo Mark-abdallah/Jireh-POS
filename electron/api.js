@@ -37,7 +37,7 @@ function amountOf(value, label) {
 
 const SETTING_LABELS = { orderCycleDays: 'طلبية الموردين تكفي كام يوم', generalOrderDay: 'يوم طلبية التوريد العام', serviceOn: 'الخدمة', serviceRate: 'نسبة الخدمة', serviceTakeaway: 'الخدمة على التيك أواي', taxOn: 'الضريبة', taxRate: 'نسبة الضريبة', taxOnService: 'الضريبة على الخدمة', eventTaxed: 'الخدمة والضريبة على رسوم الحجز',
   requirePhotos: 'صور الإثبات إجبارية', payPhotos: 'صورة كل دفع إلكتروني إجبارية', tableCount: 'عدد الترابيزات', cafeName: 'اسم الكافيه', footer: 'آخر الإيصال', footerEn: 'آخر الإيصال (إنجليزي)', width: 'عرض الورق', cashierPrinter: 'طابعة الكاشير', kitchenPrinter: 'طابعة المطبخ', a4Printer: 'طابعة A4',
-  tablets: 'الموبايل والتابلت', port: 'المنفذ', hostIp: 'عنوان الجهاز', guestOrders: 'طلب الزبون من الموبايل', guestOnline: 'طلب الزبون من باقة الموبايل', guestRing: 'رنة أوردر الترابيزة', waiterRing: 'رنة موبايل الويتر', guestApproval: 'موافقة الكاشير على طلبات الباقة', dueAlertDays: 'أيام تنبيه السداد', expiryAlertDays: 'أيام تنبيه الصلاحية', wasteCharge: 'تحميل الهالك على الموظف', wasteBasis: 'أساس تحميل الهالك',
+  tablets: 'الموبايل والتابلت', port: 'المنفذ', hostIp: 'عنوان الجهاز', guestOrders: 'طلب الزبون من الموبايل', guestOnline: 'طلب الزبون من باقة الموبايل', guestRing: 'رنة أوردر الترابيزة', waiterRing: 'رنة موبايل الويتر', guestApproval: 'موافقة الكاشير على طلبات الموبايل', dueAlertDays: 'أيام تنبيه السداد', expiryAlertDays: 'أيام تنبيه الصلاحية', wasteCharge: 'تحميل الهالك على الموظف', wasteBasis: 'أساس تحميل الهالك',
   wasteFirstPct: 'تحميل أول مرة %', wasteSecondPct: 'تحميل تاني مرة %', wasteThirdPct: 'تحميل تالت مرة %', countCharge: 'تحميل عجز الجرد', countReviewPct: 'نسبة مراجعة الجرد' };
 
 function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
@@ -1454,7 +1454,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     if (held) fail(`آسفين، ترابيزة ${Number(a.table)} محجوزة دلوقتي. ${held.free.length ? `الترابيزات المتاحة: ${held.free.join('، ')}` : 'مفيش ترابيزات فاضية دلوقتي، اسأل الويتر'}`);
     return extras.public.guestOrder(a);
   }
-  // من باقة الموبايل: نفس الشروط، بس بيستنى الكاشير
+  // بموافقة الكاشير: نفس الشروط، بس بيستنى الكاشير
   function guestRequest(a) {
     if (needsOpening()) fail('الطلب من الموبايل هيشتغل بعد ما الكافيه يفتح');
     const { held } = guestMenu(a);

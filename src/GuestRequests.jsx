@@ -21,7 +21,7 @@ export function RequestCard({ r, onDecide }) {
       <div>
         <h3>📱 ترابيزة {r.table} — طلب مستني موافقتك</h3>
         {r.items.map((i, n) => <div key={n}>{i.qty} × {i.name}{(i.options || i.note) && <small> {[i.options, i.note].filter(Boolean).join(' — ')}</small>}</div>)}
-        <small>{fmt(r.total)} ج · {r.at.slice(11, 16)} · من باقة الموبايل: اتأكد إن في حد على الترابيزة</small>
+        <small>{fmt(r.total)} ج · {r.at.slice(11, 16)} · من موبايل الزبون: اتأكد إن في حد على الترابيزة</small>
       </div>
       <div className="row"><button className="primary" disabled={busy} onClick={() => decide(true)}>موافقة</button><button className="danger" disabled={busy} onClick={() => decide(false)}>رفض</button></div>
     </div>

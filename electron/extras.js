@@ -156,7 +156,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     });
   }
 
-  // ---- طلب من باقة الموبايل: بيستنى موافقة الكاشير نص ساعة ----
+  // ---- طلب من موبايل الزبون: بيستنى موافقة الكاشير نص ساعة ----
   const WAIT = 30 * 60000;
   const pending = () => all("SELECT * FROM guest_requests WHERE status='pending' AND ms > ? ORDER BY id", Date.now() - WAIT).map((r) => ({ id: r.id, table: r.table_no, items: JSON.parse(r.items), total: r.total, at: r.at }));
   function guestRequest({ table, key, items, lang }) {

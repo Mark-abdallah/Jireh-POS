@@ -271,7 +271,7 @@ function QrCodes() {
       {form.guestOrders === '1' && (
         <>
           <label className="check"><input type="checkbox" checked={form.guestOnline === '1'} onChange={(e) => save({ ...form, guestOnline: e.target.checked ? '1' : '0' })} /> أكواد الترابيزات تفتح من باقة الموبايل كمان (من غير واي فاي)</label>
-          {form.guestOnline === '1' && <label className="check"><input type="checkbox" checked={form.guestApproval !== '0'} onChange={(e) => save({ ...form, guestApproval: e.target.checked ? '1' : '0' })} /> طلب الباقة يستنى موافقة الكاشير قبل المطبخ (طلب واي فاي الكافيه بينزل علطول)</label>}
+          <label className="check"><input type="checkbox" checked={form.guestApproval !== '0'} onChange={(e) => save({ ...form, guestApproval: e.target.checked ? '1' : '0' })} /> طلب الزبون يستنى موافقة الكاشير قبل المطبخ (من الواي فاي أو من الباقة)</label>
           <label className="field"><span>رنة أوردر الترابيزة</span>
             <select value={form.guestRing} onChange={(e) => { playRing(e.target.value); save({ ...form, guestRing: e.target.value }); }}>{['1', '2', '3', '0'].map((k) => <option key={k} value={k}>{RINGS[k]}</option>)}</select>
           </label>

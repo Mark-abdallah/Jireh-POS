@@ -135,11 +135,11 @@ ${s.note ? `<h2>ملاحظات</h2><div>${esc(s.note)}</div>` : ''}
 
 // بادجات الكيو آر على A4
 function qrSheet(cards, settings) {
-  const card = (c) => `<div class="card"><img class="logo" src="${LOGO}" alt=""><h2>${esc(c.title)}</h2><img class="qr" src="${c.img}" alt=""><p>${esc(c.hint)}</p>${c.wifi ? `<small>${esc(c.wifi)}</small>` : ''}</div>`;
+  const card = (c) => `<div class="card"><img class="logo" src="${LOGO}" alt=""><h2>${esc(c.title)}</h2><h3 dir="ltr" lang="en">${esc(c.titleEn)}</h3><img class="qr" src="${c.img}" alt=""><p>${esc(c.hint)}</p><p dir="ltr" lang="en">${esc(c.hintEn)}</p></div>`;
   return `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>
 @page{size:A4;margin:8mm}body{margin:0;font-family:Tahoma,Arial,sans-serif;display:grid;grid-template-columns:1fr 1fr;gap:5mm}
 .card{border:1.5px dashed #000;border-radius:4mm;text-align:center;padding:3mm;height:88mm;box-sizing:border-box;break-inside:avoid}
-.logo{height:18mm}.qr{width:46mm;height:46mm}h2{margin:1mm 0;font-size:18px}p{margin:1mm 0;font-size:12px}
+.logo{height:13mm}.qr{width:45mm;height:45mm}h2{margin:.5mm 0 0;font-size:18px;line-height:1.2}h3{margin:0 0 1mm;font-size:16px;line-height:1.2}p{margin:.8mm 0;font-size:12.5px}
 </style><body>${cards.map(card).join('')}</body></html>`;
 }
 

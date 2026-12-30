@@ -14,14 +14,14 @@ function openTunnel({ relay, id, hostKey, secret, gate, staff = true, guest = fa
   let error = '';
 
   async function answer(socket, text) {
-    const { id: request, ip, token, body, guest: visitor, local } = JSON.parse(text);
+    const { id: request, ip, token, body, guest: visitor } = JSON.parse(text);
     let out;
     let asked = '';
     try {
       const { name, args } = JSON.parse(body);
       asked = String(name || '');
       if (visitor ? !guest : !staff) throw { userMessage: 'الخدمة دي مقفولة دلوقتي' };
-      out = visitor ? await gate.handleGuest(!!local, asked, args || {}) : await gate.handleRemote(ip, token, asked, args || {});
+      out = visitor ? await gate.handleGuest(asked, args || {}) : await gate.handleRemote(ip, token, asked, args || {});
     } catch (e) {
       if (!e.userMessage) console.error(e);
       out = { error: explain(e, asked) };

@@ -34,6 +34,14 @@ test('milk surcharge, guest QR order with ingredients, and attendance with photo
   assert.equal('cost' in menu.products[0], false);
   assert.ok('nameEn' in menu.products[0] && menu.milks.every((m) => 'nameEn' in m) && typeof menu.categoryEn === 'object');
   assert.ok((await ask('pay', {})).error);
+  // من واي فاي الكافيه: برضه بيستنى موافقة الكاشير، ومفيش أوردر ولا تيكت قبلها
+  const waiting = (await ask('guestOrder', { table: 2, key, items: [{ productId: 1, milkId: 2, qty: 2, price: 1 }] })).data.waiting;
+  assert.ok(waiting);
+  assert.equal(api.call('openOrders').length + printed.length, 0);
+  assert.equal((await ask('guestStatus', { table: 2, key, id: waiting })).data.status, 'pending');
+  api.call('decideGuest', { id: waiting, ok: false, reason: 'تجربة' });
+  // لو صاحب الكافيه قفل الموافقة: بينزل علطول
+  api.call('saveSettings', { guestApproval: '0' });
   const sent = await ask('guestOrder', { table: 2, key, items: [{ productId: 1, milkId: 2, qty: 2, price: 1 }] });
   assert.equal(sent.data.ok, true);
   assert.deepEqual(printed[0].items[0].ingredients, [{ name: 'لبن لوز', unit: 'مل', qty: 400 }]);
