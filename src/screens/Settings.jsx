@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import RemoteSettings from './Remote';
 import { RINGS, playRing } from '../ring';
+import { Sections, SectionNames, useSection } from '../Sections';
 import { PasswordInput, Field, Modal, call, useUi, matches, simple } from '../ui';
 
 function General() {
@@ -75,6 +76,7 @@ function Products() {
   const [list, setList] = useState([]);
   const [search, setSearch] = useState('');
   const [edit, setEdit] = useState(null);
+  const { section, inSection } = useSection(list);
   const load = () => run(async () => setList((await call('menu')).products));
   useEffect(() => { load(); }, []);
   const set = (key) => (e) => setEdit({ ...edit, [key]: e.target.value });
@@ -82,12 +84,13 @@ function Products() {
     <div className="card">
       <div className="row">
         <input placeholder="بحث" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <button className="primary" onClick={() => setEdit({ name: '', category: '', price: '', active: 1 })}>+ منتج جديد</button>
+        <button className="primary" onClick={() => setEdit({ name: '', category: section, price: '', active: 1 })}>+ منتج جديد</button>
       </div>
+      <Sections list={list} section={section} />
       <table>
         <thead><tr><th>المنتج</th><th>القسم</th><th>السعر</th><th>ظاهر</th><th /></tr></thead>
         <tbody>
-          {list.filter((p) => matches(p.name, search)).map((p) => (
+          {list.filter((p) => (search ? matches(`${p.name} ${p.name_en || ''}`, search) : inSection(p))).map((p) => (
             <tr key={p.id}><td>{p.name}</td><td>{p.category}</td><td>{p.price || '—'}</td><td>{p.active ? 'أيوه' : 'لأ'}</td><td><button onClick={() => setEdit(p)}>تعديل</button></td></tr>
           ))}
         </tbody>
@@ -96,7 +99,8 @@ function Products() {
         <Modal title="المنتج" onClose={() => setEdit(null)}>
           <Field label="الاسم" value={simple(edit.name)} onChange={set('name')} />
           <Field label="الاسم بالإنجليزي" value={edit.name_en || ''} onChange={set('name_en')} />
-          <Field label="القسم" value={simple(edit.category)} onChange={set('category')} />
+          <Field label="القسم" list="product-categories" placeholder="اختار أو اكتب قسم جديد" value={simple(edit.category)} onChange={set('category')} />
+          <SectionNames id="product-categories" list={list} />
           <Field label="السعر" type="number" min="0" value={edit.price} onChange={set('price')} />
           <label className="check"><input type="checkbox" checked={!!edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked ? 1 : 0 })} /> ظاهر في المنيو</label>
           <button className="primary" onClick={() => run(async () => { await call('saveProduct', edit); setEdit(null); load(); })}>حفظ</button>

@@ -1,6 +1,7 @@
 // الوصفات والتحضيرات والطبخات
 import { Loader } from '../Logo';
 import Pricing from './Pricing';
+import { Sections, SectionNames, useSection } from '../Sections';
 import { Count, Prices, WasteErrors, WasteExpiry } from './Inventory';
 import { useEffect, useState } from 'react';
 import { Field, Modal, call, fmt, useUi, matches, simple } from '../ui';
@@ -63,6 +64,7 @@ export default function Recipes({ sub }) {
   const [edit, setEdit] = useState(null);
   const [batch, setBatch] = useState(null);
   const [ingredient, setIngredient] = useState(null);
+  const { section, inSection } = useSection(data?.products);
   const load = () => run(async () => setData(await call('kitchenData')));
   useEffect(() => { load(); }, []);
   useEffect(() => { setSearch(''); }, [tab]);
@@ -70,7 +72,7 @@ export default function Recipes({ sub }) {
 
   const openRecipe = (p) => setEdit({ kind: 'recipe', id: p.id, title: `وصفة ${p.name}`, rows: data.recipes.filter((r) => r.id === p.id) });
   const openPrep = (p) => setEdit({ kind: 'prep', id: p.id, title: `تحضير ${p.name}`, rows: p.items, yieldQty: p.yieldQty, unit: p.unit });
-  const openNew = () => setEdit({ kind: 'new', title: 'وصفة جديدة', name: '', nameEn: '', category: '', price: '', rows: [{ ingredientId: '', qty: '' }] });
+  const openNew = () => setEdit({ kind: 'new', title: 'وصفة جديدة', name: '', nameEn: '', category: section, price: '', rows: [{ ingredientId: '', qty: '' }] });
   const save = () => run(async () => {
     if (edit.kind === 'new') await call('createRecipe', { name: edit.name, nameEn: edit.nameEn, category: edit.category, price: edit.price, rows: edit.rows });
     else if (edit.kind === 'recipe') await call('saveRecipe', { productId: edit.id, rows: edit.rows });
@@ -91,10 +93,11 @@ export default function Recipes({ sub }) {
             <button className="primary" onClick={openNew}>+ وصفة جديدة</button>
             <button onClick={() => setIngredient({ name: '', unit: 'جرام', unitCost: '' })}>+ خامة جديدة</button>
           </div>
+          <Sections list={data.products} section={section} />
           <table>
             <thead><tr><th>المنتج</th><th>English</th><th>القسم</th><th>المكونات</th><th /></tr></thead>
             <tbody>
-              {data.products.filter((p) => matches(`${p.name} ${p.nameEn || ''}`, search)).map((p) => (
+              {data.products.filter((p) => (search ? matches(`${p.name} ${p.nameEn || ''}`, search) : inSection(p))).map((p) => (
                 <tr key={p.id}><td>{p.name}</td><td dir="ltr" data-keep="1">{p.nameEn}</td><td>{p.category}</td><td>{data.recipes.filter((r) => r.id === p.id).length}</td><td><button onClick={() => openRecipe(p)}>تعديل الوصفة</button></td></tr>
               ))}
             </tbody>
@@ -149,7 +152,7 @@ export default function Recipes({ sub }) {
               <Field label="الاسم بالعربي" value={simple(edit.name)} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
               <Field label="الاسم بالإنجليزي" dir="ltr" value={edit.nameEn} onChange={(e) => setEdit({ ...edit, nameEn: e.target.value })} />
               <Field label="القسم" list="recipe-categories" value={edit.category} placeholder="اختار أو اكتب قسم جديد" onChange={(e) => setEdit({ ...edit, category: e.target.value })} />
-              <datalist id="recipe-categories">{[...new Set(data.products.map((p) => p.category))].map((c) => <option key={c} value={c} />)}</datalist>
+              <SectionNames id="recipe-categories" list={data.products} />
               <Field label="سعر البيع" type="number" min="0" step="any" value={edit.price} onChange={(e) => setEdit({ ...edit, price: e.target.value })} />
             </div>
           )}

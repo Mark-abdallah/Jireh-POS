@@ -1,5 +1,6 @@
 import { Loader } from '../Logo';
 import { useEffect, useState } from 'react';
+import { Sections, useSection } from '../Sections';
 import { Field, call, fmt, useUi, matches } from '../ui';
 
 const STATUS_CLASS = { 'بالسالب': 'rejected', 'أقل من النسبة': 'pending', 'من غير وصفة': '', 'تمام': 'approved' };
@@ -13,6 +14,9 @@ export default function Pricing() {
   const [search, setSearch] = useState('');
   const [only, setOnly] = useState(false);
   const [prices, setPrices] = useState({});
+  // القسم بيتختار من كل المنتجات: اللي ليها سعر واللي لسه من غير سعر
+  const all = data ? [...data.rows, ...data.unpriced.filter((u) => !data.rows.some((r) => r.id === u.id))] : [];
+  const { section, inSection } = useSection(all);
   const load = () => run(async () => {
     const d = await call('pricingData');
     setData(d);
@@ -27,8 +31,9 @@ export default function Pricing() {
     toast(active ? 'الرفع شغال' : 'رجعت الأسعار الأصلية');
     load();
   });
-  const rows = data.rows.filter((r) => (!search || matches(`${r.name} ${r.nameEn || ''}`, search)) && (!only || ['بالسالب', 'أقل من النسبة'].includes(r.status)));
-  const bad = data.rows.filter((r) => ['بالسالب', 'أقل من النسبة'].includes(r.status)).length;
+  const rows = data.rows.filter((r) => (search ? matches(`${r.name} ${r.nameEn || ''}`, search) : inSection(r)) && (!only || ['بالسالب', 'أقل من النسبة'].includes(r.status)));
+  const unpriced = data.unpriced.filter(inSection);
+  const bad = data.rows.filter((r) => inSection(r) && ['بالسالب', 'أقل من النسبة'].includes(r.status)).length;
 
   return (
     <div className="page">
@@ -57,13 +62,18 @@ export default function Pricing() {
         )}
       </div>
 
-      {!!data.unpriced.length && (
+      <div className="card">
+        <h2>القسم اللي بتشتغل عليه</h2>
+        <Sections list={all} section={section} />
+      </div>
+
+      {!!unpriced.length && (
         <div className="card">
-          <h2>منتجات من غير سعر ({data.unpriced.length})</h2>
+          <h2>منتجات من غير سعر ({unpriced.length})</h2>
           <p className="muted-line">دي مخفية عن منيو الزبون على الموبايل، وبتظهر للكاشير والمحاسب علشان تتسعّر.</p>
           <table>
             <tbody>
-              {data.unpriced.map((p) => (
+              {unpriced.map((p) => (
                 <tr key={p.id}><td>{p.name}{p.nameEn && <small dir="ltr" data-keep="1"> {p.nameEn}</small>}</td><td>{p.category}</td>
                   <td><input type="number" min="0" step="any" placeholder="السعر" value={prices[p.id] ?? ''} onChange={(e) => setPrices({ ...prices, [p.id]: e.target.value })} /></td>
                   <td><button className="primary" disabled={!(Number(prices[p.id]) > 0)} onClick={() => run(async () => { await call('setProductPrice', { id: p.id, price: prices[p.id] }); toast('اتسعّر'); load(); })}>سعّر</button></td></tr>

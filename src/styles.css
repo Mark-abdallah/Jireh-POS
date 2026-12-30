@@ -519,3 +519,8 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 .side-list { background: var(--side); }
 main, .board { background: var(--bg); }
 .ticket ul, .table-wrap, .pick-list { background: var(--card); }
+
+/* اختيار القسم في المنتجات والوصفات والتسعير */
+.sections { gap: 6px; }
+.sections button { min-height: 38px; padding: 6px 14px; font-size: 15px; }
+.sections small { opacity: .65; font-size: 12.5px; margin-inline-start: 2px; }
