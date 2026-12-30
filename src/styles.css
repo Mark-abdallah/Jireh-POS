@@ -530,3 +530,8 @@ main, .board { background: var(--bg); }
 .bulk-list > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 4px 12px; margin-bottom: 10px; }
 .bulk-list > div > b { grid-column: 1 / -1; color: var(--brand); }
 .bulk-list .check { margin: 0; padding: 6px 8px; }
+
+/* وحدة الخامة: زرار في الشاشة، ونص عادي في الطباعة */
+.unit-btn { min-height: 38px; padding: 4px 12px; white-space: nowrap; }
+.unit-btn span { opacity: .5; font-size: 13px; }
+.unit-print { display: none; }

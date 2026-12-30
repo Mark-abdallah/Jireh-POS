@@ -1,7 +1,7 @@
 // طلبات الموردين: اللي وصل لحد الطلب متقسم على الموردين، والطلبيات اللي مستنية، وحد الطلب والمورد لكل خامة
 import { useEffect, useState } from 'react';
 import { Loader } from '../Logo';
-import { call, fmt, matches, useUi } from '../ui';
+import { call, fmt, fmtQty, matches, useUi } from '../ui';
 
 export const SUBS = ['المطلوب دلوقتي', 'اتطلبت ومستنية', 'حد الطلب والموردين'];
 const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
@@ -9,7 +9,7 @@ const WEEK = [6, 0, 1, 2, 3, 4, 5];
 const BIG = { جرام: 'كيلو', مل: 'لتر' };
 const today = () => new Date().toLocaleDateString('en-CA');
 // 5000 جرام (5 كيلو)
-const amount = (qty, unit) => `${fmt(qty)} ${unit || ''}${BIG[unit] && qty >= 1000 ? ` (${fmt(qty / 1000)} ${BIG[unit]})` : ''}`;
+const amount = (qty, unit) => `${fmtQty(qty)} ${unit || ''}${BIG[unit] && qty >= 1000 ? ` (${fmt(qty / 1000)} ${BIG[unit]})` : ''}`;
 const orderText = (cafe, items) => [`طلبية من ${cafe} — ${today()}`, ...items.map((i) => `- ${i.name}: ${amount(Number(i.qty), i.unit)}`)].join('\n');
 const orderDoc = (supplier, items) => ({
   title: `طلبية ${supplier}`, range: today(), kpis: [],
@@ -81,7 +81,7 @@ function Needed({ data, load, print, copy, onGo }) {
                   <tr key={i.id} className={isOn(i) ? '' : 'muted'}>
                     <td><input type="checkbox" className="tick" aria-label={i.name} checked={isOn(i)} onChange={() => setPicked({ ...picked, [i.id]: !isOn(i) })} /></td>
                     <td>{i.name}{i.soon && <small><br />قربت توصل للحد قبل الطلبية الجاية</small>}{i.stock <= 0 && <small className="neg"><br />خلصت</small>}</td>
-                    <td>{fmt(i.stock)} {i.unit}</td><td>{fmt(i.reorder_level)}</td><td>{i.min_order ? fmt(i.min_order) : '—'}</td><td>{i.weekly ? fmt(i.weekly) : '—'}</td>
+                    <td>{fmtQty(i.stock)} {i.unit}</td><td>{fmtQty(i.reorder_level)}</td><td>{i.min_order ? fmtQty(i.min_order) : '—'}</td><td>{i.weekly ? fmtQty(i.weekly) : '—'}</td>
                     <td><input type="number" aria-label="الكمية المطلوبة" min={i.min_order || 0} step="any" value={amountFor(i)} onChange={(e) => setQty({ ...qty, [i.id]: e.target.value })} /> <small>{BIG[i.unit] && Number(amountFor(i)) >= 1000 ? `${fmt(amountFor(i) / 1000)} ${BIG[i.unit]}` : i.unit}</small></td>
                     <td>{fmt((Number(amountFor(i)) || 0) * i.unit_cost)} ج</td>
                   </tr>
@@ -187,7 +187,7 @@ function Rules({ data, load }) {
                 <tr key={i.id}>
                   <td>{i.name}</td>
                   <td><select aria-label={`المورد ${i.name}`} value={(e.supplier_id === undefined ? i.supplier_id : e.supplier_id) ?? ''} onChange={(ev) => set(i.id, 'supplier_id', ev.target.value ? Number(ev.target.value) : null)}>{[...data.suppliers].sort((a, b) => (a.id === null ? -1 : b.id === null ? 1 : 0)).map((s) => <option key={s.id ?? 0} value={s.id ?? ''}>{s.name}</option>)}</select></td>
-                  <td>{i.unit}</td><td>{fmt(i.stock)}</td><td>{i.weekly ? fmt(i.weekly) : '—'}</td>
+                  <td>{i.unit}</td><td>{fmtQty(i.stock)}</td><td>{i.weekly ? fmtQty(i.weekly) : '—'}</td>
                   {number('reorder_level', 'حد الطلب')}{number('min_order', 'أقل كمية للطلب')}
                 </tr>
               );

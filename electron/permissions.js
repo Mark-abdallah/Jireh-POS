@@ -21,7 +21,7 @@ const FEATURES = [
   { id: 'employees', label: 'شؤون العاملين: الموظفين والهيكل والإجازات وتقريرهم', handlers: ['employeesList', 'saveEmployee', 'disableEmployee', 'leaves', 'decideLeaveDesk', 'addLeaveDesk', 'leaveFileDesk', 'hrReport', 'saveHrPolicy'] },
   { id: 'attendance', label: 'سجل الحضور والانصراف', handlers: ['attendance', 'attendancePhoto'] },
   { id: 'reports', label: 'التقارير والأرباح والتكلفة', handlers: ['report', 'books', 'salesSheet', 'accountTree', 'accountEntries', 'taxService', 'shiftDiffs', 'assets', 'saveAsset', 'deleteAsset', 'assetReport', 'disposeAsset', 'undisposeAsset', 'audit'] },
-  { id: 'recipes', label: 'الوصفات والمخزن والمنتجات والأسعار', handlers: ['kitchenData', 'addToRecipes', 'pricingData', 'saveRise', 'saveMinMargin', 'setProductPrice', 'saveEventPricing', 'saveEventPolicy', 'saveRecipe', 'createRecipe', 'addIngredient', 'savePrep', 'makeBatch', 'deleteBatch', 'renameIngredient', 'deleteIngredient', 'deleteProduct', 'recipe', 'stock', 'saveIngredient', 'saveProduct'] },
+  { id: 'recipes', label: 'الوصفات والمخزن والمنتجات والأسعار', handlers: ['kitchenData', 'addToRecipes', 'pricingData', 'saveRise', 'saveMinMargin', 'setProductPrice', 'saveEventPricing', 'saveEventPolicy', 'saveRecipe', 'createRecipe', 'addIngredient', 'savePrep', 'makeBatch', 'deleteBatch', 'renameIngredient', 'unitPlan', 'changeUnit', 'deleteIngredient', 'deleteProduct', 'recipe', 'stock', 'saveIngredient', 'saveProduct'] },
   { id: 'settings', label: 'الإعدادات والمستخدمين والطابعات والنسخ الاحتياطي', handlers: ['users', 'saveUser', 'disableUser', 'saveSettings', 'tableKeys', 'supplierList'] },
   { id: 'remote', label: 'الدخول من بعيد (من جهاز بره الكافيه)', handlers: [] },
 ];
@@ -40,7 +40,7 @@ const GROUPS = [
 // من غيرهم الكافيه ميقدرش يبيع أو يقفل اليوم أو يرجع يفتح اللي اتقفل
 const CORE = ['pos', 'pay', 'drawer', 'settings'];
 // عمليات بتستخدمها شاشات تانية غير شاشتها، فبتفضل شغالة لو ميزتها اتقفلت
-const SHARED = new Set(['proofPhoto', 'saveAccount', 'mergeAccount', 'deleteAccount', 'voidExpense', 'recipe', 'stock', 'saveIngredient', 'renameIngredient', 'deleteIngredient', 'saveProduct', 'deleteProduct', 'saveEventPolicy', 'saveEventPricing', 'saveWaiter', 'removeWaiter', 'disableEmployee']);
+const SHARED = new Set(['proofPhoto', 'saveAccount', 'mergeAccount', 'deleteAccount', 'voidExpense', 'recipe', 'stock', 'saveIngredient', 'renameIngredient', 'unitPlan', 'changeUnit', 'deleteIngredient', 'saveProduct', 'deleteProduct', 'saveEventPolicy', 'saveEventPricing', 'saveWaiter', 'removeWaiter', 'disableEmployee']);
 // زي ما البرنامج كان شغال قبل الصلاحيات
 const DEFAULTS = {
   waiter: ['pos'],

@@ -1,6 +1,7 @@
 import { Loader } from '../Logo';
 import { useEffect, useRef, useState } from 'react';
-import { Field, Modal, call, fmt, today, useUi, matches } from '../ui';
+import UnitChange from '../UnitChange';
+import { Field, Modal, call, fmt, fmtQty, today, useUi, matches } from '../ui';
 
 const price = (v) => (v === null || v === undefined ? '—' : `${Math.round(v * 10000) / 10000}`);
 
@@ -84,9 +85,9 @@ export function Count() {
           <tbody>
             {rows.map((r, i) => (
               <tr key={r.id} className={big(r) ? (confirmed[r.id] === actual[r.id] ? 'checked' : 'recount') : ''}>
-                <td>{r.name}{big(r) && <small className="warn"> {confirmed[r.id] === actual[r.id] ? '✔ اتعد تاني' : '⚠ فرق كبير'}</small>}</td><td>{r.unit}</td><td>{fmt(r.stock)}</td>
+                <td>{r.name}{big(r) && <small className="warn"> {confirmed[r.id] === actual[r.id] ? '✔ اتعد تاني' : '⚠ فرق كبير'}</small>}</td><td>{r.unit}</td><td>{fmtQty(r.stock)}</td>
                 <td><input ref={(el) => { inputs.current[i] = el; }} type="number" min="0" step="any" value={actual[r.id] ?? ''} onKeyDown={(e) => next(e, i)} onChange={(e) => setValue(r.id, e.target.value)} /></td>
-                <td className={has(r) && diff(r) < 0 ? 'warn' : ''}>{has(r) ? fmt(diff(r)) : ''}</td>
+                <td className={has(r) && diff(r) < 0 ? 'warn' : ''}>{has(r) ? fmtQty(diff(r)) : ''}</td>
                 <td className={has(r) && diff(r) < 0 ? 'warn' : ''}>{has(r) ? `${fmt(diff(r) * r.unit_cost)} ج` : ''}</td>
               </tr>
             ))}
@@ -97,7 +98,7 @@ export function Count() {
         <Modal title="عدّ تاني للفروق الكبيرة" onClose={() => setRecount(null)}>
           <p>الخامات دي فرقها كبير. عدّها تاني واكتب الرقم من غير ما تبص على الأول:</p>
           {data.rows.filter((r) => r.id in recount).map((r) => (
-            <label className="field" key={r.id}><span>{r.name} ({r.unit}) — رصيد البرنامج {fmt(r.stock)}</span>
+            <label className="field" key={r.id}><span>{r.name} ({r.unit}) — رصيد البرنامج {fmtQty(r.stock)}</span>
               <input type="number" min="0" step="any" autoFocus={r.id === toCheck[0]?.id} value={recount[r.id]} onChange={(e) => setRecount({ ...recount, [r.id]: e.target.value })}
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); const all = [...e.target.closest('.modal').querySelectorAll('input')]; const at = all.indexOf(e.target); if (all[at + 1]) all[at + 1].focus(); else saveRecount(); } }} />
             </label>
@@ -125,6 +126,7 @@ export function Prices() {
   const [search, setSearch] = useState('');
   const [edit, setEdit] = useState(null);
   const [history, setHistory] = useState(null);
+  const [unitOf, setUnitOf] = useState(null);
   const load = () => run(async () => setRows(await call('ingredientPrices')));
   useEffect(() => { load(); }, []);
   if (!rows) return <Loader />;
@@ -143,7 +145,7 @@ export function Prices() {
                 <td>{r.lastPurchaseAt ? r.lastPurchaseAt.slice(0, 10) : '—'}</td>
                 <td>{price(r.lastPurchasePrice)}</td>
                 <td>{price(r.prevPurchasePrice)}</td>
-                <td><button onClick={() => setEdit({ id: r.id, name: r.name, unit: r.unit, price: String(r.unit_cost), note: '' })}>تغيير السعر</button> <button onClick={async () => setHistory({ name: r.name, rows: await call('priceHistory', { id: r.id }) })}>السجل</button></td>
+                <td><button onClick={() => setEdit({ id: r.id, name: r.name, unit: r.unit, price: String(r.unit_cost), note: '' })}>تغيير السعر</button> <button onClick={() => setUnitOf(r.id)}>تغيير الوحدة</button> <button onClick={async () => setHistory({ name: r.name, rows: await call('priceHistory', { id: r.id }) })}>السجل</button></td>
               </tr>
             ))}
           </tbody>
@@ -157,6 +159,7 @@ export function Prices() {
           <button className="primary" onClick={() => run(async () => { await call('setIngredientPrice', { id: edit.id, price: edit.price, note: edit.note }); setEdit(null); toast('اتغير'); load(); })}>حفظ</button>
         </Modal>
       )}
+      {unitOf && <UnitChange id={unitOf} onClose={() => setUnitOf(null)} onDone={() => { setUnitOf(null); load(); }} />}
       {history && (
         <Modal title={`سجل سعر ${history.name}`} wide onClose={() => setHistory(null)}>
           <table>
@@ -202,7 +205,7 @@ export function WasteErrors() {
           <tbody>
             {d.rows.map((w) => (
               <tr key={w.id}>
-                <td>{w.at.slice(0, 16)}</td><td>{w.employee_name}</td><td>{w.item}</td><td>{fmt(w.qty)} {w.unit}</td><td>{fmt(w.cost)}</td><td>{w.sale ? fmt(w.sale) : '—'}</td><td>{w.nth}</td>
+                <td>{w.at.slice(0, 16)}</td><td>{w.employee_name}</td><td>{w.item}</td><td>{fmtQty(w.qty)} {w.unit}</td><td>{fmt(w.cost)}</td><td>{w.sale ? fmt(w.sale) : '—'}</td><td>{w.nth}</td>
                 <td>{w.charge ? `${fmt(w.charge)} (${w.pct}%)` : '—'}{w.adjustment_id ? ' ✔ اتخصم' : ''}</td><td><small>{w.note}</small></td>
                 <td>
                   {w.employee_id && !w.adjustment_id && <button className="primary" onClick={async () => {
@@ -252,9 +255,9 @@ export function WasteExpiry() {
             <tbody>
               {d.lots.map((l) => (
                 <tr key={l.id} className={l.days < 0 ? 'neg' : l.days <= d.alertDays ? 'warn' : ''}>
-                  <td>{l.name}</td><td>{fmt(l.qty)} {l.unit}</td><td>{l.expires_on}</td><td>{l.days < 0 ? `انتهت من ${-l.days} يوم` : `${l.days} يوم`}</td>
+                  <td>{l.name}</td><td>{fmtQty(l.qty)} {l.unit}</td><td>{l.expires_on}</td><td>{l.days < 0 ? `انتهت من ${-l.days} يوم` : `${l.days} يوم`}</td>
                   <td>
-                    <button className="danger" onClick={async () => { if (await prompt(`تسجيل ${l.name} × ${fmt(l.qty)} هالك صلاحية؟ هينزل من المخزن`, false)) run(async () => { await call('expireLot', { id: l.id }); toast('اتسجل هالك'); load(); }); }}>اتهلك</button>
+                    <button className="danger" onClick={async () => { if (await prompt(`تسجيل ${l.name} × ${fmtQty(l.qty)} هالك صلاحية؟ هينزل من المخزن`, false)) run(async () => { await call('expireLot', { id: l.id }); toast('اتسجل هالك'); load(); }); }}>اتهلك</button>
                     <button onClick={() => run(async () => { await call('removeLot', { id: l.id }); load(); })}>شيل</button>
                   </td>
                 </tr>
@@ -269,7 +272,7 @@ export function WasteExpiry() {
           <h3>هالك الصلاحية اللي اتسجل ({fmt(history.total)} ج)</h3>
           <table>
             <thead><tr><th>الوقت</th><th>الصنف</th><th>الكمية</th><th>القيمة</th><th>ملاحظة</th></tr></thead>
-            <tbody>{history.rows.map((w) => <tr key={w.id}><td>{w.at.slice(0, 16)}</td><td>{w.item}</td><td>{fmt(w.qty)} {w.unit}</td><td>{fmt(w.cost)}</td><td><small>{w.note}</small></td></tr>)}</tbody>
+            <tbody>{history.rows.map((w) => <tr key={w.id}><td>{w.at.slice(0, 16)}</td><td>{w.item}</td><td>{fmtQty(w.qty)} {w.unit}</td><td>{fmt(w.cost)}</td><td><small>{w.note}</small></td></tr>)}</tbody>
           </table>
         </div>
       )}

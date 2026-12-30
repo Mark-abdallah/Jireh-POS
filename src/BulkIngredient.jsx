@@ -1,6 +1,6 @@
 // خامة واحدة تتضاف لوصفات قسم كامل أو لكذا منتج، مرة واحدة
 import { useState } from 'react';
-import { Field, Modal, call, fmt, matches, useUi } from './ui';
+import { Field, Modal, call, fmt, fmtQty, matches, useUi } from './ui';
 
 export default function BulkIngredient({ data, units, section, onClose, onDone }) {
   const { run, toast, prompt } = useUi();
@@ -69,7 +69,7 @@ export default function BulkIngredient({ data, units, section, onClose, onDone }
               <b>{name}</b>
               {rows.map((p) => (
                 <label className="check" key={p.id}><input type="checkbox" checked={picked.has(p.id)} onChange={(e) => flip([p.id], e.target.checked)} /> <span>{p.name}</span>
-                  {has.has(p.id) ? <small className="tag">موجودة: {fmt(has.get(p.id))} {unit}</small> : !withRecipe.has(p.id) && <small className="tag">من غير وصفة</small>}</label>
+                  {has.has(p.id) ? <small className="tag">موجودة: {fmtQty(has.get(p.id))} {unit}</small> : !withRecipe.has(p.id) && <small className="tag">من غير وصفة</small>}</label>
               ))}
             </div>
           );

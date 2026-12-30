@@ -61,6 +61,8 @@ const plain = (text) => String(text ?? '').toLowerCase().replace(/[أإآ]/g, '�
 import { lang } from './i18n';
 export { simple } from './i18n';
 export const matches = (text, search) => { const hay = plain(text); return plain(search).split(/\s+/).every((word) => hay.includes(word)); };
+// كميات الخامات: الأرقام الصغيرة (0.018 كيلو) بتبان كاملة
+export const fmtQty = (v) => { const n = Number(v) || 0; const p = Math.abs(n) < 10 ? 10000 : 100; return (Math.round(n * p) / p).toLocaleString('en-US', { maximumFractionDigits: 4 }); };
 export const fmt = (v) => (Math.round((Number(v) || 0) * 100) / 100).toLocaleString('en-US');
 export const today = () => new Date().toLocaleDateString('en-CA');
 // المستخدم يقدر يعمل الحاجة دي؟ (من شاشة الصلاحيات)

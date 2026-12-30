@@ -1,13 +1,12 @@
 // الوصفات والتحضيرات والطبخات
 import { Loader } from '../Logo';
 import Pricing from './Pricing';
+import { UNITS } from '../UnitChange';
 import BulkIngredient from '../BulkIngredient';
 import { Sections, SectionNames, useSection } from '../Sections';
 import { Count, Prices, WasteErrors, WasteExpiry } from './Inventory';
 import { useEffect, useState } from 'react';
-import { Field, Modal, call, fmt, useUi, matches, simple } from '../ui';
-
-export const UNITS = ['جرام', 'مل', 'قطعة', 'فتلة', 'معلقة', 'علبة'];
+import { Field, Modal, call, fmt, fmtQty, useUi, matches, simple } from '../ui';
 
 // محرر مكونات مشترك بين وصفة المنتج وتحضير الصنف. "خامة جديدة" بتتكتب باسمها في نفس السطر وبتتضاف للمخزن مع الحفظ
 function Lines({ rows, setRows, ingredients }) {
@@ -121,7 +120,7 @@ export default function Recipes({ sub }) {
             <thead><tr><th>الصنف المحضّر</th><th>ناتج الطبخة</th><th>تكلفة الطبخة</th><th>تكلفة الوحدة</th><th>الرصيد</th><th /></tr></thead>
             <tbody>
               {data.preps.map((p) => (
-                <tr key={p.id}><td>{p.name}</td><td>{p.yieldQty ? `${fmt(p.yieldQty)} ${p.unit}` : '—'}</td><td>{fmt(p.batchCost)}</td><td>{fmt(p.unitCost)}</td><td>{fmt(p.stock)}</td>
+                <tr key={p.id}><td>{p.name}</td><td>{p.yieldQty ? `${fmtQty(p.yieldQty)} ${p.unit}` : '—'}</td><td>{fmt(p.batchCost)}</td><td>{fmt(p.unitCost)}</td><td>{fmtQty(p.stock)}</td>
                   <td>
                     <button onClick={() => openPrep(p)}>تعديل المكونات</button>{' '}
                     <button className="primary" disabled={!p.yieldQty || !p.items.length} onClick={() => setBatch({ ...p, count: 1 })}>تسجيل طبخة</button>
@@ -142,7 +141,7 @@ export default function Recipes({ sub }) {
         <div className="card">
           <table>
             <thead><tr><th>الوقت</th><th>الصنف</th><th>عدد الطبخات</th><th>الناتج</th><th>التكلفة</th><th>بواسطة</th><th /></tr></thead>
-            <tbody>{data.batches.map((b) => <tr key={b.id}><td>{b.at}</td><td>{b.name}</td><td>{fmt(b.count)}</td><td>{fmt(b.produced)} {b.unit}</td><td>{fmt(b.cost)}</td><td>{b.by}</td>
+            <tbody>{data.batches.map((b) => <tr key={b.id}><td>{b.at}</td><td>{b.name}</td><td>{fmt(b.count)}</td><td>{fmtQty(b.produced)} {b.unit}</td><td>{fmt(b.cost)}</td><td>{b.by}</td>
               <td><button className="danger" onClick={async () => { if (await prompt(`مسح طبخة ${b.name} (${b.at})؟ الخامات اللي اتخصمت هترجع للمخزن، والناتج هيتشال، وتختفي من الاستهلاك والإنتاج`, false)) run(async () => { await call('deleteBatch', { id: b.id }); toast('اتمسحت'); load(); }); }}>مسح</button></td></tr>)}</tbody>
           </table>
         </div>
@@ -168,7 +167,7 @@ export default function Recipes({ sub }) {
       {batch && (
         <Modal title={`طبخة ${batch.name}`} onClose={() => setBatch(null)}>
           <Field label="عدد الطبخات" type="number" min="0" step="any" value={batch.count} onChange={(e) => setBatch({ ...batch, count: e.target.value })} />
-          <p>هيزيد {fmt(batch.yieldQty * batch.count)} {batch.unit} ويخصم مكوناتهم من المخزن.</p>
+          <p>هيزيد {fmtQty(batch.yieldQty * batch.count)} {batch.unit} ويخصم مكوناتهم من المخزن.</p>
           <button className="primary" onClick={async () => {
             if (!(await prompt(`تأكيد طبخة ${batch.name} × ${batch.count}؟`, false))) return;
             run(async () => { await call('makeBatch', { id: batch.id, count: batch.count }); setBatch(null); toast('اتسجلت'); load(); });
@@ -180,7 +179,7 @@ export default function Recipes({ sub }) {
           <Field label="الاسم" value={simple(ingredient.name)} onChange={(e) => setIngredient({ ...ingredient, name: e.target.value })} />
           <label className="field"><span>الوحدة</span>
             <select value={ingredient.unit} onChange={(e) => setIngredient({ ...ingredient, unit: e.target.value })}>
-              {['جرام', 'مل', 'قطعة', 'فتلة', 'معلقة', 'علبة'].map((u) => <option key={u}>{u}</option>)}
+              {UNITS.map((u) => <option key={u}>{u}</option>)}
             </select>
           </label>
           <Field label="سعر الوحدة" type="number" min="0" step="any" value={ingredient.unitCost} onChange={(e) => setIngredient({ ...ingredient, unitCost: e.target.value })} />

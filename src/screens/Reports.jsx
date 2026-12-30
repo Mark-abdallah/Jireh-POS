@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Field, Modal, call, fmt, today, useUi } from '../ui';
+import { Field, Modal, call, fmt, fmtQty, today, useUi } from '../ui';
 import { BarList, Columns } from '../Charts';
 import { Loader } from '../Logo';
 import InvoiceView from '../InvoiceView';
@@ -26,7 +26,7 @@ const PRESETS = [
 
 // جدول موصوف بأعمدة: [العنوان, القيمة من السطر, النوع, يتجمع؟]
 // النوع: money فلوس، qty عدد، pct نسبة، ومن غير نوع = كلام
-const show = (v, type) => (v === null || v === undefined || v === '' ? '—' : type === 'pct' ? `${fmt(v)}%` : type ? fmt(v) : String(v));
+const show = (v, type) => (v === null || v === undefined || v === '' ? '—' : type === 'pct' ? `${fmt(v)}%` : type === 'qty' ? fmtQty(v) : type ? fmt(v) : String(v));
 const cellClass = (v, type) => (type ? `num${Number(v) < 0 ? ' neg' : ''}` : '');
 const totalsOf = (spec) => (spec.cols.some((c) => c[3]) && spec.rows.length > 1
   ? spec.cols.map((c, j) => (j === 0 ? 'الإجمالي' : c[3] ? Math.round(spec.rows.reduce((s, r) => s + (Number(c[1](r)) || 0), 0) * 100) / 100 : null))

@@ -88,10 +88,13 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     return { products, milks, sweeteners, rise: rise.length ? { since: rise.map((r) => r.since || '').sort().at(-1) } : null };
   }
 
+  // المطبخ بيقرا 18 جرام أسهل من 0.018 كيلو
+  const SMALL = { كيلو: 'جرام', لتر: 'مل' };
+  const kitchenQty = (qty, unit) => { const little = SMALL[unit] && qty < 1; return { unit: little ? SMALL[unit] : unit, qty: Math.round(qty * (little ? 1000 : 1) * 100) / 100 }; };
   // الخامات بكمياتها لكل صنف علشان تيكت المطبخ
   const withIngredients = (items) => items.map((item) => ({
     ...item,
-    ingredients: recipeOf(item).map((g) => ({ name: g.name, unit: g.unit, qty: Math.round(g.qty * item.qty * 100) / 100 })),
+    ingredients: recipeOf(item).map((g) => ({ name: g.name, ...kitchenQty(g.qty * item.qty, g.unit) })),
   }));
 
   function secret() {
@@ -275,6 +278,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     priceFor,
     rises,
     risesNow,
+    MILK_WHERE,
     menuData,
     pending,
     decideGuest,
