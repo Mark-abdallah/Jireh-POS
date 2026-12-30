@@ -21,7 +21,7 @@ const DEFAULTS = Object.fromEntries(Object.values(SETTINGS).flat().map(([key, , 
 const LINKS = {
   sell: [['settings', 'المنتجات'], ['settings', 'الضريبة والخدمة']],
   events: [['events']],
-  buy: [['suppliers'], ['purchases']],
+  buy: [['orders', 'حد الطلب والموردين'], ['suppliers'], ['purchases']],
   stock: [['recipes', 'الوصفات'], ['recipes', 'الأسعار والمكسب'], ['settings', 'المخزن'], ['settings', 'الهالك']],
   money: [['reports', 'الشجرة المحاسبية'], ['reports', 'الأصول']],
   staff: [['hr', 'الموظفين والهيكل'], ['hr', 'القواعد']],

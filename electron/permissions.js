@@ -15,13 +15,14 @@ const FEATURES = [
   { id: 'waste', label: 'مراجعة الهالك وتواريخ الصلاحية والخصم من المرتب', handlers: ['wasteReport', 'voidWaste', 'deductWaste', 'expiryLots', 'addLot', 'removeLot', 'expireLot'] },
   { id: 'inventory', label: 'الجرد وأسعار الخامات', handlers: ['ingredientPrices', 'setIngredientPrice', 'priceHistory', 'stockCountData', 'applyCount'] },
   { id: 'suppliers', label: 'الموردين والآجل', handlers: ['suppliers', 'saveSupplier', 'saveSupplierBalances', 'addSupplierInvoice', 'paySupplier', 'voidSupplierTxn', 'editSupplierInvoice'] },
+  { id: 'orders', label: 'طلبات الموردين: المطلوب من كل مورد وحد الطلب وأقل كمية', handlers: ['supplyOrders', 'saveSupplyRules', 'saveSupplyDays', 'sendSupplyOrder', 'cancelSupplyOrder'] },
   { id: 'payroll_view', label: 'عرض المرتبات والسلف', handlers: ['payroll'] },
   { id: 'payroll_pay', label: 'صرف المرتبات والسلف والإيجارات', handlers: ['addAdjustment', 'voidAdjustment', 'paySalary', 'payRent', 'payoutRequests', 'decidePayout'] },
   { id: 'employees', label: 'شؤون العاملين: الموظفين والهيكل والإجازات وتقريرهم', handlers: ['employeesList', 'saveEmployee', 'disableEmployee', 'leaves', 'decideLeaveDesk', 'addLeaveDesk', 'leaveFileDesk', 'hrReport', 'saveHrPolicy'] },
   { id: 'attendance', label: 'سجل الحضور والانصراف', handlers: ['attendance', 'attendancePhoto'] },
   { id: 'reports', label: 'التقارير والأرباح والتكلفة', handlers: ['report', 'books', 'salesSheet', 'accountTree', 'accountEntries', 'taxService', 'shiftDiffs', 'assets', 'saveAsset', 'deleteAsset', 'assetReport', 'disposeAsset', 'undisposeAsset', 'audit'] },
   { id: 'recipes', label: 'الوصفات والمخزن والمنتجات والأسعار', handlers: ['kitchenData', 'pricingData', 'saveRise', 'saveMinMargin', 'setProductPrice', 'saveEventPricing', 'saveEventPolicy', 'saveRecipe', 'createRecipe', 'addIngredient', 'savePrep', 'makeBatch', 'deleteBatch', 'renameIngredient', 'deleteIngredient', 'deleteProduct', 'recipe', 'stock', 'saveIngredient', 'saveProduct'] },
-  { id: 'settings', label: 'الإعدادات والمستخدمين والطابعات والنسخ الاحتياطي', handlers: ['users', 'saveUser', 'disableUser', 'saveSettings', 'tableKeys'] },
+  { id: 'settings', label: 'الإعدادات والمستخدمين والطابعات والنسخ الاحتياطي', handlers: ['users', 'saveUser', 'disableUser', 'saveSettings', 'tableKeys', 'supplierList'] },
   { id: 'remote', label: 'الدخول من بعيد (من جهاز بره الكافيه)', handlers: [] },
 ];
 const ALL = FEATURES.map((f) => f.id);
@@ -29,7 +30,7 @@ const ALL = FEATURES.map((f) => f.id);
 const GROUPS = [
   { id: 'sell', label: 'البيع والطلبات', features: ['pos', 'pay', 'special', 'discount', 'manage', 'sales'], screens: ['sales'] },
   { id: 'events', label: 'الحجوزات والمناسبات', features: ['events'], screens: [] },
-  { id: 'buy', label: 'المشتريات والموردين', features: ['purchases', 'suppliers'], screens: [] },
+  { id: 'buy', label: 'المشتريات والموردين', features: ['orders', 'purchases', 'suppliers'], screens: ['orders'] },
   { id: 'stock', label: 'المخزن والوصفات والهالك', features: ['recipes', 'inventory', 'waste_add', 'waste'], screens: ['recipes'] },
   { id: 'money', label: 'الدرج والمصروفات والتقارير', features: ['drawer', 'expenses', 'reports'], screens: ['reports'] },
   { id: 'staff', label: 'العاملين والمرتبات', features: ['employees', 'attendance', 'payroll_view', 'payroll_pay'], screens: ['payroll', 'hr'] },
@@ -49,7 +50,7 @@ const DEFAULTS = {
   hr: ['payroll_view', 'employees', 'attendance', 'waste'],
 };
 // صلاحيات اتضافت بعد أول نسخة: لو الصلاحيات متسجلة من قبلها، بتاخد الوضع الافتراضي لحد ما تتحفظ تاني
-const ADDED = ['special', 'remote', 'guest_orders'];
+const ADDED = ['special', 'remote', 'guest_orders', 'orders'];
 const ROLE_LABELS = { programmer: 'مبرمج', owner: 'صاحب البيزنس', accountant: 'محاسب', manager: 'مدير', cashier: 'كاشير', waiter: 'ويتر', hr: 'شؤون العاملين' };
 const FEATURE_OF = Object.fromEntries(FEATURES.flatMap((f) => f.handlers.map((h) => [h, f.id])));
 

@@ -22,6 +22,7 @@ import Payroll, { SUBS as payrollSubs } from './screens/Payroll';
 import Recipes, { SUBS as recipeSubs } from './screens/Recipes';
 import Staff from './screens/Staff';
 import Suppliers from './screens/Suppliers';
+import SupplyOrders, { SUBS as orderSubs } from './screens/SupplyOrders';
 import { ConnBar, FirstRun, Offline } from './screens/Remote';
 
 function beep() {
@@ -96,6 +97,7 @@ const ICONS = {
   recipes: 'M6 3h10a2 2 0 0 1 2 2v16H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 8h6M8 12h6M8 16h4',
   settings: 'M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
   purchases: 'M3 4h2l2 11h11l2-8H6M9 20a1 1 0 1 0 0-.1M17 20a1 1 0 1 0 0-.1',
+  orders: 'M9 3h6v3H9zM7 4H5v17h14V4h-2M8 11h8M8 15h5',
   hr: 'M12 3a3 3 0 1 0 0 .1M5 21v-3a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v3M12 14v7',
   events: 'M3 5h18v16H3zM3 10h18M8 2v5M16 2v5M12 13v5M9.500 15.500h5',
   permissions: 'M12 2l8 4v6c0 5-3.5 9-8 10c-4.5-1-8-5-8-10V6zM9 12l2 2 4-4',
@@ -106,6 +108,7 @@ const Icon = ({ d }) => <svg className="icon" viewBox="0 0 24 24" fill="none" st
 const TABS = [
   { id: 'pos', label: 'البيع', Screen: Pos, feature: 'pos' },
   { id: 'purchases', label: 'فواتير المشتريات', Screen: Purchases, feature: 'purchases' },
+  { id: 'orders', label: 'طلبات الموردين', Screen: SupplyOrders, subs: orderSubs, feature: 'orders' },
   { id: 'sales', label: 'المبيعات والفريق', Screen: Sales, subs: salesSubs, feature: 'sales' },
   { id: 'expenses', label: 'المصروفات والمشتريات', Screen: Expenses, feature: 'expenses' },
   { id: 'review', label: 'مراجعة عمليات الكاشير', Screen: CashierReview, feature: 'expenses' },
@@ -323,7 +326,7 @@ export default function App() {
               })}>🖨️ A4</button>}
               {status.user.role !== 'waiter' && <Alerts key={status.user.name} run={run} onGo={([id, sub]) => { const t = tabs.find((x) => x.id === id); if (t) { go(t, sub || null); setExpanded(t.subs ? t.id : null); } }} />}
             </header>
-            <main><Screen key={current.id} sub={nav.tab === current.id ? nav.sub : null} {...(current.id === 'permissions' ? { screens: TABS, tabs, reload: refresh, onGo: (id, sub) => { const t = tabs.find((x) => x.id === id); if (t) { go(t, sub); setExpanded(t.subs ? t.id : null); } } } : {})} /></main>
+            <main><Screen key={current.id} sub={nav.tab === current.id ? nav.sub : null} {...(['permissions', 'orders'].includes(current.id) ? { screens: TABS, tabs, reload: refresh, onGo: (id, sub) => { const t = tabs.find((x) => x.id === id); if (t) { go(t, sub); setExpanded(t.subs ? t.id : null); } } } : {})} /></main>
           </section>
           {!collapsed && <div className="side-shade" onClick={toggleMenu} />}
         </div>

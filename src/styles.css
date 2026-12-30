@@ -478,3 +478,5 @@ button.switch.on, button.switch.on:hover, table.data td button.switch.on, table.
 .ctl-save { position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 14px; background: var(--card); border: 1px solid #efe5d6; border-radius: 14px; padding: 10px 16px; box-shadow: var(--shadow); }
 .ctl-save b { flex: 1; }
 .ctl-save button { width: auto; margin: 0; }
+
+.tick { width: 20px; height: 20px; min-height: 0; accent-color: var(--brand); }

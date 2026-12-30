@@ -109,6 +109,8 @@ function Stock() {
   const { run, toast, prompt } = useUi();
   const [list, setList] = useState([]);
   const [search, setSearch] = useState('');
+  const [suppliers, setSuppliers] = useState([]);
+  useEffect(() => { run(async () => setSuppliers(await call('supplierList'))); }, []);
   const load = () => run(async () => setList((await call('stock')).map((i) => ({ ...i, orig: i.name }))));
   useEffect(() => { load(); }, []);
   const change = (id, key, value) => setList(list.map((i) => (i.id === id ? { ...i, [key]: value, dirty: true } : i)));
@@ -117,14 +119,15 @@ function Stock() {
       <input placeholder="بحث" value={search} onChange={(e) => setSearch(e.target.value)} />
       <p>الأحمر = وصل لحد الطلب. بعد الجرد الفعلي اكتب الرصيد الصح واحفظ.</p>
       <table>
-        <thead><tr><th>الخامة</th><th>الوحدة</th><th>الرصيد</th><th>حد الطلب</th><th>سعر الوحدة</th><th /></tr></thead>
+        <thead><tr><th>الخامة</th><th>الوحدة</th><th>الرصيد</th><th>حد الطلب</th><th>أقل كمية للطلب</th><th>سعر الوحدة</th><th>المورد</th><th /></tr></thead>
         <tbody>
           {list.filter((i) => matches(`${i.name} ${i.orig || ''}`, search)).map((i) => (
             <tr key={i.id} className={Number(i.reorder_level) > 0 && Number(i.stock) <= Number(i.reorder_level) ? 'low' : ''}>
               <td><input value={simple(i.name)} onChange={(e) => change(i.id, 'name', e.target.value)} /></td><td>{i.unit}</td>
-              {['stock', 'reorder_level', 'unit_cost'].map((k) => (
+              {['stock', 'reorder_level', 'min_order', 'unit_cost'].map((k) => (
                 <td key={k}><input type="number" step="any" value={i[k]} onChange={(e) => change(i.id, k, e.target.value)} /></td>
               ))}
+              <td><select value={i.supplier_id ?? ''} onChange={(e) => change(i.id, 'supplier_id', e.target.value ? Number(e.target.value) : null)}><option value="">توريد عام</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></td>
               <td>{i.dirty && <button onClick={() => run(async () => { if (i.name !== i.orig) await call('renameIngredient', { id: i.id, name: i.name, unit: i.unit }); await call('saveIngredient', i); toast('اتحفظ'); load(); })}>حفظ</button>} <button className="danger" onClick={async () => { if (await prompt(`مسح الخامة ${i.name}؟`, false)) run(async () => { await call('deleteIngredient', { id: i.id }); toast('اتمسحت'); load(); }); }}>مسح</button></td>
             </tr>
           ))}

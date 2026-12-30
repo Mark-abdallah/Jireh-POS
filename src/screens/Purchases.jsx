@@ -23,7 +23,16 @@ export default function Purchases() {
   const [note, setNote] = useState('');
   const [open, setOpen] = useState(null);
   const load = () => run(async () => setData(await call('purchaseLists')));
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    // جاي من «طلبات الموردين»: الأصناف والكميات بتتملي، والسعر من الفاتورة
+    const draft = sessionStorage.getItem('purchaseDraft');
+    if (!draft) return;
+    sessionStorage.removeItem('purchaseDraft');
+    const d = JSON.parse(draft);
+    setSupplierId(d.supplierId ? String(d.supplierId) : '');
+    setLines(d.items.map((i) => ({ ...LINE, ingredientId: String(i.id), qty: String(i.qty) })));
+  }, []);
   if (!data) return <Loader />;
 
   const ingredient = (line) => data.ingredients.find((i) => i.id === Number(line.ingredientId));

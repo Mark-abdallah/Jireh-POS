@@ -36,7 +36,7 @@ function amountOf(value, label) {
   return money(n);
 }
 
-const SETTING_LABELS = { serviceOn: 'الخدمة', serviceRate: 'نسبة الخدمة', serviceTakeaway: 'الخدمة على التيك أواي', taxOn: 'الضريبة', taxRate: 'نسبة الضريبة', taxOnService: 'الضريبة على الخدمة', eventTaxed: 'الخدمة والضريبة على رسوم الحجز',
+const SETTING_LABELS = { orderCycleDays: 'طلبية الموردين تكفي كام يوم', generalOrderDay: 'يوم طلبية التوريد العام', serviceOn: 'الخدمة', serviceRate: 'نسبة الخدمة', serviceTakeaway: 'الخدمة على التيك أواي', taxOn: 'الضريبة', taxRate: 'نسبة الضريبة', taxOnService: 'الضريبة على الخدمة', eventTaxed: 'الخدمة والضريبة على رسوم الحجز',
   requirePhotos: 'صور الإثبات إجبارية', tableCount: 'عدد الترابيزات', cafeName: 'اسم الكافيه', footer: 'آخر الإيصال', footerEn: 'آخر الإيصال (إنجليزي)', width: 'عرض الورق', cashierPrinter: 'طابعة الكاشير', kitchenPrinter: 'طابعة المطبخ', a4Printer: 'طابعة A4',
   tablets: 'الموبايل والتابلت', port: 'المنفذ', hostIp: 'عنوان الجهاز', guestOrders: 'طلب الزبون من الموبايل', guestOnline: 'طلب الزبون من باقة الموبايل', guestApproval: 'موافقة الكاشير على طلبات الباقة', dueAlertDays: 'أيام تنبيه السداد', expiryAlertDays: 'أيام تنبيه الصلاحية', wasteCharge: 'تحميل الهالك على الموظف', wasteBasis: 'أساس تحميل الهالك',
   wasteFirstPct: 'تحميل أول مرة %', wasteSecondPct: 'تحميل تاني مرة %', wasteThirdPct: 'تحميل تالت مرة %', countCharge: 'تحميل عجز الجرد', countReviewPct: 'نسبة مراجعة الجرد' };
@@ -184,6 +184,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   const moveStock = (ingredientId, qty, { orderId = null, purchaseId = null, invoiceId = null, batchId = null, wasteId = null } = {}) => {
     run('UPDATE ingredients SET stock = stock + ? WHERE id=?', qty, ingredientId);
     run('INSERT INTO stock_moves (order_id, purchase_id, ingredient_id, qty, at, invoice_id, batch_id, waste_id) VALUES (?,?,?,?,?,?,?,?)', orderId, purchaseId, ingredientId, qty, stamp(), invoiceId, batchId, wasteId);
+    if (qty > 0 && (invoiceId || purchaseId)) supply.received(ingredientId, invoiceId ? `invoice_id:${invoiceId}` : `purchase_id:${purchaseId}`);
   };
 
   const reverseMoves = (column, id) => {
@@ -191,6 +192,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       run('UPDATE ingredients SET stock = stock - ? WHERE id=?', m.qty, m.ingredient_id);
     }
     run(`DELETE FROM stock_moves WHERE ${column}=?`, id);
+    supply.returned(`${column}:${id}`);
   };
 
   // كل مبلغ دخل: أوردر إيه، بكام، إزاي، ومين سجّله
@@ -560,6 +562,8 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   const { audit } = require('./audit')({ all, get });
   const events = require('./events')({ all, get, run, log, fail, money, amountOf, stamp, localDate, tx: (fn) => tx(db, fn), user: () => user, can: (f) => can(f), METHODS, WALLETS, proof, currentShift, addPurchase: (a) => purchases.addPurchase(a), voidPurchase: (a) => handlers.voidPurchase[1](a) });
   const settingText = (v) => (v === undefined || v === '' ? 'فاضي' : v === '1' ? 'مفتوح / 1' : v === '0' ? 'مقفول / 0' : v);
+
+  const supply = require('./supply')({ all, get, run, log, fail, money, amountOf, stamp, localDate, tx: (fn) => tx(db, fn), user: () => user });
 
   // [الصلاحية, الدالة] — public من غير دخول
   const handlers = {
@@ -1157,7 +1161,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       return { reviewed: list.length };
     })],
     stock: ['accountant', () => all('SELECT * FROM ingredients ORDER BY name')],
-    saveIngredient: ['accountant', ({ id, stock, reorder_level, unit_cost }) => {
+    saveIngredient: ['accountant', ({ id, stock, reorder_level, unit_cost, min_order, supplier_id }) => tx(db, () => {
       const value = Number(stock);
       if (!Number.isFinite(value)) fail('الرصيد لازم يكون رقم');
       if (Math.abs(value) > 9999999) fail('الرصيد كبير قوي — أقصى رقم 9,999,999');
@@ -1167,7 +1171,8 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       if (cost > 9999999) fail('السعر كبير قوي — أقصى رقم 9,999,999');
       setCost(id, cost, 'manual');
       log('تعديل خامة', `${was.name}: رصيد ${was.stock} ← ${value}${was.unit_cost !== cost ? `، تكلفة الوحدة ${was.unit_cost} ← ${cost}` : ''}${was.reorder_level !== Number(reorder_level || 0) ? `، حد الطلب ${was.reorder_level} ← ${Number(reorder_level || 0)}` : ''}`);
-    }],
+      supply.rules(id, { min_order, supplier_id });
+    })],
     saveProduct: ['accountant', ({ id, name, name_en, category, price, active }) => {
       if (!String(name || '').trim()) fail('اكتب اسم المنتج');
       const row = [name.trim(), category || 'أخرى', amountOf(price, 'السعر'), active ? 1 : 0];
@@ -1261,6 +1266,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     }
     const unpaid = all("SELECT id, table_no FROM orders WHERE status='open' AND billed < datetime('now','localtime','-30 minutes')");
     if (unpaid.length) add(`billed-${unpaid.length}`, `حساب اتطبع من أكتر من نص ساعة ولسه متسجلش دفعه: ${unpaid.map((o) => (o.table_no ? `ترابيزة ${o.table_no}` : `#${o.id}`)).join('، ')}`);
+    if (on('orders')) for (const s of supply.dueToday()) add(`supply-${s.id ?? 0}-${localDate()}`, `النهارده ميعاد طلبية ${s.name}: ${s.items.length} صنف وصل لحد الطلب`);
     // مواعيد سداد الموردين: للمحاسب بس
     if (on('suppliers')) {
       const soon = new Map();
@@ -1304,8 +1310,8 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
 
   // كل تنبيه بيفتح الشاشة اللي منها بتتصلح المشكلة (التبويب والقسم الفرعي)
   const TARGETS = { leaves: ['hr', 'الإجازات'], payouts: ['payroll', 'قبض الشهر'], payout: ['drawer'], drawer: ['drawer'], old: ['pos'], billed: ['pos'], guest: ['pos'], stock: ['settings', 'المخزن'],
-    price: ['expenses'], ops: ['review'], hosp: ['pos'], hosprej: ['pos'], expiry: ['recipes', 'هالك وتواريخ صلاحية'], pricerev: ['purchases'], margin: ['recipes', 'الأسعار والمكسب'], pline: ['purchases'], close: ['reports', 'التقفيل اليومي'], due: ['suppliers'], printers: ['settings', 'الإيصال والطابعات'] };
-  const withTargets = (list) => list.map((a) => ({ ...a, go: TARGETS[a.key.split('-')[0]] || null }));
+    price: ['expenses'], ops: ['review'], hosp: ['pos'], hosprej: ['pos'], expiry: ['recipes', 'هالك وتواريخ صلاحية'], pricerev: ['purchases'], margin: ['recipes', 'الأسعار والمكسب'], pline: ['purchases'], close: ['reports', 'التقفيل اليومي'], due: ['suppliers'], supply: ['orders'], printers: ['settings', 'الإيصال والطابعات'] };
+  const withTargets = (list) => list.map((a) => ({ ...a, go: (a.key.startsWith('stock-') && on('orders') ? ['orders'] : TARGETS[a.key.split('-')[0]]) || null }));
 
   const asUser = (who, fn) => {
     const previous = user;
@@ -1316,6 +1322,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       user = previous;
     }
   };
+  Object.assign(handlers, supply.handlers);
   const extras = require('./extras')({ db, all, get, run, log, fail, stamp, localDate, currentShift, recipeOf, tx, asUser, hashPin, photos });
   Object.assign(handlers, extras.handlers);
   const inventory = require('./inventory')({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, user: () => user, setCost, photos });

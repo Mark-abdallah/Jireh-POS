@@ -221,6 +221,7 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
     deleteIngredient: ({ id }) => tx(db, () => {
       const ing = get('SELECT * FROM ingredients WHERE id=?', id) || fail('الخامة مش موجودة');
       if (get('SELECT 1 FROM recipes WHERE ingredient_id=?', id) || get('SELECT 1 FROM prep_items WHERE ingredient_id=?', id)) fail('الخامة دي داخلة في وصفة أو تحضير — شيلها منهم الأول');
+      if (get('SELECT 1 FROM supply_lines l JOIN supply_orders o ON o.id=l.order_id WHERE o.cancelled=0 AND l.received IS NULL AND l.ingredient_id=?', id)) fail('الخامة دي في طلبية مستنية توصل — الغي الطلبية الأول');
       if (get('SELECT 1 FROM preps WHERE ingredient_id=?', id)) fail('الخامة دي ليها تحضير — امسح التحضير الأول');
       if (get('SELECT 1 FROM stock_moves WHERE ingredient_id=?', id) || get('SELECT 1 FROM purchase_lines WHERE ingredient_id=?', id)) fail('الخامة دي اتحركت (بيع أو شراء) — مينفعش تتمسح');
       run('DELETE FROM ingredients WHERE id=?', id);
