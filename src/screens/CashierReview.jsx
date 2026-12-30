@@ -10,9 +10,15 @@ export default function CashierReview() {
   const [rows, setRows] = useState(null);
   const [picked, setPicked] = useState({});
   const [wallets, setWallets] = useState([]);
+  const [way, setWay] = useState('');
+  const [bare, setBare] = useState(false);
   const load = () => run(async () => { setRows(await call('cashierOps', { ...range, pending })); setWallets(await call('walletPayments', range)); setPicked({}); });
   useEffect(() => { load(); }, [range.from, range.to, pending]);
   if (!rows) return <Loader />;
+  const byWay = wallets.filter((w) => !way || w.method === way);
+  const shown = byWay.filter((w) => !bare || !w.photo);
+  const missing = byWay.filter((w) => !w.photo).length;
+  const sumOf = (f) => byWay.filter(f).reduce((t, w) => t + w.amount, 0);
   const open = rows.filter((r) => !r.reviewed_at);
   const ids = Object.keys(picked).filter((k) => picked[k]).map(Number);
   const review = (list) => run(async () => { await call('reviewOps', { ids: list }); toast(`اتراجع ${list.length} عملية`); load(); });
@@ -42,18 +48,22 @@ export default function CashierReview() {
         {!rows.length && <p>مفيش عمليات مستنية مراجعة</p>}
       </div>
       <div className="card">
-        <h2>مدفوعات إنستاباي وفودافون كاش</h2>
-        <p className="muted-line">كل دفعة بصورة الريسيت بتاعتها علشان تقارنها بالمحفظة. الإجمالي: {fmt(wallets.reduce((t, w) => t + w.amount, 0))} ج{wallets.some((w) => !w.photo) ? ` — ${wallets.filter((w) => !w.photo).length} من غير صورة` : ''}</p>
+        <h2>مدفوعات فيزا وإنستاباي وفودافون كاش</h2>
+        <p className="muted-line">كل دفعة داخلة أو خارجة بصورة إيصالها علشان تقارنها بالحساب. داخل: {fmt(sumOf((w) => w.amount > 0))} ج — خارج: {fmt(-sumOf((w) => w.amount < 0))} ج{missing ? ` — ${missing} من غير صورة` : ''}</p>
+        <div className="row">
+          <label className="field"><span>الطريقة</span><select value={way} onChange={(e) => setWay(e.target.value)}><option value="">الكل</option>{['فيزا', 'إنستاباي', 'فودافون كاش'].map((m) => <option key={m}>{m}</option>)}</select></label>
+          <label className="check"><input type="checkbox" checked={bare} onChange={(e) => setBare(e.target.checked)} /> اللي من غير صورة بس</label>
+        </div>
         <table>
-          <thead><tr><th>الوقت</th><th>أوردر</th><th>الكاشير</th><th>الطريقة</th><th>المبلغ</th><th>الريسيت</th></tr></thead>
+          <thead><tr><th>الوقت</th><th>البيان</th><th>سجّلها</th><th>الطريقة</th><th>المبلغ</th><th>الإيصال</th></tr></thead>
           <tbody>
-            {wallets.map((w) => (
-              <tr key={w.id}><td>{w.paid_at.slice(0, 16)}</td><td>{w.order_id ? `#${w.order_id}` : w.type}{w.table_no ? ` (ترابيزة ${w.table_no})` : ''}</td><td>{w.paid_by}</td><td>{w.method}</td><td><b>{fmt(w.amount)}</b></td>
+            {shown.map((w) => (
+              <tr key={w.id}><td>{w.paid_at.slice(0, 16)}</td><td>{w.order_id ? `أوردر #${w.order_id}` : w.type}{w.table_no ? ` (ترابيزة ${w.table_no})` : ''}</td><td>{w.paid_by}</td><td>{w.method}</td><td><b>{fmt(Math.abs(w.amount))}</b> <small>{w.amount < 0 ? 'خارج' : 'داخل'}</small></td>
                 <td>{w.photo ? <ProofView file={w.photo} label="صورة الريسيت" /> : <small className="warn">من غير صورة</small>}</td></tr>
             ))}
           </tbody>
         </table>
-        {!wallets.length && <p>مفيش مدفوعات محافظ في الفترة دي</p>}
+        {!shown.length && <p>مفيش مدفوعات إلكترونية بالاختيار ده</p>}
       </div>
     </div>
   );

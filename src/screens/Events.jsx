@@ -1,7 +1,7 @@
 // الحجوزات والمناسبات: حجز ترابيزات بوقت، والسعر بيتحسب لوحده من التسعيرة، والاتفاق في الملاحظات
 import { useEffect, useState } from 'react';
 import { Loader } from '../Logo';
-import { Field, Modal, ProofPhoto, ProofView, call, can, fmt, today, useUi, matches, simple } from '../ui';
+import { Field, Modal, ProofPhoto, ProofView, call, can, fmt, today, useUi, matches, simple, PayProof } from '../ui';
 
 const EMPTY = { kind: '', customer: '', phone: '', day: today(), time: '18:00', hours: '3', tables: [], guests: '', cake: false, food: false, span: '', decor: '', decorPrice: '', decorCost: '', fee: '', minPerson: '', note: '' };
 const span = (e) => `${e.starts_at.slice(0, 10)} — ${e.starts_at.slice(11)} لـ ${e.ends_at.slice(11)}`;
@@ -17,7 +17,7 @@ function PayFields({ label, value, onChange, methods, placeholder, photo = 'صو
         <Field label={label} type="number" min="0" step="any" value={value.amount} placeholder={placeholder} onChange={set('amount')} />
         <label className="field"><span>طريقة الدفع</span><select value={value.method} onChange={set('method')}>{methods.map((m) => <option key={m}>{m}</option>)}</select></label>
       </div>
-      {photo && Number(value.amount) > 0 && (always || value.method !== 'كاش') && <ProofPhoto value={value.photo} onChange={(p) => onChange({ ...value, photo: p })} label={photo} required={need && (always || value.method !== 'فيزا')} />}
+      {value.method !== 'كاش' ? <PayProof method={value.method} value={value.photo} onChange={(p) => onChange({ ...value, photo: p })} label={always ? `${photo} (${value.method})` : undefined} /> : always && Number(value.amount) > 0 && <ProofPhoto value={value.photo} onChange={(p) => onChange({ ...value, photo: p })} label={photo} required={need} />}
     </>
   );
 }
@@ -168,7 +168,7 @@ function MoneyForm({ data, event: e, setEvent, onClose }) {
           {open && e.deposit > 0 && can(user, 'discount') && !back && <button onClick={() => setBack({ ...NO_PAY, reason: '' })}>رد جزء من الديبوزيت من غير إلغاء الحجز</button>}
           {back && (
             <div className="event-fee">
-              <PayFields label="المبلغ المردود" value={back} onChange={setBack} methods={data.methods} photo={null} />
+              <PayFields label="المبلغ المردود" value={back} onChange={setBack} methods={data.methods} />
               <Field label="السبب" value={back.reason} onChange={(x) => setBack({ ...back, reason: x.target.value })} />
               <button className="danger" onClick={() => save('refundEventDeposit', { eventId: e.id, ...back }, 'اتسجل الرد')}>رد المبلغ</button>
             </div>
@@ -209,7 +209,7 @@ function CancelForm({ data, event: e, onDone, onClose }) {
   return (
     <Modal title={`إلغاء حجز ${e.customer}`} onClose={onClose}>
       <form onSubmit={(x) => { x.preventDefault(); run(async () => {
-        const r = await call('cancelEvent', { id: e.id, reason, refund: back.amount, method: back.method });
+        const r = await call('cancelEvent', { id: e.id, reason, refund: back.amount, method: back.method, photo: back.photo });
         toast('الحجز اتلغى والترابيزات فضيت');
         onDone();
         if (e.deposit > 0) call('print', { kind: 'booking', id: r.id }).catch((err) => toast(err.message, true));
@@ -219,7 +219,7 @@ function CancelForm({ data, event: e, onDone, onClose }) {
           <>
             <div className="line"><span>الديبوزيت المدفوع</span><b>{fmt(e.deposit)} ج</b></div>
             <p className="hint">{e.refund.why}: يرد {e.refund.pct}% = {fmt(e.refund.amount)} ج</p>
-            <PayFields label="هيترد للعميل" value={back} onChange={setBack} methods={data.methods} photo={null} />
+            <PayFields label="هيترد للعميل" value={back} onChange={setBack} methods={data.methods} />
             <div className="line"><span>هيفضل للكافيه (إيراد)</span><b>{fmt(kept)} ج</b></div>
             {!can(user, 'discount') && <p className="muted-line">أكتر من المبلغ ده محتاج حد معاه صلاحية الخصم</p>}
           </>

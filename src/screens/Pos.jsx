@@ -1,7 +1,7 @@
 import { Loader } from '../Logo';
 import { useEffect, useRef, useState } from 'react';
 import InvoiceView from '../InvoiceView';
-import { Modal, Field, ProofPhoto, call, can, fmt, useUi, matches } from '../ui';
+import { Modal, Field, PayProof, call, can, fmt, useUi, matches } from '../ui';
 import WasteForm from './Waste';
 import EventsForm from './Events';
 
@@ -119,6 +119,7 @@ function PayModal({ order, methods, rates, canDiscount, hospOpen, onDiscount, on
   const { run, user } = useUi();
   const [amounts, setAmounts] = useState({});
   const [proofs, setProofs] = useState({});
+  const [asked, setAsked] = useState({}); // الكود اتفتح لأنهي طريقة
   // ضيافة العاملين: رصيد كل موظف على قد أيام شغله
   const [staff, setStaff] = useState(null);
   const [events, setEvents] = useState(null); // الحجوزات اللي ممكن تتضاف على الفاتورة
@@ -159,9 +160,9 @@ function PayModal({ order, methods, rates, canDiscount, hospOpen, onDiscount, on
       {canDiscount && !picked && order.items.length > 0 && <button onClick={() => { setAmounts({}); onDiscount(); }}>{off > 0 ? 'تعديل الخصم' : 'الخصم'}</button>}
       {methods.map((m) => (
         <div className="pay-row" key={m}>
-          <button onClick={() => setAmounts({ [m]: String(total) })}>{m} (الكل)</button>
-          <input type="number" min="0" value={amounts[m] ?? ''} onChange={(e) => setAmounts({ ...amounts, [m]: e.target.value })} />
-          {m !== 'كاش' && Number(amounts[m]) > 0 && <ProofPhoto value={proofs[m]} onChange={(v) => setProofs({ ...proofs, [m]: v })} label={`صورة دفع ${m}`} required={['إنستاباي', 'فودافون كاش'].includes(m)} />}
+          <button onClick={() => { setAmounts({ [m]: String(total) }); if (total > 0) setAsked({ [m]: Date.now() }); }}>{m} (الكل)</button>
+          <input type="number" min="0" value={amounts[m] ?? ''} onChange={(e) => setAmounts({ ...amounts, [m]: e.target.value })} onBlur={(e) => { if (Number(e.target.value) > 0 && !asked[m]) setAsked({ ...asked, [m]: Date.now() }); }} />
+          {m !== 'كاش' && Number(amounts[m]) > 0 && <PayProof method={m} auto={asked[m] || false} value={proofs[m]} onChange={(v) => setProofs({ ...proofs, [m]: v })} />}
         </div>
       ))}
       <div className="total">{change ? `الباقي للعميل: ${fmt(change)} ج` : `المتبقي: ${fmt(rest)} ج`}</div>

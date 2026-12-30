@@ -1,6 +1,6 @@
 import { Loader } from '../Logo';
 import { useEffect, useState } from 'react';
-import { DueDate, Field, Modal, call, dueClass, dueText, fmt, useUi } from '../ui';
+import { DueDate, Field, Modal, call, dueClass, dueText, fmt, useUi, PayProof } from '../ui';
 
 export default function Suppliers() {
   const { run, toast, prompt } = useUi();
@@ -35,6 +35,7 @@ export default function Suppliers() {
         <select value={form.method} onChange={set('method')}>{data.methods.map((m) => <option key={m}>{m}</option>)}</select>
       </label>
       <label className="check"><input type="checkbox" checked={!!form.fromDrawer} onChange={(e) => setForm({ ...form, fromDrawer: e.target.checked })} /> الفلوس خرجت من درج الكاشير</label>
+      <PayProof method={form.method} value={form.photo} onChange={(photo) => setForm({ ...form, photo })} />
     </>
   );
 

@@ -1,7 +1,7 @@
 // الوصفات والتحضيرات والمرتبات والإيجارات — كلها للمحاسب بس
 const crypto = require('node:crypto');
 
-module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user, policy, can }) => {
+module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user, policy, can, payProof }) => {
   const required = (value, message) => String(value || '').trim() || fail(message);
   const monthOf = (value) => (/^\d{4}-\d{2}$/.test(value || '') ? value : fail('اختار الشهر'));
 
@@ -37,10 +37,10 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
     }
   }
 
-  const payExpense = ({ category, amount, method, supplier, note, fromDrawer }) => {
+  const payExpense = ({ category, amount, method, supplier, note, fromDrawer, photo }) => {
     if (!METHODS.includes(method)) fail('اختار طريقة الدفع');
-    const r = run('INSERT INTO expenses (category, kind, amount, method, supplier, note, shift_id, at, by, from_drawer) VALUES (?,?,?,?,?,?,?,?,?,?)',
-      category, 'ثابت', amount, method, supplier, note, currentShift().id, stamp(), user().name, fromDrawer ? 1 : 0);
+    const r = run('INSERT INTO expenses (category, kind, amount, method, supplier, note, shift_id, at, by, from_drawer, photo) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      category, 'ثابت', amount, method, supplier, note, currentShift().id, stamp(), user().name, fromDrawer ? 1 : 0, payProof(photo, method));
     return Number(r.lastInsertRowid);
   };
 
@@ -265,7 +265,7 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
         month: period,
       };
     },
-    addAdjustment: ({ employeeId, month, kind, amount, note, method, fromDrawer }) => tx(db, () => {
+    addAdjustment: ({ employeeId, month, kind, amount, note, method, fromDrawer, photo }) => tx(db, () => {
       const employee = get('SELECT * FROM employees WHERE id=? AND active=1', employeeId) || fail('اختار الموظف من القايمة الأول');
       if (!KINDS.includes(kind)) fail('اختار النوع');
       const period = monthOf(month);
@@ -281,7 +281,7 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
         }
       }
       const expenseId = kind === 'سلفة'
-        ? payExpense({ category: 'سلف', amount: value, method, supplier: employee.name, note: `${period} ${note || ''}`.trim(), fromDrawer })
+        ? payExpense({ category: 'سلف', amount: value, method, supplier: employee.name, note: `${period} ${note || ''}`.trim(), fromDrawer, photo })
         : null;
       if (kind === 'زيادة') {
         if (employee.base_salary + value > 9999999) fail('المرتب بعد الزيادة أكبر من 9,999,999');
@@ -331,7 +331,7 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
       run('UPDATE employees SET active=0 WHERE id=?', id);
       log('إيقاف موظف', String(id));
     },
-    paySalary: ({ employeeId, month, base, bonus, deductions, advance, method, note, fromDrawer }) => tx(db, () => {
+    paySalary: ({ employeeId, month, base, bonus, deductions, advance, method, note, fromDrawer, photo }) => tx(db, () => {
       const employee = get('SELECT * FROM employees WHERE id=? AND active=1', employeeId) || fail('اختار الموظف من القايمة الأول');
       const period = monthOf(month);
       if (salaryOf(employee.id, period)) fail('المرتب ده اتصرف قبل كده');
@@ -341,18 +341,18 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
       const [b, plus, minus, adv] = [base ?? employee.base_salary, bonus ?? money(sums['مكافأة']), deductions ?? money(sums['خصم'] + absenceCut), advance ?? money(sums['سلفة'])].map((v) => amountOf(v, 'المبلغ'));
       const net = money(b + plus - minus - adv);
       if (net <= 0) fail('صافي المرتب لازم يكون أكبر من صفر');
-      const expenseId = payExpense({ category: 'مرتبات', amount: net, method, supplier: employee.name, note: `${period} ${note || ''}`.trim(), fromDrawer });
+      const expenseId = payExpense({ category: 'مرتبات', amount: net, method, supplier: employee.name, note: `${period} ${note || ''}`.trim(), fromDrawer, photo });
       run('INSERT INTO salaries (employee_id, month, base, bonus, deductions, advance, net, note, expense_id) VALUES (?,?,?,?,?,?,?,?,?)',
         employee.id, period, b, plus, minus, adv, net, note || '', expenseId);
       log('صرف مرتب', `${employee.name} ${period}: ${net}`);
     }),
-    payRent: ({ title, landlord, month, amount, method, note, fromDrawer }) => tx(db, () => {
+    payRent: ({ title, landlord, month, amount, method, note, fromDrawer, photo }) => tx(db, () => {
       const name = required(title, 'اكتب بيان الإيجار');
       const period = monthOf(month);
       const value = amountOf(amount, 'المبلغ');
       if (!value) fail('اكتب المبلغ في خانة المبلغ — رقم أكبر من صفر');
       if (get('SELECT 1 FROM rents r JOIN expenses e ON e.id=r.expense_id WHERE e.voided=0 AND r.title=? AND r.month=?', name, period)) fail('الإيجار ده اتدفع قبل كده');
-      const expenseId = payExpense({ category: 'إيجار', amount: value, method, supplier: landlord || '', note: `${period} ${name}`, fromDrawer });
+      const expenseId = payExpense({ category: 'إيجار', amount: value, method, supplier: landlord || '', note: `${period} ${name}`, fromDrawer, photo });
       run('INSERT INTO rents (title, landlord, month, amount, note, expense_id) VALUES (?,?,?,?,?,?)', name, landlord || '', period, value, note || '', expenseId);
       log('دفع إيجار', `${name} ${period}: ${value}`);
     }),

@@ -367,6 +367,7 @@ tr.recount td { background: #fde8e4; }
 tr.checked td { background: #eef7ee; }
 /* صورة الريسيت من الموبايل */
 .snap-qr { text-align: center; }
+.snap-qr small { display: block; }
 .snap-qr img { width: 260px; max-width: 100%; }
 .snap { max-width: 480px; margin: 0 auto; padding: 16px; text-align: center; }
 .snap .big-camera { display: block; padding: 28px; margin: 16px 0; border-radius: 14px; background: #97432a; color: #fff; font-size: 22px; font-weight: bold; cursor: pointer; }
@@ -487,3 +488,13 @@ button.switch.on, button.switch.on:hover, table.data td button.switch.on, table.
 .waiter-calls b { font-size: 1.25em; }
 .call-waiter { width: 100%; margin: 4px 0 10px; }
 @media print { .waiter-calls { display: none !important; } }
+
+/* اختيار الصورة: كاميرا أو من الصور */
+.pick-two { display: flex; gap: 8px; }
+.pick-file { position: relative; flex: 1; display: block; text-align: center; padding: 12px; border: 1px solid var(--brand); border-radius: 12px; cursor: pointer; color: var(--brand); font-weight: 600; }
+.pick-two input { position: absolute; inset: 0; opacity: 0; width: 100%; min-height: 0; cursor: pointer; }
+.snap .big-camera.second { background: #fff; color: #97432a; border: 2px solid #97432a; font-size: 18px; padding: 18px; }
+
+/* من غير أسهم زيادة ونقصان في خانات الأرقام */
+input[type=number] { appearance: textfield; }
+input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { appearance: none; margin: 0; }

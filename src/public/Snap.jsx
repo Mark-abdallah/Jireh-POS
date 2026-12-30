@@ -25,6 +25,9 @@ export default function Snap({ token }) {
           <label className="big-camera">📷 صوّر الريسيت
             <input type="file" accept="image/*" capture="environment" onChange={pick} hidden />
           </label>
+          <label className="big-camera second">🖼️ اختار من صور الموبايل
+            <input type="file" accept="image/*" onChange={pick} hidden />
+          </label>
           {photo && <img className="proof-full" src={photo} alt="" />}
           {photo && <button className="primary big" disabled={state === 'busy'} onClick={send}>{state === 'busy' ? 'بيتبعت…' : 'ابعت الصورة'}</button>}
         </>

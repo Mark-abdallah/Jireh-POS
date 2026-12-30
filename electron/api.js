@@ -10,7 +10,6 @@ const ROLES = ['waiter', 'cashier', 'manager', 'accountant', 'owner', 'programme
 const SIDE_ROLES = ['hr'];
 const METHODS = ['كاش', 'فيزا', 'إنستاباي', 'فودافون كاش'];
 // المحافظ لازم صورة الريسيت (لو إعداد الصور شغال)
-const WALLETS = ['إنستاباي', 'فودافون كاش'];
 
 const SPECIAL = 'اسبيشيال';
 
@@ -37,7 +36,7 @@ function amountOf(value, label) {
 }
 
 const SETTING_LABELS = { orderCycleDays: 'طلبية الموردين تكفي كام يوم', generalOrderDay: 'يوم طلبية التوريد العام', serviceOn: 'الخدمة', serviceRate: 'نسبة الخدمة', serviceTakeaway: 'الخدمة على التيك أواي', taxOn: 'الضريبة', taxRate: 'نسبة الضريبة', taxOnService: 'الضريبة على الخدمة', eventTaxed: 'الخدمة والضريبة على رسوم الحجز',
-  requirePhotos: 'صور الإثبات إجبارية', tableCount: 'عدد الترابيزات', cafeName: 'اسم الكافيه', footer: 'آخر الإيصال', footerEn: 'آخر الإيصال (إنجليزي)', width: 'عرض الورق', cashierPrinter: 'طابعة الكاشير', kitchenPrinter: 'طابعة المطبخ', a4Printer: 'طابعة A4',
+  requirePhotos: 'صور الإثبات إجبارية', payPhotos: 'صورة كل دفع إلكتروني إجبارية', tableCount: 'عدد الترابيزات', cafeName: 'اسم الكافيه', footer: 'آخر الإيصال', footerEn: 'آخر الإيصال (إنجليزي)', width: 'عرض الورق', cashierPrinter: 'طابعة الكاشير', kitchenPrinter: 'طابعة المطبخ', a4Printer: 'طابعة A4',
   tablets: 'الموبايل والتابلت', port: 'المنفذ', hostIp: 'عنوان الجهاز', guestOrders: 'طلب الزبون من الموبايل', guestOnline: 'طلب الزبون من باقة الموبايل', guestRing: 'رنة أوردر الترابيزة', waiterRing: 'رنة موبايل الويتر', guestApproval: 'موافقة الكاشير على طلبات الباقة', dueAlertDays: 'أيام تنبيه السداد', expiryAlertDays: 'أيام تنبيه الصلاحية', wasteCharge: 'تحميل الهالك على الموظف', wasteBasis: 'أساس تحميل الهالك',
   wasteFirstPct: 'تحميل أول مرة %', wasteSecondPct: 'تحميل تاني مرة %', wasteThirdPct: 'تحميل تالت مرة %', countCharge: 'تحميل عجز الجرد', countReviewPct: 'نسبة مراجعة الجرد' };
 
@@ -65,6 +64,14 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     const data = String(photo);
     if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(data) || data.length > 900000) fail('الصورة مش صالحة — صوّرها تاني');
     return photos.save(data, { folder: 'proofs', label: kind }) || 'photo.jpg';
+  };
+
+  // أي فلوس بتتحول (فيزا / إنستاباي / فودافون كاش) داخلة أو خارجة: لازم صورتها علشان المراجعة. الإعداد ماشي مع صور المصروفات لحد ما يتحدد لوحده
+  const payProof = (photo, method, kind = 'payment') => {
+    if (method === 'كاش' || method === 'آجل') return null;
+    const s = Object.fromEntries(all("SELECT key, value FROM settings WHERE key IN ('payPhotos','requirePhotos')").map((r) => [r.key, r.value]));
+    if (!photo && (s.payPhotos || s.requirePhotos) !== '0') fail(`لازم صورة إيصال ${method} — افتح الكود وصوّرها من الموبايل أو اختارها من الجهاز`);
+    return proof(photo, kind, false);
   };
 
   const slots = new Map();
@@ -197,10 +204,10 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
 
   // كل مبلغ دخل: أوردر إيه، بكام، إزاي، ومين سجّله
   // الفلوس اللي بتتدفع لمورد بتتسجل في المشتريات علشان تظهر في الدرج والتقارير
-  const supplierExpense = (item, amount, method, supplier, note, fromDrawer) => {
+  const supplierExpense = (item, amount, method, supplier, note, fromDrawer, photo) => {
     if (!METHODS.includes(method)) fail('اختار طريقة الدفع');
-    return Number(run('INSERT INTO expenses (category, kind, amount, method, supplier, note, is_purchase, shift_id, at, by, from_drawer) VALUES (?,?,?,?,?,?,1,?,?,?,?)',
-      item, 'مشتريات', amount, method, supplier, note || '', currentShift().id, stamp(), user.name, fromDrawer ? 1 : 0).lastInsertRowid);
+    return Number(run('INSERT INTO expenses (category, kind, amount, method, supplier, note, is_purchase, shift_id, at, by, from_drawer, photo) VALUES (?,?,?,?,?,?,1,?,?,?,?,?)',
+      item, 'مشتريات', amount, method, supplier, note || '', currentShift().id, stamp(), user.name, fromDrawer ? 1 : 0, payProof(photo, method)).lastInsertRowid);
   };
 
   // مشتريات كاش باسم مورد من القائمة: تظهر كمان في كشف حسابه
@@ -253,7 +260,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   }
   const supplierOwed = (id) => money(get('SELECT COALESCE(SUM(t.total - CASE WHEN e.voided=1 THEN 0 ELSE t.paid END), 0) AS v FROM supplier_txns t LEFT JOIN expenses e ON e.id=t.expense_id WHERE t.voided=0 AND t.supplier_id=?', id).v);
 
-  function supplierInvoice({ supplierId, ingredientId, item, qty, total, terms, paid, method, fromDrawer, note, dueOn }) {
+  function supplierInvoice({ supplierId, ingredientId, item, qty, total, terms, paid, method, fromDrawer, note, dueOn, photo }) {
     const supplier = get('SELECT * FROM suppliers WHERE id=?', supplierId) || fail('اختار المورد من القايمة الأول');
     const value = amountOf(total, 'قيمة الفاتورة');
     if (!value) fail('اكتب قيمة الفاتورة');
@@ -266,7 +273,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     if (ing && !quantity) fail('اكتب الكمية — رقم أكبر من صفر');
     const label = ing?.name ?? String(item || '').trim();
     if (!label) fail('اكتب اسم المشتريات');
-    const expenseId = now ? supplierExpense(label, now, method, supplier.name, note, fromDrawer) : null;
+    const expenseId = now ? supplierExpense(label, now, method, supplier.name, note, fromDrawer, photo) : null;
     const r = run('INSERT INTO supplier_txns (supplier_id, item, qty, total, paid, method, expense_id, note, at, by, due_on) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
       supplier.id, label, quantity, value, now, now ? method : '', expenseId, note || '', stamp(), user.name, due);
     if (ing) {
@@ -560,7 +567,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   const alertDays = () => { const v = settingsObject().dueAlertDays; return v === undefined || v === '' ? 3 : Number(v); };
 
   const { audit } = require('./audit')({ all, get });
-  const events = require('./events')({ all, get, run, log, fail, money, amountOf, stamp, localDate, tx: (fn) => tx(db, fn), user: () => user, can: (f) => can(f), METHODS, WALLETS, proof, currentShift, addPurchase: (a) => purchases.addPurchase(a), voidPurchase: (a) => handlers.voidPurchase[1](a) });
+  const events = require('./events')({ all, get, run, log, fail, money, amountOf, stamp, localDate, tx: (fn) => tx(db, fn), user: () => user, can: (f) => can(f), METHODS, payProof, currentShift, addPurchase: (a) => purchases.addPurchase(a), voidPurchase: (a) => handlers.voidPurchase[1](a) });
   const settingText = (v) => (v === undefined || v === '' ? 'فاضي' : v === '1' ? 'مفتوح / 1' : v === '0' ? 'مقفول / 0' : v);
 
   const supply = require('./supply')({ all, get, run, log, fail, money, amountOf, stamp, localDate, tx: (fn) => tx(db, fn), user: () => user });
@@ -720,7 +727,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
         run('UPDATE order_items SET cost=? WHERE id=?', money(itemCost), item.id);
         cost += money(itemCost); // علشان تكلفة الأوردر تساوي مجموع أصنافه بالظبط
       }
-      for (const p of lines) run('INSERT INTO payments (order_id, method, amount, photo) VALUES (?,?,?,?)', orderId, p.method, p.amount, p.method === 'كاش' ? null : proof(p.photo, 'payment', WALLETS.includes(p.method)));
+      for (const p of lines) run('INSERT INTO payments (order_id, method, amount, photo) VALUES (?,?,?,?)', orderId, p.method, p.amount, payProof(p.photo, p.method));
       run("UPDATE orders SET status='paid', paid_at=?, subtotal=?, discount=?, hospitality=?, service=?, tax=?, event_fee=?, total=?, cost=?, shift_id=?, paid_by=? WHERE id=?",
         stamp(), order.subtotal, disc, covered, service, tax, fee, total, money(cost), currentShift().id, user.name, orderId);
       run('UPDATE orders SET deposit=? WHERE id=?', deposit, orderId);
@@ -878,13 +885,13 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       }
       log('تعديل فاتورة مورد', `#${id} ${before} ← ${label}: ${value}${due ? ` — السداد ${due}` : ''}`);
     })],
-    paySupplier: ['accountant', ({ supplierId, amount, method, fromDrawer, note }) => tx(db, () => {
+    paySupplier: ['accountant', ({ supplierId, amount, method, fromDrawer, note, photo }) => tx(db, () => {
       const supplier = get('SELECT * FROM suppliers WHERE id=?', supplierId) || fail('اختار المورد من القايمة الأول');
       const value = amountOf(amount, 'المبلغ');
       if (!value) fail('اكتب المبلغ في خانة المبلغ — رقم أكبر من صفر');
       const owed = supplierOwed(supplier.id);
       if (value > owed) fail(`الباقي للمورد ${owed} ج بس`);
-      const expenseId = supplierExpense('دفعة لمورد', value, method, supplier.name, note, fromDrawer);
+      const expenseId = supplierExpense('دفعة لمورد', value, method, supplier.name, note, fromDrawer, photo);
       run('INSERT INTO supplier_txns (supplier_id, item, total, paid, method, expense_id, note, at, by) VALUES (?,?,0,?,?,?,?,?,?)',
         supplier.id, 'دفعة', value, method, expenseId, note || '', stamp(), user.name);
       log('دفع لمورد', `${supplier.name}: ${value} (${method})`);
@@ -912,7 +919,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       
     })],
     addExpense: ['accountant', ({ category, amount, method, supplier, note, isPurchase, ingredientId, qty, dueOn, photo }) => tx(db, () => {
-      const file = proof(photo, 'expense');
+      const file = payProof(photo, method, 'expense') || proof(photo, 'expense');
       if (method === 'آجل') {
         if (!isPurchase) fail('الآجل للمشتريات بس');
         const from = get('SELECT id FROM suppliers WHERE name=?', supplier || '') || fail('اختار المورد من القائمة علشان الآجل');
@@ -1128,7 +1135,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
         const payments = all('SELECT method, amount, photo FROM payments WHERE order_id=? ORDER BY id', o.id);
         return { ...o, items: items.map((i) => `${i.name} × ${i.qty}`).join('، '), payments };
       });
-      const expenses = all(`SELECT e.at, e.category, e.amount, e.method, e.supplier, e.note, e.is_purchase, e.by, e.from_drawer, COALESCE(e.photo, p.photo) AS photo
+      const expenses = all(`SELECT e.at, e.category, e.amount, e.method, e.supplier, e.note, e.is_purchase, e.by, e.from_drawer, COALESCE(e.photo, p.photo) AS photo, CASE WHEN e.photo<>p.photo THEN p.photo END AS invoice
         FROM expenses e JOIN shifts s ON s.id=e.shift_id LEFT JOIN purchases p ON p.id=e.purchase_ref WHERE e.voided=0 AND s.business_date BETWEEN ? AND ? ORDER BY e.at`, from, to);
       const products = all(`SELECT i.name, SUM(i.qty) AS qty, SUM(i.price*i.qty) AS sales FROM order_items i JOIN orders o ON o.id=i.order_id JOIN shifts s ON s.id=o.shift_id
         WHERE o.status='paid' AND s.business_date BETWEEN ? AND ? GROUP BY i.name ORDER BY qty DESC`, from, to);
@@ -1136,22 +1143,25 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       return { from, to, methods: METHODS, orders, expenses, products, deposits };
     }],
     // صورة من الموبايل: الكاشير بيفتح كود، والموبايل بيصوّر ويبعت الصورة على نفس الكود
-    photoSlot: ['cashier', () => {
+    photoSlot: [['waiter', 'hr'], () => {
       for (const [k, v] of slots) if (Date.now() - v.at > SLOT_LIFE) slots.delete(k);
       const token = crypto.randomBytes(12).toString('hex');
       slots.set(token, { at: Date.now(), photo: null });
       return { token };
     }],
-    slotPhoto: ['cashier', ({ token }) => {
+    slotPhoto: [['waiter', 'hr'], ({ token }) => {
       const s = slots.get(String(token || ''));
       if (!s || Date.now() - s.at > SLOT_LIFE) fail('الكود انتهى — افتحه تاني');
       if (s.photo) slots.delete(String(token));
       return { photo: s.photo };
     }],
-    // مدفوعات المحافظ (إنستاباي وفودافون كاش) بصورها علشان تتراجع
+    // كل الفلوس الإلكترونية (فيزا وإنستاباي وفودافون كاش) داخلة وخارجة بصورها علشان تتراجع. الخارج بالسالب
     walletPayments: ['accountant', ({ from, to }) => all(`SELECT p.id, p.order_id, p.method, p.amount, p.photo, o.paid_at, o.paid_by, o.table_no, o.type FROM payments p JOIN orders o ON o.id=p.order_id
-      WHERE o.status='paid' AND p.method IN ('إنستاباي','فودافون كاش') AND substr(o.paid_at,1,10) BETWEEN ? AND ?
-      UNION ALL SELECT 'd' || d.id, NULL, d.method, d.amount, d.photo, d.at, d.by, NULL, 'ديبوزيت حجز ' || e.customer ${DEPOSITS} AND d.method IN ('إنستاباي','فودافون كاش') AND substr(d.at,1,10) BETWEEN ? AND ? ORDER BY 6 DESC`, from, to, from, to)],
+      WHERE o.status='paid' AND p.method<>'كاش' AND p.amount>0 AND substr(o.paid_at,1,10) BETWEEN ? AND ?
+      UNION ALL SELECT 'd' || d.id, NULL, d.method, d.amount, d.photo, d.at, d.by, NULL, 'ديبوزيت حجز ' || e.customer ${DEPOSITS} AND d.method<>'كاش' AND substr(d.at,1,10) BETWEEN ? AND ?
+      UNION ALL SELECT 'e' || x.id, NULL, x.method, -x.amount, COALESCE(x.photo, u.photo), x.at, x.by, NULL, x.category || CASE WHEN COALESCE(x.supplier,'')<>'' THEN ' — ' || x.supplier ELSE '' END
+        FROM expenses x LEFT JOIN purchases u ON u.id=x.purchase_ref WHERE x.voided=0 AND x.method NOT IN ('كاش','آجل') AND substr(x.at,1,10) BETWEEN ? AND ? ${can('payroll_view') ? '' : "AND x.category NOT IN ('مرتبات','سلف')"}
+      ORDER BY 6 DESC`, from, to, from, to, from, to)],
     // الكاشير بيعمل العمليات كلها، والمحاسب أو صاحب الكافيه بيراجعها (البيع العادي والدخول مش محتاجين مراجعة)
     cashierOps: ['accountant', ({ from, to, pending = true } = {}) => all(`SELECT a.* FROM audit_log a ${OPS_WHERE} AND substr(a.at,1,10) BETWEEN ? AND ? AND (? = 0 OR a.reviewed_at IS NULL) ORDER BY a.id DESC LIMIT 1000`, from || '2000-01-01', to || '2999-12-31', pending ? 1 : 0)],
     reviewOps: ['accountant', ({ ids }) => tx(db, () => {
@@ -1208,7 +1218,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       for (const key of ['serviceRate', 'taxRate']) if (key in values && values[key] !== '' && !(Number(values[key]) >= 0 && Number(values[key]) <= 100)) fail('النسبة من 0 لـ 100');
       if ('guestRing' in values && !['0', '1', '2', '3'].includes(String(values.guestRing))) fail('اختار الرنة من القايمة');
       if ('dueAlertDays' in values && !(Number.isInteger(Number(values.dueAlertDays)) && Number(values.dueAlertDays) >= 0 && Number(values.dueAlertDays) <= 60)) fail('أيام التنبيه من 0 لـ 60');
-      for (const key of ['dueAlertDays', 'guestOrders', 'guestOnline', 'guestApproval', 'guestRing', 'waiterRing', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'footerEn', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount', 'serviceOn', 'serviceRate', 'serviceTakeaway', 'taxOn', 'taxRate', 'taxOnService', 'requirePhotos', 'wasteCharge', 'wasteBasis', 'wasteFirstPct', 'wasteSecondPct', 'wasteThirdPct', 'expiryAlertDays', 'countCharge', 'countReviewPct', 'eventTaxed']) {
+      for (const key of ['dueAlertDays', 'guestOrders', 'guestOnline', 'guestApproval', 'guestRing', 'waiterRing', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'footerEn', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount', 'serviceOn', 'serviceRate', 'serviceTakeaway', 'taxOn', 'taxRate', 'taxOnService', 'requirePhotos', 'payPhotos', 'wasteCharge', 'wasteBasis', 'wasteFirstPct', 'wasteSecondPct', 'wasteThirdPct', 'expiryAlertDays', 'countCharge', 'countReviewPct', 'eventTaxed']) {
         if (key in values) run('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(values[key] ?? ''));
       }
       const now = settingsObject();
@@ -1219,8 +1229,8 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
 
   Object.assign(handlers, events.handlers);
   const policy = require('./policy')({ get, run, fail });
-  Object.assign(handlers, require('./back-office')({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, policy, can }));
-  const purchases = require('./purchases')({ db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, isBoss: () => can('expenses'), can, policy, setCost, proof });
+  Object.assign(handlers, require('./back-office')({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, policy, can, payProof }));
+  const purchases = require('./purchases')({ db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, isBoss: () => can('expenses'), can, policy, setCost, proof, payProof });
   Object.assign(handlers, purchases.handlers);
 
   // تنبيهات الحاجات الغلط

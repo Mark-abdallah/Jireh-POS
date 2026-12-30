@@ -3,7 +3,7 @@
 const GENERAL = 'مورد عام';
 // سعر الوحدة لو بعد عن آخر سعر بأكتر من كده يبقى غالباً الكمية أو المبلغ غلط
 
-module.exports = ({ db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user, isBoss, can, policy, setCost, proof }) => {
+module.exports = ({ db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user, isBoss, can, policy, setCost, proof, payProof }) => {
   const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
 
   function parseLines(lines) {
@@ -69,6 +69,8 @@ module.exports = ({ db, all, get, run, log, fail, amountOf, money, stamp, localD
   function addPurchase(args) {
     const { general, supplier, parsed, total, gross, discount, paid, paidTotal, credit } = review(args);
     const photo = proof(args.photo, 'purchase');
+    // صورة كل تحويل لوحدها، ولو هي نفس صورة الفاتورة مبتتحفظش مرتين
+    const slip = (method) => (photo && args.proofs?.[method] === args.photo && method !== 'كاش' ? photo : payProof(args.proofs?.[method], method));
     const name = general ? (String(args.storeName || '').trim() ? `${GENERAL} — ${String(args.storeName).trim()}` : GENERAL) : supplier.name;
     const shift = currentShift();
     const note = String(args.note || '').trim();
@@ -90,9 +92,9 @@ module.exports = ({ db, all, get, run, log, fail, amountOf, money, stamp, localD
     // كل طريقة دفع بتتسجل مصروف لوحدها علشان الدرج والتقارير
     const fromDrawer = args.fromDrawer !== false;
     for (const p of paid) {
-      run(`INSERT INTO expenses (category, kind, amount, method, supplier, note, is_purchase, shift_id, at, by, from_drawer, purchase_ref)
-        VALUES (?,?,?,?,?,?,1,?,?,?,?,?)`, `فاتورة مشتريات #${id}`, 'مشتريات', p.amount, p.method, name, note, shift.id, stamp(), user().name,
-      p.method === 'كاش' && fromDrawer ? 1 : 0, id);
+      run(`INSERT INTO expenses (category, kind, amount, method, supplier, note, is_purchase, shift_id, at, by, from_drawer, purchase_ref, photo)
+        VALUES (?,?,?,?,?,?,1,?,?,?,?,?,?)`, `فاتورة مشتريات #${id}`, 'مشتريات', p.amount, p.method, name, note, shift.id, stamp(), user().name,
+      p.method === 'كاش' && fromDrawer ? 1 : 0, id, slip(p.method));
     }
     if (supplier) {
       run('INSERT INTO supplier_txns (supplier_id, item, qty, total, paid, method, note, at, by, due_on, purchase_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)',

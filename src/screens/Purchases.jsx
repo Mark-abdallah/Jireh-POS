@@ -1,7 +1,7 @@
 // فاتورة مشتريات بأكتر من صنف: كل خامة بوحدتها زي ما متكودة، ومراجعة الإجمالي، والدفع كاش أو إلكتروني أو آجل أو جزء وجزء
 import { Loader } from '../Logo';
 import { Fragment, useEffect, useState } from 'react';
-import { DueDate, Field, ProofPhoto, ProofView, call, can, fmt, useUi } from '../ui';
+import { DueDate, Field, ProofPhoto, ProofView, call, can, fmt, useUi, PayProof } from '../ui';
 
 const LINE = { ingredientId: '', item: '', unit: '', qty: '', total: '' };
 const round = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -18,6 +18,8 @@ export default function Purchases() {
   const [step, setStep] = useState('items'); // items → review
   const [paper, setPaper] = useState('');
   const [amounts, setAmounts] = useState({});
+  const [proofs, setProofs] = useState({}); // صورة كل تحويل
+  const [asked, setAsked] = useState({});
   const [dueOn, setDueOn] = useState('');
   const [fromDrawer, setFromDrawer] = useState(true);
   const [note, setNote] = useState('');
@@ -54,7 +56,7 @@ export default function Purchases() {
   const odd = lines.map(check).filter((c) => c?.odd).length;
 
   const reset = () => {
-    setSupplierId(''); setStoreName(''); setLines([{ ...LINE }]); setStep('items'); setPaper(''); setAmounts({}); setDueOn(''); setNote(''); setFromDrawer(true); setDiscount(''); setPhoto('');
+    setSupplierId(''); setStoreName(''); setLines([{ ...LINE }]); setStep('items'); setPaper(''); setAmounts({}); setProofs({}); setAsked({}); setDueOn(''); setNote(''); setFromDrawer(true); setDiscount(''); setPhoto('');
   };
   const toReview = () => {
     const filled = lines.filter((l) => l.ingredientId || l.item || l.total);
@@ -71,7 +73,7 @@ export default function Purchases() {
   const save = () => run(async () => {
     const payload = {
       supplierId: Number(supplierId) || null, storeName, note, invoiceTotal: paper, dueOn, fromDrawer, discount: Number(discount) || 0, photo,
-      payments: amounts,
+      payments: amounts, proofs,
       lines: lines.map((l) => ({ ingredientId: Number(l.ingredientId) || null, item: l.item, unit: l.unit, qty: l.qty, total: l.total })),
     };
     const done = await call('addPurchase', payload);
@@ -162,8 +164,9 @@ export default function Purchases() {
             <h3>الدفع</h3>
             {data.methods.map((m) => (
               <div className="pay-row" key={m}>
-                <button onClick={() => setAmounts({ [m]: String(total) })}>{m} (الكل)</button>
-                <input type="number" min="0" step="any" value={amounts[m] ?? ''} onChange={(e) => setAmounts({ ...amounts, [m]: e.target.value })} />
+                <button onClick={() => { setAmounts({ [m]: String(total) }); setAsked({ [m]: Date.now() }); }}>{m} (الكل)</button>
+                <input type="number" min="0" step="any" value={amounts[m] ?? ''} onChange={(e) => setAmounts({ ...amounts, [m]: e.target.value })} onBlur={(e) => { if (Number(e.target.value) > 0 && !asked[m]) setAsked({ ...asked, [m]: Date.now() }); }} />
+                {Number(amounts[m]) > 0 && <PayProof method={m} auto={asked[m] || false} value={proofs[m]} onChange={(v) => setProofs({ ...proofs, [m]: v })} />}
               </div>
             ))}
             <div className={`total${credit < 0 ? ' warn' : ''}`}>

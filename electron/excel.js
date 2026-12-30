@@ -255,6 +255,7 @@ async function exportSales(data, file, readPhoto) {
   data.expenses.forEach((e) => {
     const row = we.addRow([e.at, e.is_purchase ? 'مشتريات' : 'مصروف', e.category, e.amount, e.method, e.from_drawer ? 'أيوه' : '', e.supplier || '', e.note || '', e.by || '']);
     picture(we, e.photo, row.number, 10);
+    picture(we, e.invoice, row.number, 11);
   });
   if (data.expenses.length) sum(we, 2, data.expenses.length + 1, [4], 'الإجمالي');
   const wd = sheet('ديبوزيت الحجوزات', ['الوقت', 'رقم الحجز', 'المناسبة', 'صاحب الحجز', 'المبلغ (بالسالب = اترد)', 'الدفع', 'بواسطة', 'ملاحظة', 'الصورة'], [17, 10, 16, 20, 16, 12, 12, 28, 18]);

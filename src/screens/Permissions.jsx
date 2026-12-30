@@ -8,7 +8,7 @@ const ROLES = ['accountant', 'hr', 'manager', 'cashier', 'waiter'];
 
 // إعدادات كل مجموعة: [المفتاح، الاسم، النوع، القيمة لو لسه متحددتش]
 const SETTINGS = {
-  sell: [['serviceOn', 'شغّل الخدمة', 'flag', '0'], ['serviceRate', 'نسبة الخدمة %', 'number', ''], ['serviceTakeaway', 'الخدمة على التيك أواي', 'flag', '0'], ['taxOn', 'شغّل الضريبة', 'flag', '0'], ['taxRate', 'نسبة الضريبة %', 'number', ''], ['taxOnService', 'الضريبة تتحسب على المبلغ + الخدمة', 'flag', '1'], ['tableCount', 'عدد ترابيزات الصالة', 'number', '20']],
+  sell: [['payPhotos', 'لازم صورة إيصال مع كل دفع فيزا أو إنستاباي أو فودافون كاش', 'flag', '1'], ['serviceOn', 'شغّل الخدمة', 'flag', '0'], ['serviceRate', 'نسبة الخدمة %', 'number', ''], ['serviceTakeaway', 'الخدمة على التيك أواي', 'flag', '0'], ['taxOn', 'شغّل الضريبة', 'flag', '0'], ['taxRate', 'نسبة الضريبة %', 'number', ''], ['taxOnService', 'الضريبة تتحسب على المبلغ + الخدمة', 'flag', '1'], ['tableCount', 'عدد ترابيزات الصالة', 'number', '20']],
   events: [['eventTaxed', 'الخدمة والضريبة تتحسب على رسوم الحجوزات والمناسبات كمان', 'flag', '0']],
   buy: [['requirePhotos', 'لازم صورة الفاتورة أو الإيصال مع كل مصروف ومشتريات', 'flag', '1'], ['dueAlertDays', 'تنبيه سداد الموردين قبلها بكام يوم', 'number', '3']],
   stock: [['wasteCharge', 'تحميل الهالك على الموظف', 'flag', '0'], ['wasteFirstPct', 'أول مرة (% من الأساس)', 'number', '0'], ['wasteSecondPct', 'تاني مرة (%)', 'number', '50'], ['wasteThirdPct', 'تالت مرة وأكتر (%)', 'number', '100'], ['countCharge', 'عجز الجرد يتحمّل على الباريستا', 'flag', '1'], ['countReviewPct', 'الجرد: فرق أكبر من كام % لازم يتعد تاني', 'number', '20'], ['expiryAlertDays', 'تنبيه الصلاحية قبلها بكام يوم', 'number', '7']],
@@ -48,7 +48,7 @@ export default function Permissions({ screens = [], tabs = [], onGo, reload }) {
   const [open, setOpen] = useState('sell');
   const load = () => run(async () => {
     const [d, s] = [await call('permissions'), await call('settings')];
-    const now = { roles: d.roles, custom: d.custom || {}, closed: d.closed, hidden: d.hidden, settings: Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, s[k] ?? DEFAULTS[k]])) };
+    const now = { roles: d.roles, custom: d.custom || {}, closed: d.closed, hidden: d.hidden, settings: Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, (k === 'payPhotos' ? s.payPhotos || s.requirePhotos : s[k]) ?? DEFAULTS[k]])) };
     setData(d);
     setForm(now);
     setStart(now);

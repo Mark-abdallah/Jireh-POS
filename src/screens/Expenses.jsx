@@ -1,6 +1,6 @@
 import { Loader } from '../Logo';
 import { useEffect, useState } from 'react';
-import { DueDate, SupplierSelect, Field, ProofPhoto, ProofView, call, can, fmt, useUi } from '../ui';
+import { DueDate, SupplierSelect, Field, ProofPhoto, ProofView, call, can, fmt, useUi, PayProof } from '../ui';
 
 const EMPTY = { isPurchase: false, category: '', ingredientId: '', qty: '', amount: '', method: 'كاش', supplier: '', note: '', dueOn: '', photo: '' };
 
@@ -60,7 +60,9 @@ export default function Expenses() {
         {form.method === 'آجل' && <DueDate value={form.dueOn} onChange={(dueOn) => setForm({ ...form, dueOn })} />}
         {form.method === 'آجل' && <p><small>الآجل مبيطلعش فلوس دلوقتي — بيتسجل على حساب المورد في صفحة الموردين ويجيلك تنبيه قبل ميعاده.</small></p>}
         <Field label="ملاحظة" value={form.note} onChange={set('note')} />
-        <ProofPhoto value={form.photo} onChange={(photo) => setForm({ ...form, photo })} label="صورة الفاتورة / الإيصال" required />
+        {['كاش', 'آجل'].includes(form.method)
+          ? <ProofPhoto value={form.photo} onChange={(photo) => setForm({ ...form, photo })} label="صورة الفاتورة / الإيصال" required />
+          : <PayProof method={form.method} value={form.photo} onChange={(photo) => setForm({ ...form, photo })} />}
         <button className="primary">تسجيل</button>
       </form>
       <div className="card">

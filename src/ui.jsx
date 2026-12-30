@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 
 // toast / ask (بديل prompt اللي مش شغال في Electron)
 export const Ui = createContext(null);
@@ -18,6 +18,34 @@ export function arabicError(e) {
 
 // رسايل الخانات الناقصة أو الغلط: بتقول اسم الخانة والغلط فين بدل رسالة ويندوز الإنجليزي
 const fieldName = (el) => (el.closest('label')?.querySelector('span')?.textContent || el.placeholder || el.getAttribute('aria-label') || '').replace(/[*:]/g, '').trim();
+// خانات الأرقام: أرقام بس (العربي بيتحول لإنجليزي)، ومن غير ما الرقم يتغير بسكرول الماوس أو الأسهم
+const isNumber = (el) => el instanceof HTMLInputElement && el.type === 'number';
+export function numbersOnly() {
+  document.addEventListener('beforeinput', (event) => {
+    const el = event.target;
+    if (!isNumber(el) || !event.data || event.isComposing) return;
+    // فاصلة الآلاف بتتشال (1,500 = 1500) علشان متتقريش قروش
+    const text = event.data.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+      .replace(/٫/g, '.').replace(/[,،٬]/g, '').trim();
+    // السالب بس في الخانات اللي مالهاش حد أدنى (زي رصيد المخزن)
+    const valid = (el.min === '' || Number(el.min) < 0 ? /^-?[\d.]*$/ : /^[\d.]*$/).test(text) && (text.match(/\./g) || []).length <= 1;
+    if (valid && text === event.data) return;
+    event.preventDefault();
+    if (valid && text) document.execCommand('insertText', false, text);
+  }, true);
+  document.addEventListener('keydown', (event) => {
+    if (isNumber(event.target) && ['ArrowUp', 'ArrowDown'].includes(event.key)) event.preventDefault();
+  }, true);
+  // الصفحة بتتحرك عادي، والرقم بيفضل زي ما هو
+  document.addEventListener('wheel', (event) => {
+    if (!isNumber(event.target) || event.ctrlKey || document.activeElement !== event.target) return;
+    event.preventDefault();
+    let box = event.target.parentElement;
+    while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    (box || document.scrollingElement).scrollTop += event.deltaY * (event.deltaMode === 1 ? 40 : 1);
+  }, { capture: true, passive: false });
+}
+
 export function arabicValidation() {
   document.addEventListener('invalid', (event) => {
     const el = event.target;
@@ -136,7 +164,9 @@ export function PasswordInput({ label, ...props }) {
 
 // صورة إثبات (فاتورة أو إيصال دفع): بتتصور أو بتتاخد من المعرض وبتتصغّر قبل الحفظ
 // صورة من الموبايل: كود QR بيفتح الكاميرا على الموبايل، والصورة بترجع هنا لوحدها
-function PhoneSnap({ onPhoto, onClose }) {
+function PhoneSnap({ onPhoto, onClose, title = 'صوّر الريسيت بالموبايل', onFile }) {
+  const done = useRef(onPhoto);
+  done.current = onPhoto;
   const [qr, setQr] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -152,7 +182,7 @@ function PhoneSnap({ onPhoto, onClose }) {
           try {
             const { photo } = await call('slotPhoto', { token });
             if (!alive) return;
-            if (photo) { onPhoto(photo); onClose(); return; }
+            if (photo) { done.current(photo); onClose(); return; }
             timer = setTimeout(poll, 1500);
           } catch (e) { if (alive) setError(e.message); }
         };
@@ -162,22 +192,26 @@ function PhoneSnap({ onPhoto, onClose }) {
     return () => { alive = false; clearTimeout(timer); };
   }, []);
   return (
-    <Modal title="صوّر الريسيت بالموبايل" onClose={onClose}>
+    <Modal title={title} onClose={onClose}>
       {error ? <p className="warn">{error}</p> : !qr ? <p>بيتجهز…</p> : (
         <div className="snap-qr">
           <img src={qr.img} alt="" />
-          <p>افتح كاميرا الموبايل (على واي فاي المحل) وصوّر الكود ده، وبعدين صوّر الريسيت. الصورة هتيجي هنا لوحدها.</p>
+          <p>افتح كاميرا الموبايل (على واي فاي المحل) وصوّر الكود ده، وبعدين صوّر الريسيت أو اختار صورته من الموبايل. الصورة هتيجي هنا لوحدها.</p>
           <small dir="ltr" className="snap-url">{qr.url}</small>
           <small>مستني الصورة…</small>
         </div>
       )}
+      {onFile && <label className="pick-file">🖼️ اختار صورة من الجهاز<input type="file" accept="image/*" hidden onChange={onFile} /></label>}
     </Modal>
   );
 }
 
-export function ProofPhoto({ value, onChange, label = 'صورة الفاتورة / الإيصال', required = false }) {
+// auto: الكود يفتح لوحده (كل قيمة جديدة بتفتحه تاني لو لسه مفيش صورة)
+export function ProofPhoto({ value, onChange, label = 'صورة الفاتورة / الإيصال', required = false, auto = false, title }) {
+  const { conn } = useUi() || {};
   const [busy, setBusy] = useState(false);
   const [phone, setPhone] = useState(false);
+  useEffect(() => { if (auto && !value && conn?.mode === 'main') setPhone(true); }, [auto]);
   const pick = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -188,14 +222,27 @@ export function ProofPhoto({ value, onChange, label = 'صورة الفاتورة
   return (
     <div className="proof">
       <label className="field"><span>{label}{required ? ' *' : ''}</span>
-        <input type="file" accept="image/*" capture="environment" onChange={pick} />
+        {window.pos?.remote ? (
+          <span className="pick-two">
+            <span className="pick-file">📷 صوّر<input type="file" accept="image/*" capture="environment" onChange={pick} /></span>
+            <span className="pick-file">🖼️ من الصور<input type="file" accept="image/*" onChange={pick} /></span>
+          </span>
+        ) : <input type="file" accept="image/*" onChange={pick} />}
       </label>
       {!window.pos?.remote && !value && <button type="button" onClick={() => setPhone(true)}>📱 صوّر بالموبايل</button>}
-      {phone && <PhoneSnap onPhoto={onChange} onClose={() => setPhone(false)} />}
+      {phone && <PhoneSnap onPhoto={onChange} onClose={() => setPhone(false)} title={title} onFile={(e) => { setPhone(false); pick(e); }} />}
       {busy && <small>بتتجهز…</small>}
       {value && <img className="proof-thumb" src={value} alt="" onClick={() => onChange('')} title="اضغط لمسح الصورة" />}
     </div>
   );
+}
+
+// صورة أي دفع إلكتروني: أول ما تتختار الطريقة الكود بيفتح لوحده
+export function PayProof({ method, value, onChange, auto = true, label }) {
+  const [need, setNeed] = useState(true);
+  useEffect(() => { call('settings').then((s) => setNeed((s.payPhotos || s.requirePhotos) !== '0')).catch(() => {}); }, []);
+  if (!method || method === 'كاش' || method === 'آجل') return null;
+  return <ProofPhoto key={method} auto={auto} value={value} onChange={onChange} required={need} label={label || `صورة إيصال ${method}`} title={`صوّر إيصال ${method}`} />;
 }
 
 // عرض صورة إثبات محفوظة على الجهاز

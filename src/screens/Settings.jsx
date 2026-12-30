@@ -44,7 +44,7 @@ function General() {
 function Taxes() {
   const { run, toast } = useUi();
   const [form, setForm] = useState(null);
-  useEffect(() => { run(async () => setForm({ serviceOn: '0', serviceRate: '', serviceTakeaway: '0', taxOn: '0', taxRate: '', taxOnService: '1', eventTaxed: '0', requirePhotos: '1', ...(await call('settings')) })); }, []);
+  useEffect(() => { run(async () => setForm({ serviceOn: '0', serviceRate: '', serviceTakeaway: '0', taxOn: '0', taxRate: '', taxOnService: '1', eventTaxed: '0', requirePhotos: '1', payPhotos: '', ...(await call('settings')) })); }, []);
   if (!form) return null;
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
   const flag = (key, label, fallbackOn = false) => (
@@ -64,6 +64,7 @@ function Taxes() {
       <p className="muted-line">الأسعار في المنيو والإيصال بتتكتب إنها غير شاملة الضريبة والخدمة. لو قفلت الاتنين الجملة دي بتختفي.</p>
       <h3>إثبات المصروفات</h3>
       {flag('requirePhotos', 'لازم صورة الفاتورة أو الإيصال مع كل مصروف ومشتريات', true)}
+      <label className="check"><input type="checkbox" checked={(form.payPhotos || form.requirePhotos) !== '0'} onChange={(e) => setForm({ ...form, payPhotos: e.target.checked ? '1' : '0' })} /> لازم صورة إيصال مع كل دفع فيزا أو إنستاباي أو فودافون كاش</label>
       <button className="primary">حفظ</button>
     </form>
   );

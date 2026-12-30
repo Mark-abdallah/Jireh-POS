@@ -1,16 +1,17 @@
 import { Loader } from '../Logo';
 import { useEffect, useState } from 'react';
-import { Field, Modal, call, can, fmt, useUi } from '../ui';
+import { Field, Modal, call, can, fmt, useUi, PayProof } from '../ui';
 
 const hours = (minutes) => `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
 
-function Methods({ list, value, onChange, fromDrawer, onDrawer }) {
+function Methods({ list, value, onChange, fromDrawer, onDrawer, photo, onPhoto }) {
   return (
     <>
       <label className="field"><span>طريقة الدفع</span>
         <select value={value} onChange={(e) => onChange(e.target.value)}>{list.map((m) => <option key={m}>{m}</option>)}</select>
       </label>
       <label className="check"><input type="checkbox" checked={!!fromDrawer} onChange={(e) => onDrawer(e.target.checked)} /> الفلوس خرجت من درج الكاشير</label>
+      <PayProof method={value} value={photo} onChange={onPhoto} />
     </>
   );
 }
@@ -80,7 +81,7 @@ export default function Payroll({ sub }) {
     run(async () => { await call('addAdjustment', { ...form, kind: form.type }); setForm(null); toast('اتسجلت'); load(); });
   };
   const net = form?.kind === 'salary' ? Number(form.base || 0) + Number(form.bonus || 0) - Number(form.deductions || 0) - Number(form.advance || 0) : 0;
-  const paymentProps = form && { list: data.methods, value: form.method, fromDrawer: form.fromDrawer,
+  const paymentProps = form && { list: data.methods, value: form.method, fromDrawer: form.fromDrawer, photo: form.photo, onPhoto: (photo) => setForm({ ...form, photo }),
     onChange: (method) => setForm({ ...form, method }), onDrawer: (fromDrawer) => setForm({ ...form, fromDrawer }) };
 
   return (

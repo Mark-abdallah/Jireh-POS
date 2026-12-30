@@ -8,7 +8,7 @@ const FEE_NAME = 'رسوم حجز ومناسبات';
 const DEFAULT_POLICY = { pct: 50, fullHours: 3, latePct: 50, weeks: 8, text: '', textEn: '', shifts: [{ name: 'الشيفت الاول', from: '09:00', to: '17:00' }, { name: 'الشيفت التاني', from: '17:00', to: '01:00' }] };
 const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
-module.exports = ({ all, get, run, log, fail, money, amountOf, stamp, localDate, tx, user, can, METHODS, WALLETS, proof, currentShift, addPurchase, voidPurchase }) => {
+module.exports = ({ all, get, run, log, fail, money, amountOf, stamp, localDate, tx, user, can, METHODS, payProof, currentShift, addPurchase, voidPurchase }) => {
   const clean = (v, max = 200) => String(v ?? '').trim().slice(0, max);
   const setting = (key) => get('SELECT value FROM settings WHERE key=?', key)?.value;
   const pricing = () => {
@@ -143,7 +143,7 @@ module.exports = ({ all, get, run, log, fail, money, amountOf, stamp, localDate,
   // حركة ديبوزيت: موجب = اتدفع، سالب = اترد. بتدخل درج اليوم اللي حصلت فيه
   function moveDeposit(e, amount, method, { photo = null, note = '' } = {}) {
     if (!METHODS.includes(method)) fail('اختار طريقة الدفع');
-    const file = amount > 0 && method !== 'كاش' ? proof(photo, 'deposit', WALLETS.includes(method)) : null;
+    const file = payProof(photo, method, 'deposit');
     run('INSERT INTO event_deposits (event_id, amount, method, shift_id, at, by, photo, note) VALUES (?,?,?,?,?,?,?,?)', e.id, money(amount), method, currentShift().id, stamp(), user().name, file, clean(note));
   }
   function takeDeposit(e, { amount, method, photo, note }) {
@@ -195,7 +195,7 @@ module.exports = ({ all, get, run, log, fail, money, amountOf, stamp, localDate,
       return find(e.id);
     })],
     // رد جزء من غير إلغاء الحجز (مثلاً السعر قل)
-    refundEventDeposit: ['cashier', ({ eventId, amount, method, reason }) => tx(() => {
+    refundEventDeposit: ['cashier', ({ eventId, amount, method, reason, photo }) => tx(() => {
       const e = find(eventId);
       if (!can('discount')) fail('رد الديبوزيت من غير إلغاء الحجز محتاج حد معاه صلاحية الخصم');
       if (e.status === 'cancelled' || e.billed) fail('الحجز ده خلص — مينفعش يترد منه ديبوزيت');
@@ -203,7 +203,7 @@ module.exports = ({ all, get, run, log, fail, money, amountOf, stamp, localDate,
       if (!value) fail('اكتب المبلغ في خانة المبلغ — رقم أكبر من صفر');
       if (value > e.deposit) fail(`المدفوع ديبوزيت ${e.deposit} ج بس`);
       if (!clean(reason)) fail('اكتب سبب رد الديبوزيت');
-      moveDeposit(e, -value, method, { note: reason });
+      moveDeposit(e, -value, method, { photo, note: reason });
       log('رد ديبوزيت', `#${e.id} ${e.customer}: ${value} (${method}) — ${clean(reason)}`);
       return find(e.id);
     })],
@@ -215,7 +215,7 @@ module.exports = ({ all, get, run, log, fail, money, amountOf, stamp, localDate,
       if (!clean(item)) fail('اكتب اسم المشتريات');
       if (!value) fail('اكتب المبلغ في خانة المبلغ — رقم أكبر من صفر');
       if (!METHODS.includes(method)) fail('اختار طريقة الدفع');
-      const p = addPurchase({ storeName: `مناسبة #${e.id} ${e.customer}`, lines: [{ item: clean(item, 80), qty: qty || null, total: value }], payments: { [method]: value }, invoiceTotal: value, note: clean(note), photo });
+      const p = addPurchase({ storeName: `مناسبة #${e.id} ${e.customer}`, lines: [{ item: clean(item, 80), qty: qty || null, total: value }], payments: { [method]: value }, invoiceTotal: value, note: clean(note), photo, proofs: { [method]: photo } });
       run('UPDATE purchases SET event_id=? WHERE id=?', e.id, p.id);
       log('مشتريات مناسبة', `#${e.id} ${e.customer}: ${clean(item, 80)} ${value} (${method})`);
       return find(e.id);
@@ -291,7 +291,7 @@ module.exports = ({ all, get, run, log, fail, money, amountOf, stamp, localDate,
       return find(id);
     })],
     // إلغاء الحجز: المردود بيخرج من درج النهارده، والباقي من الديبوزيت بيبقى إيراد
-    cancelEvent: ['cashier', ({ id, reason, refund, method = 'كاش' }) => tx(() => {
+    cancelEvent: ['cashier', ({ id, reason, refund, method = 'كاش', photo }) => tx(() => {
       const e = find(id);
       if (e.status === 'cancelled') fail('الحجز ملغي بالفعل');
       if (e.orderId) fail(`رسوم الحجز ده متضافة على أوردر #${e.orderId} — شيلها من شاشة الدفع الأول`);
@@ -300,7 +300,7 @@ module.exports = ({ all, get, run, log, fail, money, amountOf, stamp, localDate,
       const back = refund === undefined || refund === null || refund === '' ? allowed : amountOf(refund, 'المبلغ المردود');
       if (back > e.deposit) fail(`المدفوع ديبوزيت ${e.deposit} ج بس`);
       if (back > allowed && !can('discount')) fail(`حسب السياسة بيترد ${allowed} ج بس (${e.refund.why}) — أكتر من كده محتاج حد معاه صلاحية الخصم`);
-      if (back) moveDeposit(e, -back, method, { note: `إلغاء الحجز: ${clean(reason)}` });
+      if (back) moveDeposit(e, -back, method, { photo, note: `إلغاء الحجز: ${clean(reason)}` });
       const kept = money(e.deposit - back);
       run("UPDATE events SET status='cancelled', cancel_reason=?, cancelled_at=?, kept=?, kept_shift=? WHERE id=?", clean(reason), stamp(), kept, kept ? currentShift().id : null, e.id);
       run("UPDATE orders SET event_id=NULL WHERE event_id=? AND status='open'", e.id);

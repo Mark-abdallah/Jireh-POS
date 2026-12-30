@@ -6,7 +6,7 @@ import { startI18n } from './i18n';
 import Guest from './public/Guest';
 import Attendance from './public/Attendance';
 import Snap from './public/Snap';
-import { arabicError, arabicValidation } from './ui';
+import { arabicError, arabicValidation, numbersOnly } from './ui';
 import './styles.css';
 
 // لو شاشة وقعت: رسالة عربي وزرار يفتحها تاني بدل صفحة بيضا
@@ -21,6 +21,7 @@ class Guard extends Component {
   }
 }
 arabicValidation();
+numbersOnly();
 
 // موبايل الزبون والموظف بيفتحوا نفس الصفحة بباراميتر مختلف
 const query = new URLSearchParams(location.search);
