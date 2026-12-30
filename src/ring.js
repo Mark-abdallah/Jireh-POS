@@ -10,14 +10,23 @@ const TUNES = {
 };
 // المتصفح على الموبايل بيسمح بالصوت بعد أول لمسة، فبنستخدم نفس القناة ونفتحها مع اللمس
 let audio = null;
-const channel = () => { audio ??= new AudioContext(); if (audio.state === 'suspended') audio.resume(); return audio; };
-if (!window.pos || window.pos.remote) window.addEventListener('pointerdown', () => { try { channel(); } catch { /* مفيش صوت */ } });
+const phone = !window.pos || window.pos.remote;
+const channel = () => { audio ??= new AudioContext(); audio.resume(); return audio; };
+// جهاز الكاشير: القناة بتنام أول ما الرنة تخلص، علشان نظام الصوت ميفضلش شغال على الفاضي طول اليوم
+let sleep = null;
+const sleepAfter = (seconds) => {
+  if (phone) return;
+  clearTimeout(sleep);
+  sleep = setTimeout(() => audio.suspend(), seconds * 1000);
+};
+if (phone) window.addEventListener('pointerdown', () => { try { channel(); } catch { /* مفيش صوت */ } });
 
 export function playRing(kind = '1') {
   const tune = TUNES[kind];
   if (!tune) return;
   try {
     channel();
+    sleepAfter(tune.times * tune.gap + 2);
     for (let n = 0; n < tune.times; n += 1) {
       for (const [frequency, at, length] of tune.notes) {
         const start = audio.currentTime + 0.05 + n * tune.gap + at;
