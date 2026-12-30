@@ -25,6 +25,7 @@ import Suppliers from './screens/Suppliers';
 import { playRing } from './ring';
 import WaiterCalls from './WaiterCalls';
 import GuestRequests from './GuestRequests';
+import PrintPreview from './PrintPreview';
 import SupplyOrders, { SUBS as orderSubs } from './screens/SupplyOrders';
 import { ConnBar, FirstRun, Offline } from './screens/Remote';
 
@@ -245,6 +246,18 @@ export default function App() {
     return () => clearTimeout(timer);
   }, []);
 
+  // لو الشاشة وقفت أكتر من ثانيتين بتتسجل في سجل المشاكل باسم الصفحة
+  useEffect(() => {
+    if (!window.pos.slow) return undefined;
+    let last = performance.now();
+    const timer = setInterval(() => {
+      const late = performance.now() - last - 500;
+      last = performance.now();
+      if (late > 2000 && late < 120000) window.pos.slow(`${Math.round(late / 100) / 10} ثانية — ${document.querySelector('.topbar h1')?.innerText || ''}`);
+    }, 500);
+    return () => clearInterval(timer);
+  }, []);
+
   const refresh = () => run(async () => {
     const c = await call('connection');
     setConn(c);
@@ -361,6 +374,7 @@ export default function App() {
         </div>
       ))}
       {(intro || (!status && !cut && conn?.mode !== 'new')) && <div className="splash" onClick={() => setIntro(false)}><Loader full /></div>}
+      {!isTablet && <PrintPreview toast={toast} />}
       {ask && <AskModal ask={ask} done={(v) => { ask.resolve(v); setAsk(null); }} />}
       {message && <div className={`toast${message.error ? ' error' : ''}`} onClick={() => setMessage(null)}>{message.text}</div>}
     </Ui.Provider>

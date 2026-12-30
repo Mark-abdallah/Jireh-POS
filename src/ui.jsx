@@ -100,7 +100,7 @@ export function shrinkImage(file, size = 900, stamp = '') {
 export function Modal({ title, onClose, children, wide }) {
   return createPortal(
     <div className="overlay">
-      <div className={`modal${wide ? ' wide' : ''}`}>
+      <div className={`modal${wide ? ` ${wide === true ? 'wide' : wide}` : ''}`}>
         <header><h2>{title}</h2><button className="ghost" onClick={onClose}>✕</button></header>
         {children}
       </div>

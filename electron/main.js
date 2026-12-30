@@ -16,6 +16,7 @@ const cloud = require('./cloud-copy');
 const { explain } = require('./errors');
 const { labelOf } = require('./audit');
 const { simple } = require('./plain-text');
+const createProblems = require('./problems');
 
 let win;
 let db;
@@ -51,41 +52,66 @@ const sendToPrinter = (contents, printer, pageSize, landscape = false) => new Pr
     (ok, reason) => (ok || reason === 'Print job canceled' ? resolve() : reject(new Error(reason))));
 });
 
-// شريط المعاينة: روابط عادية علشان الصفحة من غير جافاسكريبت، ومبيتطبعش
-const PREVIEW_BAR = `<style>.pv{position:fixed;top:0;left:0;right:0;display:flex;gap:8px;justify-content:center;padding:8px;background:#3b2a20}
-.pv a{color:#fff;background:#9a4429;padding:8px 22px;border-radius:8px;text-decoration:none;font:600 15px Tahoma}.pv a.no{background:#777}
-@media screen{body{padding-top:62px!important}}@media print{.pv{display:none!important}}</style>
-<div class="pv"><a href="https://jireh.invalid/print">🖨️ طباعة</a><a class="no" href="https://jireh.invalid/close">إغلاق</a></div>`;
+// المعاينة بتظهر جوه البرنامج نفسه (PrintPreview.jsx). ممنوع نافذة بتقفل اللي وراها، كانت بتقفل البرنامج كله لحد ما تتقفل
+const previews = new Map(); // رقم المعاينة → الورقة واللي مستنيها
+let previewCount = 0;
 
-// block=false: المعاينة بتفتح من غير ما تقفل البرنامج وراها
-// preview: الطباعة اللي من الكاشير بتتعرض الأول. طلبات التابلت والموبايل بتتطبع على طول
-async function printHtml(html, printer, pageSize, preview = true, landscape = false, block = true) {
-  html = simple(html);
-  const wide = pageSize === 'A4';
-  const page = new BrowserWindow({
-    show: false, title: 'معاينة الطباعة', width: wide ? (landscape ? 1220 : 900) : 430, height: 760, parent: preview ? win : undefined, modal: preview && block,
-    webPreferences: { javascript: false },
-  });
-  page.removeMenu();
+// ورقة مخفية بتتطبع على طابعة متحددة، من غير أي شباك
+async function printNow(html, printer, pageSize, landscape = false, ms = 20000) {
+  const page = new BrowserWindow({ show: false, webPreferences: { javascript: false } });
   try {
-    const bar = html.includes('<html lang="en"') ? PREVIEW_BAR.replace('طباعة</a>', 'Print</a>').replace('إغلاق</a>', 'Close</a>') : PREVIEW_BAR;
-    const content = preview ? html.replace(/(<\/style>)(?![\s\S]*<\/style>)/, `$1${bar}`) : html;
-    await page.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(content)}`);
-    if (!preview) return await within(sendToPrinter(page.webContents, printer, pageSize, landscape));
-    await new Promise((resolve, reject) => {
-      page.on('closed', resolve);
-      page.webContents.on('before-input-event', (e, key) => { if (key.type === 'keyDown' && key.key === 'Escape') { e.preventDefault(); page.close(); } });
-      page.webContents.on('will-navigate', (e, url) => {
-        e.preventDefault();
-        if (url.endsWith('/close')) return page.close();
-        sendToPrinter(page.webContents, printer, pageSize, landscape).then(() => page.close(), reject);
-      });
-      page.show();
-    });
+    await page.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+    await within(sendToPrinter(page.webContents, printer, pageSize, landscape), ms);
   } finally {
     if (!page.isDestroyed()) page.destroy();
   }
 }
+
+// preview: الطباعة اللي من الكاشير بتتعرض الأول. طلبات التابلت والموبايل بتتطبع على طول
+// quiet: سطر صغير بدل المعاينة، لحد ما الكاشير يفتحها
+async function printHtml(html, printer, pageSize, { preview = true, landscape = false, quiet = false, title = '' } = {}) {
+  html = simple(html);
+  if (!preview) return printNow(html, printer, pageSize, landscape);
+  previewCount += 1;
+  const id = previewCount;
+  return new Promise((resolve) => {
+    previews.set(id, { html, pageSize, landscape, resolve });
+    win.webContents.send('preview', { id, html, printer: printer || '', wide: pageSize === 'A4', landscape, quiet, title: simple(title) });
+  });
+}
+const closePreviews = () => { for (const p of previews.values()) p.resolve(); previews.clear(); };
+
+const previewActions = {
+  async printers() {
+    const list = await win.webContents.getPrintersAsync();
+    return { names: list.map((p) => p.name), main: list.find((p) => p.isDefault)?.name || '' };
+  },
+  async print({ id, printer }) {
+    const p = previews.get(id);
+    if (!p) refuse('المعاينة دي اتقفلت — اطبع من جديد');
+    if (!printer) refuse('اختار الطابعة');
+    try {
+      await printNow(p.html, String(printer), p.pageSize, p.landscape, 90000);
+    } catch (e) {
+      console.error(e);
+      refuse(`الورقة متطبعتش على ${printer} — اتأكد إن الطابعة شغالة ومتوصلة`);
+    }
+    previews.delete(id);
+    p.resolve();
+  },
+  close({ id }) {
+    previews.get(id)?.resolve();
+    previews.delete(id);
+  },
+};
+ipcMain.handle('preview', async (_event, action, args) => {
+  try {
+    if (!Object.hasOwn(previewActions, action)) refuse('عملية غير معروفة');
+    return { data: await previewActions[action](args || {}) };
+  } catch (e) {
+    return { error: explain(e, 'print') };
+  }
+});
 
 // عناوين الشبكة اللي الموبايل يقدر يوصلها، الواي فاي الأول (169.254 معناها مفيش شبكة)
 const lanAddresses = () => Object.entries(os.networkInterfaces())
@@ -124,7 +150,7 @@ function printKitchen(order, items, title) {
   const printer = settings.kitchenPrinter || settings.cashierPrinter;
   // من غير طابعة متحددة هيفتح نافذة طباعة على الكاشير ويعلّق التابلت
   if (!printer) throw new Error('no kitchen printer');
-  return printHtml(receipts.kitchen(order, items, settings, title), printer, undefined, false);
+  return printHtml(receipts.kitchen(order, items, settings, title), printer, undefined, { preview: false });
 }
 
 // تشغيل أو إيقاف سيرفر التابلت حسب الإعدادات
@@ -280,9 +306,9 @@ const native = {
     const html = receipts.kitchen(order, api.withIngredients(items), settings, title);
     const printer = settings.kitchenPrinter || settings.cashierPrinter;
     if (!auto) return printHtml(html, printer);
-    // موافقة على طلب زبون: بيتطبع علطول، ولو مفيش طابعة متحددة المعاينة بتفتح والبرنامج شغال وراها
-    if (!printer) return printHtml(html, '', undefined, true, false, false);
-    try { return await printHtml(html, printer, undefined, false); } catch (e) {
+    // موافقة على طلب زبون: بيتطبع علطول، ولو مفيش طابعة متحددة بيظهر سطر صغير يطبع منه وقت ما يحب
+    if (!printer) return printHtml(html, '', undefined, { quiet: true, title: `تيكت المطبخ — أوردر #${order.id}${order.table_no ? ` ترابيزة ${order.table_no}` : ''}` });
+    try { return await printHtml(html, printer, undefined, { preview: false }); } catch (e) {
       api.flag(`تيكت المطبخ متطبعش — أوردر #${order.id}${order.table_no ? ` ترابيزة ${order.table_no}` : ''}`);
       throw Object.assign(e, { userMessage: `تيكت أوردر #${order.id} متطبعش — اتأكد إن الطابعة شغالة ومتوصلة` });
     }
@@ -337,7 +363,7 @@ const native = {
     const settings = await api.call('settings');
     if (paper === 'slip') return printHtml(receipts.reportSlip(doc, settings), settings.cashierPrinter);
     const landscape = doc.tables.some((t) => t.headers.length + (t.bars ? 1 : 0) > 8);
-    return printHtml(receipts.reportA4(doc, settings, landscape), settings.a4Printer, 'A4', true, landscape);
+    return printHtml(receipts.reportA4(doc, settings, landscape), settings.a4Printer, 'A4', { landscape });
   },
   async openQr({ url }) {
     const codes = await native.qrCodes();
@@ -428,6 +454,9 @@ const NATIVE_LOG = {
   printQr: { text: (a) => (a.kind === 'staff' ? 'الفريق' : 'الترابيزات') },
   exportReport: { file: true, text: saved }, exportSales: { file: true, text: saved }, exportCount: { file: true, text: saved }, exportTable: { file: true, text: saved },
 };
+
+// الشاشة وقفت شوية وكملت: بتبلغ عن نفسها
+ipcMain.on('slow', (_event, details) => problems?.write('الشاشة وقفت', details));
 
 ipcMain.handle('api', async (_event, name, args) => {
   try {
@@ -522,8 +551,13 @@ async function beginMain() {
   syncTunnel();
 }
 
+let problems = null;
+app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit') problems?.write('جزء من البرنامج وقع', `${d.type} ${d.name || ''} ${d.reason} ${d.exitCode}`); });
+
 app.whenReady().then(async () => {
   fs.mkdirSync(app.getPath('userData'), { recursive: true });
+  problems = createProblems(path.join(app.getPath('userData'), 'problems.log'));
+  problems.watch();
   store = createStore(app.getPath('userData'), safeStorage);
   for (const f of ['view.tmp.db', 'view.tmp.db-wal', 'view.tmp.db-shm']) fs.rmSync(path.join(app.getPath('userData'), f), { force: true });
   // البرنامج المتسطب من قبل كده بيفضل هو الجهاز الأساسي من غير سؤال
@@ -544,6 +578,11 @@ app.whenReady().then(async () => {
   });
   win.maximize();
   win.show();
+  // تحديث الشاشة بيقفل أي معاينة مفتوحة، علشان محدش يفضل مستنيها
+  win.webContents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) closePreviews(); });
+  win.on('unresponsive', () => problems.write('الشاشة مش بترد', win.getTitle()));
+  win.on('responsive', () => problems.write('الشاشة رجعت ترد'));
+  win.webContents.on('render-process-gone', (_e, d) => { problems.write('الشاشة وقعت واتفتحت تاني', `${d.reason} ${d.exitCode}`); if (d.reason !== 'clean-exit') win.webContents.reload(); });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e, url) => { if (url.split(/[?#]/)[0] !== win.webContents.getURL().split(/[?#]/)[0]) e.preventDefault(); });
   win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));

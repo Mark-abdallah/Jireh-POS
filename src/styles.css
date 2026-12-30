@@ -502,3 +502,15 @@ button.switch.on, button.switch.on:hover, table.data td button.switch.on, table.
 /* من غير أسهم زيادة ونقصان في خانات الأرقام */
 input[type=number] { appearance: textfield; }
 input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { appearance: none; margin: 0; }
+
+/* معاينة الطباعة جوه البرنامج */
+.modal.sheet { width: min(1160px, 96vw); }
+.print-bar { position: sticky; top: -22px; z-index: 2; display: flex; gap: 10px; align-items: end; flex-wrap: wrap; background: var(--card); padding: 8px 0 12px; }
+.print-bar .field { flex: 1; min-width: 180px; margin: 0; }
+.print-paper { overflow-x: auto; background: #ddd2c2; border-radius: 10px; padding: 14px; text-align: center; }
+/* الماوس بيعدي من الورقة للشاشة، فالسكرول شغال في أي مكان */
+.print-paper iframe { border: 0; background: #fff; pointer-events: none; box-shadow: 0 4px 18px rgb(0 0 0 / .25); }
+.print-waiting { position: fixed; bottom: 16px; inset-inline-start: 16px; z-index: 14; display: grid; gap: 6px; max-width: 94vw; }
+.print-waiting > div { display: flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--brand); border-radius: 12px; padding: 8px 12px; box-shadow: 0 8px 24px rgb(0 0 0 / .2); }
+.print-waiting span { flex: 1; }
+@media print { .print-waiting { display: none !important; } }
