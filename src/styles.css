@@ -483,11 +483,15 @@ button.switch.on, button.switch.on:hover, table.data td button.switch.on, table.
 .tick { width: 20px; height: 20px; min-height: 0; accent-color: var(--brand); }
 
 /* نداء الويتر من الترابيزة */
-.waiter-calls { position: fixed; bottom: 16px; inset-inline: 0; margin: 0 auto; z-index: 15; width: min(460px, 94vw); display: grid; gap: 8px; }
+/* اللي محتاج رد من الكاشير فوق أي شاشة: طلبات الزباين ونداء الويتر */
+.floating { position: fixed; bottom: 16px; inset-inline: 0; margin: 0 auto; z-index: 15; width: min(560px, 94vw); max-height: 70vh; overflow: auto; display: grid; gap: 8px; }
+.floating.off { display: none; }
+.floating .guest-request { margin: 0; box-shadow: 0 12px 36px rgb(0 0 0 / .3); }
+.waiter-calls { display: grid; gap: 8px; }
 .waiter-calls > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-radius: 14px; background: #fff; color: #3a2a20; border: 2px solid var(--brand); box-shadow: 0 12px 36px rgb(0 0 0 / .25); font-size: 17px; }
 .waiter-calls b { font-size: 1.25em; }
 .call-waiter { width: 100%; margin: 4px 0 10px; }
-@media print { .waiter-calls { display: none !important; } }
+@media print { .floating { display: none !important; } }
 
 /* اختيار الصورة: كاميرا أو من الصور */
 .pick-two { display: flex; gap: 8px; }

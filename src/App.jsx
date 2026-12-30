@@ -24,6 +24,7 @@ import Staff from './screens/Staff';
 import Suppliers from './screens/Suppliers';
 import { playRing } from './ring';
 import WaiterCalls from './WaiterCalls';
+import GuestRequests from './GuestRequests';
 import SupplyOrders, { SUBS as orderSubs } from './screens/SupplyOrders';
 import { ConnBar, FirstRun, Offline } from './screens/Remote';
 
@@ -352,7 +353,10 @@ export default function App() {
             </header>
             <main><Screen key={current.id} sub={nav.tab === current.id ? nav.sub : null} {...(['permissions', 'orders'].includes(current.id) ? { screens: TABS, tabs, reload: refresh, onGo: (id, sub) => { const t = tabs.find((x) => x.id === id); if (t) { go(t, sub); setExpanded(t.subs ? t.id : null); } } } : {})} /></main>
           </section>
-          {can(status.user, 'pos') && ['main', 'tablet'].includes(conn?.mode) && <WaiterCalls key={status.user.name} phone={status.user.role === 'waiter'} />}
+          <div className={ask ? 'floating off' : 'floating'}>
+            {current.id !== 'pos' && can(status.user, 'guest_orders') && conn?.mode !== 'copy' && <GuestRequests key={status.user.name} every={conn?.mode === 'remote' ? 12000 : 3000} />}
+            {can(status.user, 'pos') && ['main', 'tablet'].includes(conn?.mode) && <WaiterCalls key={status.user.name} phone={status.user.role === 'waiter'} />}
+          </div>
           {!collapsed && <div className="side-shade" onClick={toggleMenu} />}
         </div>
       ))}

@@ -676,6 +676,7 @@
   "يوم شغل ×": "days worked ×",
   "− اتصرف": "− used",
   "مفيش موظفين ليهم ضيافة — شؤون العاملين تحددها من ملف الموظف": "No employees have a meal allowance — HR sets it in the employee's file",
+  "تيكت أوردر #{0} متطبعش — اتأكد إن الطابعة شغالة ومتوصلة": "Ticket for order #{0} did not print — check the printer is on and connected",
   "اتسجل بس التيكت متطبعش — بلّغ الكاشير": "Saved, but the ticket didn't print — tell the cashier",
   "المنيو فاضي — المدير يستورده من الإعدادات.": "The menu is empty — the manager imports it from Settings.",
   "أيام الراحة المدفوعة في الشهر من شؤون العاملين ← القواعد، وكل يوم غياب بعدها بيتخصم بالمرتب ÷ 30. الإجازات الموافق عليها مش غياب. الغياب بيتعد لحد امبارح.": "Paid rest days per month are set in HR → Rules; each absence after them is deducted at salary ÷ 30. Approved leave is not an absence. Absences count up to yesterday.",

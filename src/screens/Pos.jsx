@@ -1,4 +1,5 @@
 import { Loader } from '../Logo';
+import { RequestCard, decideRequest } from '../GuestRequests';
 import { useEffect, useRef, useState } from 'react';
 import InvoiceView from '../InvoiceView';
 import { Modal, Field, PayProof, call, can, fmt, useUi, matches } from '../ui';
@@ -332,17 +333,12 @@ export default function Pos() {
     toast(`اتسجل دفع أوردر #${paid.id}`);
   });
 
-  const decideGuest = async (r, ok) => {
-    const reason = ok ? '' : await prompt(`سبب رفض طلب ترابيزة ${r.table} (بيظهر للزبون)`);
-    if (!ok && !reason) return;
-    act(async () => {
-      const out = await call('decideGuest', { id: r.id, ok, reason });
-      setRequests((rows) => rows.filter((x) => x.id !== r.id));
-      if (guestItems.current !== null && ok) guestItems.current += r.items.length;
-      toast(ok ? `طلب ترابيزة ${r.table} نزل المطبخ` : `اترفض طلب ترابيزة ${r.table}`);
-      if (ok) await call('print', { kind: 'kitchen', orderId: out.order.id, items: out.items });
-    });
-  };
+  const decideGuest = (r, ok) => act(async () => {
+    const out = await decideRequest(r, ok, { prompt, toast });
+    if (!out) return;
+    setRequests((rows) => rows.filter((x) => x.id !== r.id));
+    if (guestItems.current !== null && ok) guestItems.current += r.items.length;
+  });
 
   const takeaway = (o) => o.type === 'تيك أواي';
   const cancel = async (id, away) => {
@@ -368,16 +364,7 @@ export default function Pos() {
   return (
     <div className="pos">
       <section className="board">
-        {requests.map((r) => (
-          <div className="card guest-request" key={r.id}>
-            <div>
-              <h3>📱 ترابيزة {r.table} — طلب مستني موافقتك</h3>
-              {r.items.map((i, n) => <div key={n}>{i.qty} × {i.name}{(i.options || i.note) && <small> {[i.options, i.note].filter(Boolean).join(' — ')}</small>}</div>)}
-              <small>{fmt(r.total)} ج · {r.at.slice(11, 16)} · من باقة الموبايل: اتأكد إن في حد على الترابيزة</small>
-            </div>
-            <div className="row"><button className="primary" onClick={() => decideGuest(r, true)}>موافقة</button><button className="danger" onClick={() => decideGuest(r, false)}>رفض</button></div>
-          </div>
-        ))}
+        {requests.map((r) => <RequestCard key={r.id} r={r} onDecide={decideGuest} />)}
         {!order ? (
           <>
             <div className="row">

@@ -40,6 +40,12 @@ function dailyBackup() {
     .forEach((f) => fs.unlinkSync(path.join(dir, f)));
 }
 
+// طابعة واقفة أو مش متوصلة ممكن متردش خالص: بعد 20 ثانية بنقول إنها مطبعتش بدل ما الشاشة تستنى
+const within = (job, ms = 20000) => {
+  let timer;
+  return Promise.race([job, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('printer timeout')), ms); })]).finally(() => clearTimeout(timer));
+};
+
 const sendToPrinter = (contents, printer, pageSize, landscape = false) => new Promise((resolve, reject) => {
   contents.print({ silent: !!printer, deviceName: printer || undefined, landscape, ...(pageSize ? { pageSize } : { margins: { marginType: 'none' } }) },
     (ok, reason) => (ok || reason === 'Print job canceled' ? resolve() : reject(new Error(reason))));
@@ -51,12 +57,13 @@ const PREVIEW_BAR = `<style>.pv{position:fixed;top:0;left:0;right:0;display:flex
 @media screen{body{padding-top:62px!important}}@media print{.pv{display:none!important}}</style>
 <div class="pv"><a href="https://jireh.invalid/print">🖨️ طباعة</a><a class="no" href="https://jireh.invalid/close">إغلاق</a></div>`;
 
+// block=false: المعاينة بتفتح من غير ما تقفل البرنامج وراها
 // preview: الطباعة اللي من الكاشير بتتعرض الأول. طلبات التابلت والموبايل بتتطبع على طول
-async function printHtml(html, printer, pageSize, preview = true, landscape = false) {
+async function printHtml(html, printer, pageSize, preview = true, landscape = false, block = true) {
   html = simple(html);
   const wide = pageSize === 'A4';
   const page = new BrowserWindow({
-    show: false, title: 'معاينة الطباعة', width: wide ? (landscape ? 1220 : 900) : 430, height: 760, parent: preview ? win : undefined, modal: preview,
+    show: false, title: 'معاينة الطباعة', width: wide ? (landscape ? 1220 : 900) : 430, height: 760, parent: preview ? win : undefined, modal: preview && block,
     webPreferences: { javascript: false },
   });
   page.removeMenu();
@@ -64,7 +71,7 @@ async function printHtml(html, printer, pageSize, preview = true, landscape = fa
     const bar = html.includes('<html lang="en"') ? PREVIEW_BAR.replace('طباعة</a>', 'Print</a>').replace('إغلاق</a>', 'Close</a>') : PREVIEW_BAR;
     const content = preview ? html.replace(/(<\/style>)(?![\s\S]*<\/style>)/, `$1${bar}`) : html;
     await page.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(content)}`);
-    if (!preview) return await sendToPrinter(page.webContents, printer, pageSize, landscape);
+    if (!preview) return await within(sendToPrinter(page.webContents, printer, pageSize, landscape));
     await new Promise((resolve, reject) => {
       page.on('closed', resolve);
       page.webContents.on('before-input-event', (e, key) => { if (key.type === 'keyDown' && key.key === 'Escape') { e.preventDefault(); page.close(); } });
@@ -252,7 +259,7 @@ const ON_CAFE_PRINTER = new Set(['kitchen', 'void', 'remake']);
 
 // عمليات محتاجة Electron (طباعة وملفات)
 const native = {
-  async print({ kind, orderId, items, shift, id, lang }) {
+  async print({ kind, orderId, items, shift, id, lang, auto }) {
     if (['salary', 'rent'].includes(kind)) requireUser('payroll_view');
     else requireUser();
     const settings = await api.call('settings');
@@ -270,7 +277,15 @@ const native = {
       return undefined;
     }
     const title = kind === 'void' ? 'إلغاء' : kind === 'remake' ? 'هالك — اعمله تاني' : 'المطبخ';
-    return printHtml(receipts.kitchen(order, api.withIngredients(items), settings, title), settings.kitchenPrinter || settings.cashierPrinter);
+    const html = receipts.kitchen(order, api.withIngredients(items), settings, title);
+    const printer = settings.kitchenPrinter || settings.cashierPrinter;
+    if (!auto) return printHtml(html, printer);
+    // موافقة على طلب زبون: بيتطبع علطول، ولو مفيش طابعة متحددة المعاينة بتفتح والبرنامج شغال وراها
+    if (!printer) return printHtml(html, '', undefined, true, false, false);
+    try { return await printHtml(html, printer, undefined, false); } catch (e) {
+      api.flag(`تيكت المطبخ متطبعش — أوردر #${order.id}${order.table_no ? ` ترابيزة ${order.table_no}` : ''}`);
+      throw Object.assign(e, { userMessage: `تيكت أوردر #${order.id} متطبعش — اتأكد إن الطابعة شغالة ومتوصلة` });
+    }
   },
   network() {
     requireUser('settings');
