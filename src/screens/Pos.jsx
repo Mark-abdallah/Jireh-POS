@@ -250,7 +250,7 @@ export default function Pos() {
         await loadRequests();
         // تنبيه الكاشير لما الزبون يطلب من موبايله
         const count = rows.filter((o) => o.guest).reduce((s, o) => s + o.items.length, 0);
-        if (guestItems.current !== null && count > guestItems.current) toast('📱 طلب جديد من الزبون');
+        if (guestItems.current !== null && count > guestItems.current && (!['main', 'tablet'].includes(conn?.mode) || !can(user, 'pay'))) toast('📱 طلب جديد من الزبون');
         guestItems.current = count;
         setOpen(rows);
         setOrder((current) => current && (rows.find((o) => o.id === current.id) ?? null));

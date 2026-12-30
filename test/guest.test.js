@@ -52,3 +52,61 @@ test('milk surcharge, guest QR order with ingredients, and attendance with photo
   assert.equal(month.summary[0].days, 1);
   assert.equal(saved.length, 2);
 });
+
+test('every order sent from a table phone moves the ring counter once, with its table number', () => {
+  const db = openDb(':memory:');
+  for (const k of ['requirePhotos', 'strongPasswords']) db.prepare("INSERT OR REPLACE INTO settings VALUES (?,'0')").run(k);
+  db.exec("INSERT INTO products (id, name, category, price) VALUES (1, 'شاي', 'مشروبات', 20)");
+  const api = createApi(db);
+  api.call('setup', { name: 'محاسب', pin: '1234' });
+  api.call('login', { name: 'محاسب', pin: '1234' });
+  api.call('saveSettings', { guestOrders: '1' });
+  const key = (t) => api.call('tableKeys').find?.((x) => x.table === t)?.key ?? api.call('tableKeys')[t];
+  const items = [{ productId: 1, qty: 1 }];
+  assert.deepEqual(api.call('guestPing'), { n: 0, table: 0, waiting: false, ring: '1' });
+  assert.throws(() => api.public.guestOrder({ table: 3, key: 'غلط', items }));
+  assert.equal(api.call('guestPing').n, 0);
+  api.public.guestOrder({ table: 3, key: key(3), items });
+  assert.deepEqual(api.call('guestPing'), { n: 1, table: 3, waiting: false, ring: '1' });
+  api.public.guestRequest({ table: 5, key: key(5), items });
+  assert.deepEqual(api.call('guestPing'), { n: 2, table: 5, waiting: true, ring: '1' });
+  // موافقة الكاشير مبترنش تاني
+  api.call('decideGuest', { id: api.call('guestRequests')[0].id, ok: true });
+  assert.equal(api.call('guestPing').n, 2);
+  api.call('saveSettings', { guestRing: '2' });
+  assert.equal(api.call('guestPing').ring, '2');
+  assert.throws(() => api.call('saveSettings', { guestRing: '9' }), /الرنة/);
+});
+
+test('a table calls the waiter: shown until someone answers, no repeats, and the phone ring can be switched off', async (t) => {
+  const db = openDb(':memory:');
+  for (const k of ['requirePhotos', 'strongPasswords']) db.prepare("INSERT OR REPLACE INTO settings VALUES (?,'0')").run(k);
+  const api = createApi(db);
+  api.call('setup', { name: 'محاسب', pin: '1234' });
+  api.call('login', { name: 'محاسب', pin: '1234' });
+  api.call('saveSettings', { guestOrders: '1' });
+  api.call('saveUser', { name: 'ويتر', role: 'waiter', pin: '1234' });
+  const { key } = api.call('tableKeys')[3];
+  const server = createServer({ api, dist: __dirname, printKitchen: async () => {} });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const ask = async (name, args) => (await fetch(`http://127.0.0.1:${server.address().port}/api/public`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, args }) })).json();
+  assert.match((await ask('callWaiter', { table: 4, key: 'غلط' })).error, /الكود/);
+  assert.equal((await ask('callWaiter', { table: 4, key })).data.waiting, true);
+  await ask('callWaiter', { table: 4, key });
+  const waiter = api.createSession();
+  waiter.call('login', { name: 'ويتر', pin: '1234' });
+  // نفس النداء عند الويتر والكاشير، ومرة واحدة
+  assert.deepEqual(waiter.call('waiterCalls'), { last: 1, ring: true, calls: [{ table: 4, minutes: 0 }] });
+  assert.equal(api.call('waiterCalls').calls.length, 1);
+  api.call('saveSettings', { waiterRing: '0' });
+  assert.deepEqual(waiter.call('waiterCalls'), { last: 1, ring: false, calls: [{ table: 4, minutes: 0 }] });
+  assert.equal((await ask('waiterStatus', { table: 4, key })).data.waiting, true);
+  assert.equal(waiter.call('answerWaiter', { table: 4 }), true);
+  assert.equal(api.call('answerWaiter', { table: 4 }), false);
+  assert.equal((await ask('waiterStatus', { table: 4, key })).data.waiting, false);
+  assert.equal(api.call('waiterCalls').calls.length, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='رد على نداء ترابيزة' AND user='ويتر'").get().n, 1);
+  for (let i = 0; i < 2; i += 1) await ask('callWaiter', { table: 4, key });
+  assert.match((await ask('callWaiter', { table: 4, key })).error, /استنى/);
+});

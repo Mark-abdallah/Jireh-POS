@@ -2,6 +2,7 @@
 import { Loader } from '../Logo';
 import { useEffect, useState } from 'react';
 import { call, useUi } from '../ui';
+import { RINGS, playRing } from '../ring';
 
 const ROLES = ['accountant', 'hr', 'manager', 'cashier', 'waiter'];
 
@@ -11,7 +12,7 @@ const SETTINGS = {
   events: [['eventTaxed', 'الخدمة والضريبة تتحسب على رسوم الحجوزات والمناسبات كمان', 'flag', '0']],
   buy: [['requirePhotos', 'لازم صورة الفاتورة أو الإيصال مع كل مصروف ومشتريات', 'flag', '1'], ['dueAlertDays', 'تنبيه سداد الموردين قبلها بكام يوم', 'number', '3']],
   stock: [['wasteCharge', 'تحميل الهالك على الموظف', 'flag', '0'], ['wasteFirstPct', 'أول مرة (% من الأساس)', 'number', '0'], ['wasteSecondPct', 'تاني مرة (%)', 'number', '50'], ['wasteThirdPct', 'تالت مرة وأكتر (%)', 'number', '100'], ['countCharge', 'عجز الجرد يتحمّل على الباريستا', 'flag', '1'], ['countReviewPct', 'الجرد: فرق أكبر من كام % لازم يتعد تاني', 'number', '20'], ['expiryAlertDays', 'تنبيه الصلاحية قبلها بكام يوم', 'number', '7']],
-  phone: [['tablets', 'تشغيل الدخول من الموبايل والتابلت (الويتر والفريق والحضور)', 'flag', '0'], ['guestOrders', 'الزبون يقدر يطلب من موبايله', 'flag', '0'], ['guestOnline', 'أكواد الترابيزات تفتح من باقة الموبايل كمان', 'flag', '0'], ['guestApproval', 'طلب الباقة يستنى موافقة الكاشير', 'flag', '1']],
+  phone: [['tablets', 'تشغيل الدخول من الموبايل والتابلت (الويتر والفريق والحضور)', 'flag', '0'], ['guestOrders', 'الزبون يقدر يطلب من موبايله', 'flag', '0'], ['guestOnline', 'أكواد الترابيزات تفتح من باقة الموبايل كمان', 'flag', '0'], ['guestApproval', 'طلب الباقة يستنى موافقة الكاشير', 'flag', '1'], ['guestRing', 'رنة أوردر الترابيزة', 'ring', '1'], ['waiterRing', 'موبايل الويتر يرن لما ترابيزة تنادي', 'flag', '1']],
   system: [['cafeName', 'اسم الكافيه على الإيصال', 'text', 'Jireh'], ['footer', 'سطر آخر الإيصال', 'text', 'شكراً لزيارتكم'], ['footerEn', 'سطر آخر الإيصال (إنجليزي)', 'text', 'Thank you for visiting']],
 };
 // دول بيتظبطوا من جهاز الكافيه نفسه بس
@@ -84,6 +85,7 @@ export default function Permissions({ screens = [], tabs = [], onGo, reload }) {
   const field = ([key, label, type]) => {
     const set = (value) => put({ settings: { ...settings, [key]: value } });
     if (type === 'flag') return <div className="ctl-line" key={key}><span>{label}</span><Switch label={label} on={settings[key] === '1'} onChange={() => set(settings[key] === '1' ? '0' : '1')} /></div>;
+    if (type === 'ring') return <label className="ctl-line" key={key}><span>{label}</span><select value={settings[key]} onChange={(e) => { playRing(e.target.value); set(e.target.value); }}>{['1', '2', '3', '0'].map((k) => <option key={k} value={k}>{RINGS[k]}</option>)}</select></label>;
     return <label className="ctl-line" key={key}><span>{label}</span><input type={type} min="0" step="any" value={settings[key]} onChange={(e) => set(e.target.value)} /></label>;
   };
 

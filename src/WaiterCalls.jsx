@@ -1,0 +1,39 @@
+// نداء الويتر من الترابيزات: بيظهر فوق أي شاشة لحد ما حد يقول «رايح لهم»
+import { useEffect, useRef, useState } from 'react';
+import { call, useUi } from './ui';
+import { playRing } from './ring';
+
+// phone: موبايل الويتر — رنته بتتقفل من الإعدادات، والتنبيه بيفضل يظهر
+export default function WaiterCalls({ phone }) {
+  const { run } = useUi();
+  const [calls, setCalls] = useState([]);
+  const last = useRef(null);
+  const load = async () => {
+    try {
+      const r = await call('waiterCalls');
+      // أول ما يفتح وفي نداء مستني: يرن برضه
+      if (r.last > (last.current ?? 0) && r.calls.length && (!phone || r.ring)) {
+        playRing('waiter');
+        if (phone) navigator.vibrate?.([300, 150, 300, 150, 500]);
+      }
+      last.current = r.last;
+      setCalls(r.calls);
+    } catch { /* هيحاول تاني */ }
+  };
+  useEffect(() => {
+    load();
+    const timer = setInterval(load, 3000);
+    return () => clearInterval(timer);
+  }, []);
+  if (!calls.length) return null;
+  return (
+    <div className="waiter-calls" role="alert">
+      {calls.map((c) => (
+        <div key={c.table}>
+          <span>🙋 ترابيزة <b>{c.table}</b> بتنادي الويتر{c.minutes > 0 && <small> من {c.minutes} دقيقة</small>}</span>
+          <button className="primary" onClick={() => run(async () => { await call('answerWaiter', { table: c.table }); await load(); })}>رايح لهم</button>
+        </div>
+      ))}
+    </div>
+  );
+}

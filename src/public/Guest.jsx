@@ -10,6 +10,32 @@ import { ask } from './api';
 const EN = lang === 'en';
 const Bi = ({ ar, en }) => (EN && en ? <span data-keep="1">{en}</span> : <>{ar}{en && <small className="en" dir="ltr" data-keep="1">{en}</small>}</>);
 
+// زرار نداء الويتر: بيفضل "جاي في الطريق" لحد ما حد من الفريق يرد
+function CallWaiter({ table, tableKey }) {
+  const [state, setState] = useState('idle'); // idle | waiting | coming
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (state !== 'waiting') return undefined;
+    const timer = setInterval(async () => {
+      if (document.hidden) return;
+      try { if (!(await ask('waiterStatus', { table, key: tableKey })).waiting) setState('coming'); } catch { /* هيجرب تاني */ }
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [state]);
+  const press = async () => {
+    setError('');
+    try { await ask('callWaiter', { table, key: tableKey }); setState('waiting'); } catch (e) { setError(e.message); }
+  };
+  return (
+    <>
+      <button className="call-waiter" onClick={press}>🙋 اطلب الويتر / Call the waiter</button>
+      {error && <div className="notice">{error}</div>}
+      {!error && state === 'waiting' && <div className="notice" role="status">نادينا الويتر ✔ / We called the waiter</div>}
+      {!error && state === 'coming' && <div className="notice" role="status">الويتر جاي لك دلوقتي / The waiter is on the way</div>}
+    </>
+  );
+}
+
 export default function Guest({ table, tableKey }) {
   const [menu, setMenu] = useState(null);
   const [category, setCategory] = useState(null);
@@ -107,6 +133,7 @@ export default function Guest({ table, tableKey }) {
   return (
     <div className="public">
       <header><h1>Jireh</h1><b>ترابيزة / Table {table}</b></header>
+      <CallWaiter table={table} tableKey={tableKey} />
       {message && <div className="notice">{message}</div>}
       {first && <div className="notice" role="status">⏳ طلبك مستني موافقة الكاشير — سيب الصفحة مفتوحة / Waiting for the cashier to accept your order</div>}
       <input className="guest-search" type="search" placeholder="ابحث / Search" value={search} onChange={(e) => setSearch(e.target.value)} />

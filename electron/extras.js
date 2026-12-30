@@ -277,6 +277,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     findEmployee,
     openRecord,
     takeLang,
+    checkTable,
     public: { names, guestMenu, guestOrder, guestRequest, guestStatus, attendanceEmployees, attendanceState, punch },
     handlers: {
       names: ['public', names],

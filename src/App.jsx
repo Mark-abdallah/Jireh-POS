@@ -22,6 +22,8 @@ import Payroll, { SUBS as payrollSubs } from './screens/Payroll';
 import Recipes, { SUBS as recipeSubs } from './screens/Recipes';
 import Staff from './screens/Staff';
 import Suppliers from './screens/Suppliers';
+import { playRing } from './ring';
+import WaiterCalls from './WaiterCalls';
 import SupplyOrders, { SUBS as orderSubs } from './screens/SupplyOrders';
 import { ConnBar, FirstRun, Offline } from './screens/Remote';
 
@@ -40,7 +42,8 @@ function beep() {
 }
 
 // جرس التنبيهات: بيرن لما يظهر تنبيه جديد
-function Alerts({ run, onGo }) {
+function Alerts({ run, onGo, rings, toast }) {
+  const ringOn = useRef(rings);
   const [list, setList] = useState([]);
   const [open, setOpen] = useState(false);
   const seen = useRef(new Set());
@@ -57,11 +60,32 @@ function Alerts({ run, onGo }) {
   const load = async () => {
     try {
       const rows = await call('alerts');
-      if (rows.some((r) => !seen.current.has(r.key) && !readRef.current.has(r.key))) beep();
+      // طلب الزبون ليه رنته، فمبيرنش الجرس العادي معاها
+      if (rows.some((r) => !seen.current.has(r.key) && !readRef.current.has(r.key) && !(ringOn.current && r.key.startsWith('guest-')))) beep();
       seen.current = new Set(rows.map((r) => r.key));
       setList(rows);
     } catch { /* هيحاول تاني */ }
   };
+  // أوردر جديد من ترابيزة: رنة مختلفة في أي شاشة الكاشير واقف عليها
+  const last = useRef(null);
+  useEffect(() => {
+    if (!rings) return undefined;
+    const check = async () => {
+      try {
+        const g = await call('guestPing');
+        ringOn.current = g.ring !== '0';
+        if (last.current !== null && g.n > last.current) {
+          playRing(g.ring);
+          toast(g.waiting ? `📱 طلب جديد من ترابيزة ${g.table} مستني موافقتك` : `📱 طلب جديد من ترابيزة ${g.table}`);
+          load();
+        }
+        last.current = g.n;
+      } catch { /* هيحاول تاني */ }
+    };
+    check();
+    const timer = setInterval(check, 3000);
+    return () => clearInterval(timer);
+  }, [rings]);
   useEffect(() => {
     load();
     const timer = setInterval(load, 15000);
@@ -324,10 +348,11 @@ export default function App() {
                 if (!doc.tables.length && !doc.kpis.length) throw new Error('مفيش بيانات في الصفحة دي تتطبع');
                 await call('printReport', { paper: 'a4', doc });
               })}>🖨️ A4</button>}
-              {status.user.role !== 'waiter' && <Alerts key={status.user.name} run={run} onGo={([id, sub]) => { const t = tabs.find((x) => x.id === id); if (t) { go(t, sub || null); setExpanded(t.subs ? t.id : null); } }} />}
+              {status.user.role !== 'waiter' && <Alerts key={status.user.name} run={run} toast={toast} rings={can(status.user, 'pay') && ['main', 'tablet'].includes(conn?.mode)} onGo={([id, sub]) => { const t = tabs.find((x) => x.id === id); if (t) { go(t, sub || null); setExpanded(t.subs ? t.id : null); } }} />}
             </header>
             <main><Screen key={current.id} sub={nav.tab === current.id ? nav.sub : null} {...(['permissions', 'orders'].includes(current.id) ? { screens: TABS, tabs, reload: refresh, onGo: (id, sub) => { const t = tabs.find((x) => x.id === id); if (t) { go(t, sub); setExpanded(t.subs ? t.id : null); } } } : {})} /></main>
           </section>
+          {can(status.user, 'pos') && ['main', 'tablet'].includes(conn?.mode) && <WaiterCalls key={status.user.name} phone={status.user.role === 'waiter'} />}
           {!collapsed && <div className="side-shade" onClick={toggleMenu} />}
         </div>
       ))}

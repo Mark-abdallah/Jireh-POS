@@ -521,7 +521,8 @@ app.whenReady().then(async () => {
     height: 800,
     show: false,
     title: 'Jireh POS',
-    webPreferences: { preload: path.join(__dirname, 'preload.js') },
+    // الرنة لازم توصل في وقتها حتى لو البرنامج متصغر
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
   });
   win.maximize();
   win.show();

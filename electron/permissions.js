@@ -1,7 +1,7 @@
 // الصلاحيات: صاحب البيزنس بيختار لكل دور (أو لكل مستخدم لوحده) يفتح إيه ويعمل إيه
 const FEATURES = [
-  { id: 'pos', label: 'البيع والأوردرات', handlers: ['menu', 'openOrders', 'order', 'eventsToday', 'newOrder', 'addItem', 'setQty', 'sendKitchen', 'setWaiter', 'waiters', 'closeEmptyOrder'] },
-  { id: 'pay', label: 'تحصيل الحساب والأوردرات السابقة وضيافة العاملين', handlers: ['pay', 'billableEvents', 'setOrderEvent', 'markBilled', 'recentOrders', 'staffAllowances', 'requestHospitality'] },
+  { id: 'pos', label: 'البيع والأوردرات', handlers: ['menu', 'waiterCalls', 'answerWaiter', 'openOrders', 'order', 'eventsToday', 'newOrder', 'addItem', 'setQty', 'sendKitchen', 'setWaiter', 'waiters', 'closeEmptyOrder'] },
+  { id: 'pay', label: 'تحصيل الحساب والأوردرات السابقة وضيافة العاملين', handlers: ['pay', 'guestPing', 'billableEvents', 'setOrderEvent', 'markBilled', 'recentOrders', 'staffAllowances', 'requestHospitality'] },
   { id: 'special', label: 'منتج اسبيشيال: إضافة منتج مش في المنيو بسعره وتوريده', handlers: ['addSpecial'] },
   { id: 'discount', label: 'الخصم والضيافة والموافقة على طلبات الضيافة', handlers: ['setOrderDiscount', 'hospitalityRequests', 'decideHospitality'] },
   { id: 'guest_orders', label: 'الموافقة على طلبات الزباين من باقة الموبايل', handlers: ['guestRequests', 'decideGuest'] },

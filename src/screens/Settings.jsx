@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import RemoteSettings from './Remote';
+import { RINGS, playRing } from '../ring';
 import { PasswordInput, Field, Modal, call, useUi, matches, simple } from '../ui';
 
 function General() {
@@ -257,7 +258,7 @@ function QrCodes() {
   const [form, setForm] = useState(null);
   const load = () => run(async () => {
     const s = await call('settings');
-    setForm({ guestOrders: s.guestOrders || '0', guestOnline: s.guestOnline || '0', guestApproval: s.guestApproval ?? '1', hostIp: s.hostIp || '' });
+    setForm({ guestOrders: s.guestOrders || '0', guestOnline: s.guestOnline || '0', guestApproval: s.guestApproval ?? '1', guestRing: s.guestRing || '1', waiterRing: s.waiterRing ?? '1', hostIp: s.hostIp || '' });
     setCodes(await call('qrCodes'));
   });
   useEffect(() => { load(); }, []);
@@ -270,6 +271,11 @@ function QrCodes() {
         <>
           <label className="check"><input type="checkbox" checked={form.guestOnline === '1'} onChange={(e) => save({ ...form, guestOnline: e.target.checked ? '1' : '0' })} /> أكواد الترابيزات تفتح من باقة الموبايل كمان (من غير واي فاي)</label>
           {form.guestOnline === '1' && <label className="check"><input type="checkbox" checked={form.guestApproval !== '0'} onChange={(e) => save({ ...form, guestApproval: e.target.checked ? '1' : '0' })} /> طلب الباقة يستنى موافقة الكاشير قبل المطبخ (طلب واي فاي الكافيه بينزل علطول)</label>}
+          <label className="field"><span>رنة أوردر الترابيزة</span>
+            <select value={form.guestRing} onChange={(e) => { playRing(e.target.value); save({ ...form, guestRing: e.target.value }); }}>{['1', '2', '3', '0'].map((k) => <option key={k} value={k}>{RINGS[k]}</option>)}</select>
+          </label>
+          {form.guestRing !== '0' && <button type="button" onClick={() => playRing(form.guestRing)}>🔔 اسمع الرنة</button>}
+          <label className="check"><input type="checkbox" checked={form.waiterRing !== '0'} onChange={(e) => save({ ...form, waiterRing: e.target.checked ? '1' : '0' })} /> موبايل الويتر يرن لما ترابيزة تنادي (لو قفلتها التنبيه بيظهر من غير صوت)</label>
           {codes?.online && <p className={codes.online.connected ? 'ok-line' : 'warn'}>{codes.online.connected ? 'أكواد الباقة شغالة. اطبع بادجات الترابيزات من جديد مرة واحدة' : codes.online.error || 'بيتصل…'} <button onClick={load}>تحديث</button></p>}
         </>
       )}

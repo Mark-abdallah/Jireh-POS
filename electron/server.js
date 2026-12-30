@@ -30,6 +30,7 @@ function createGate({ api, printKitchen, printTicket }) {
   async function handlePublic(ip, name, args) {
     if (!Object.hasOwn(api.public, name)) throw { userMessage: 'عملية غير معروفة' };
     if (name === 'guestOrder') limit(`order:${ip}`, 4, 'استنى دقيقة قبل ما تطلب تاني');
+    if (name === 'callWaiter') limit(`call:${ip}`, 4, 'النداء وصل — استنى دقيقة قبل ما تنادي تاني');
     if (LIMITED.has(name)) limit(`pin:${ip}`, 20, 'محاولات كتير — استنى دقيقة');
     const data = api.public[name](args);
     if (name !== 'guestOrder') return { data };
@@ -44,7 +45,7 @@ function createGate({ api, printKitchen, printTicket }) {
   // الزبون من كود الترابيزة عن طريق النت: المنيو والطلب بس.
   // اللي على واي فاي الكافيه طلبه بينزل علطول، واللي من باقته بيستنى موافقة الكاشير
   async function handleGuest(local, name, args) {
-    if (!['names', 'guestMenu', 'guestOrder', 'guestStatus'].includes(name)) throw { userMessage: 'عملية غير معروفة' };
+    if (!['names', 'guestMenu', 'guestOrder', 'guestStatus', 'callWaiter', 'waiterStatus'].includes(name)) throw { userMessage: 'عملية غير معروفة' };
     // ناس كتير بيطلعوا بنفس العنوان من شركة الموبايل، فالعدد محسوب على الترابيزة
     const from = `table:${Number(args.table)}:${String(args.key || '').slice(0, 20)}`;
     if (name === 'guestOrder' && !local && api.guestApproval()) {
