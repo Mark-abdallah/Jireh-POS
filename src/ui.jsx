@@ -36,14 +36,11 @@ export function numbersOnly() {
   document.addEventListener('keydown', (event) => {
     if (isNumber(event.target) && ['ArrowUp', 'ArrowDown'].includes(event.key)) event.preventDefault();
   }, true);
-  // الصفحة بتتحرك عادي، والرقم بيفضل زي ما هو
+  // الخانة بتسيب المؤشر أول ما الماوس يتحرك عليها، فالرقم مبيتغيرش والصفحة بتتحرك لوحدها.
+  // passive: السكرول مبيستناش الكود خالص
   document.addEventListener('wheel', (event) => {
-    if (!isNumber(event.target) || event.ctrlKey || document.activeElement !== event.target) return;
-    event.preventDefault();
-    let box = event.target.parentElement;
-    while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
-    (box || document.scrollingElement).scrollTop += event.deltaY * (event.deltaMode === 1 ? 40 : 1);
-  }, { capture: true, passive: false });
+    if (isNumber(event.target) && document.activeElement === event.target && !event.ctrlKey) event.target.blur();
+  }, { capture: true, passive: true });
 }
 
 export function arabicValidation() {
