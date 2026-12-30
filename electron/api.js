@@ -529,7 +529,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       COALESCE((SELECT SUM(r.qty*i.unit_cost) FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=p.id), 0) AS unitCost,
       COALESCE((SELECT SUM(i.qty) FROM order_items i JOIN orders o ON o.id=i.order_id JOIN shifts s ON s.id=o.shift_id WHERE i.product_id=p.id AND o.status='paid' AND s.business_date BETWEEN ? AND ?), 0) AS sold,
       COALESCE((SELECT SUM(i.qty*i.price) FROM order_items i JOIN orders o ON o.id=i.order_id JOIN shifts s ON s.id=o.shift_id WHERE i.product_id=p.id AND o.status='paid' AND s.business_date BETWEEN ? AND ?), 0) AS sales
-      FROM products p WHERE p.active=1 ORDER BY p.category, p.name`, from, to, from, to)
+      FROM products p WHERE p.active=1 ORDER BY ${require('./menu').MENU_ORDER}`, from, to, from, to)
       .map((p) => ({ ...p, unitCost: money(p.unitCost), profit: p.price ? money(p.price - p.unitCost) : null, margin: p.price ? money(((p.price - p.unitCost) / p.price) * 100) : null }));
   }
 
@@ -1185,11 +1185,11 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     })],
     saveProduct: ['accountant', ({ id, name, name_en, category, price, active }) => {
       if (!String(name || '').trim()) fail('اكتب اسم المنتج');
-      const row = [name.trim(), category || 'أخرى', amountOf(price, 'السعر'), active ? 1 : 0];
+      const row = [name.trim(), menu.resolve(category), amountOf(price, 'السعر'), active ? 1 : 0];
       const was = id ? get('SELECT * FROM products WHERE id=?', id) : null;
       const twin = get('SELECT id FROM products WHERE name=?', row[0]);
       if (twin && twin.id !== Number(id)) fail(`في منتج تاني اسمه "${row[0]}" — اكتب اسم مختلف`);
-      if (id) run('UPDATE products SET name=?, category=?, price=?, active=? WHERE id=?', ...row, id);
+      if (id) run('UPDATE products SET sort=CASE WHEN category=? THEN sort END, name=?, category=?, price=?, active=? WHERE id=?', row[1], ...row, id);
       else run('INSERT INTO products (name, category, price, active) VALUES (?,?,?,?)', ...row);
       run('UPDATE products SET name_en=? WHERE name=?', String(name_en || '').trim(), row[0]);
       if (!was) log('منتج جديد', `${row[0]} (${row[1]}): ${row[2]}`);
@@ -1229,7 +1229,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
 
   Object.assign(handlers, events.handlers);
   const policy = require('./policy')({ get, run, fail });
-  Object.assign(handlers, require('./back-office')({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, policy, can, payProof }));
+  Object.assign(handlers, require('./back-office')({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, policy, can, payProof, sectionOf: (c) => menu.resolve(c) }));
   const purchases = require('./purchases')({ db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, isBoss: () => can('expenses'), can, policy, setCost, proof, payProof });
   Object.assign(handlers, purchases.handlers);
 
@@ -1335,6 +1335,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   };
   Object.assign(handlers, supply.handlers);
   const extras = require('./extras')({ db, all, get, run, log, fail, stamp, localDate, currentShift, recipeOf, tx, asUser, hashPin, photos });
+  const menu = require('./menu')({ db, all, get, run, log, fail, tx, amountOf, names: extras.names });
   Object.assign(handlers, extras.handlers);
   const inventory = require('./inventory')({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, user: () => user, setCost, photos });
   Object.assign(handlers, inventory.handlers);
@@ -1359,6 +1360,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   })];
   const pricing = require('./pricing')({ all, get, run, log, fail, money, extras });
   Object.assign(handlers, pricing.handlers);
+  Object.assign(handlers, menu.handlers);
   Object.assign(handlers, require('./units')({ db, all, get, run, log, fail, tx, MILK_WHERE: extras.MILK_WHERE }));
   const hr = require('./hr')({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, hashPin, photos, user: () => user, policy });
   Object.assign(handlers, hr.handlers);

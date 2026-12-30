@@ -1,12 +1,13 @@
 // الوصفات والتحضيرات والمرتبات والإيجارات — كلها للمحاسب بس
 const crypto = require('node:crypto');
 
-module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user, policy, can, payProof }) => {
+module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user, policy, can, payProof, sectionOf }) => {
   const required = (value, message) => String(value || '').trim() || fail(message);
   const monthOf = (value) => (/^\d{4}-\d{2}$/.test(value || '') ? value : fail('اختار الشهر'));
 
   // خامة جديدة مكتوبة باسمها جوه الوصفة: بتتضاف للمخزن (أو بتتاخد لو موجودة بنفس الاسم)
-  const UNITS = ['جرام', 'كيلو', 'مل', 'لتر', 'قطعة', 'فتلة', 'معلقة', 'علبة', 'كيس', 'زجاجة', 'كرتونة'];
+  const { MENU_ORDER } = require('./menu');
+const UNITS = ['جرام', 'كيلو', 'مل', 'لتر', 'قطعة', 'فتلة', 'معلقة', 'علبة', 'كيس', 'زجاجة', 'كرتونة'];
   const newIngredient = ({ newName, unit, unitCost }) => {
     const clean = required(newName, 'اكتب اسم الخامة الجديدة');
     const found = get('SELECT id FROM ingredients WHERE name=?', clean);
@@ -145,7 +146,7 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
       log(approve ? 'موافقة صرف مرتب' : 'رفض صرف مرتب', `${payoutRow(r).name}: ${r.amount}`);
     },
     kitchenData: () => ({
-      products: all("SELECT id, name, COALESCE(name_en, '') AS nameEn, category, price FROM products ORDER BY category, name"),
+      products: all("SELECT id, name, COALESCE(name_en, '') AS nameEn, category, price FROM products ORDER BY " + MENU_ORDER),
       ingredients: all('SELECT id, name, unit, unit_cost, stock FROM ingredients ORDER BY name'),
       recipes: all('SELECT product_id AS id, ingredient_id AS ingredientId, qty FROM recipes'),
       preps: all('SELECT p.ingredient_id AS id, i.name, i.unit, p.yield_qty AS yieldQty, i.unit_cost AS unitCost, i.stock FROM preps p JOIN ingredients i ON i.id=p.ingredient_id ORDER BY i.name')
@@ -186,7 +187,7 @@ module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stam
       const english = required(nameEn, 'اكتب اسم الوصفة بالإنجليزي');
       if (get('SELECT 1 FROM products WHERE name=?', clean)) fail('فيه منتج بنفس الاسم ده');
       if (!(rows || []).length) fail('ضيف مكوّن واحد على الأقل');
-      const id = Number(run('INSERT INTO products (name, name_en, category, price) VALUES (?,?,?,?)', clean, english, String(category || '').trim() || 'أخرى', amountOf(price, 'السعر')).lastInsertRowid);
+      const id = Number(run('INSERT INTO products (name, name_en, category, price) VALUES (?,?,?,?)', clean, english, sectionOf(category), amountOf(price, 'السعر')).lastInsertRowid);
       const parsed = lines(rows);
       for (const [ingredientId, qty] of parsed) run('INSERT INTO recipes VALUES (?,?,?)', id, ingredientId, qty);
       log('وصفة جديدة', `${clean}: ${parsed.length} مكوّن`);

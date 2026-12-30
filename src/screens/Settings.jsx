@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import RemoteSettings from './Remote';
 import { RINGS, playRing } from '../ring';
 import UnitChange from '../UnitChange';
+import MenuOrder from '../MenuOrder';
 import { Sections, SectionNames, useSection } from '../Sections';
 import { PasswordInput, Field, Modal, call, useUi, matches, simple } from '../ui';
 
@@ -77,15 +78,18 @@ function Products() {
   const [list, setList] = useState([]);
   const [search, setSearch] = useState('');
   const [edit, setEdit] = useState(null);
+  const [arrange, setArrange] = useState(false);
   const { section, inSection } = useSection(list);
-  const load = () => run(async () => setList((await call('menu')).products));
+  const load = () => run(async () => setList((await call('menuLayout')).products));
   useEffect(() => { load(); }, []);
   const set = (key) => (e) => setEdit({ ...edit, [key]: e.target.value });
+  if (arrange) return <MenuOrder onClose={() => { setArrange(false); load(); }} />;
   return (
     <div className="card">
       <div className="row">
         <input placeholder="بحث" value={search} onChange={(e) => setSearch(e.target.value)} />
         <button className="primary" onClick={() => setEdit({ name: '', category: section, price: '', active: 1 })}>+ منتج جديد</button>
+        <button onClick={() => setArrange(true)}>ترتيب المنيو والأقسام</button>
       </div>
       <Sections list={list} section={section} />
       <table>

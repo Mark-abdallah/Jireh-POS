@@ -13,14 +13,14 @@ const LABELS = {
   addPurchase: 'فاتورة مشتريات', voidPurchase: 'إلغاء فاتورة مشتريات', reviewPriceLine: 'مراجعة سعر توريد', setIngredientPrice: 'تغيير سعر خامة', applyCount: 'جرد', applyOpening: 'رصيد أول المدة',
   setOrderDiscount: 'خصم على أوردر', addWaste: 'هالك', wasteItem: 'هالك من الأوردر', voidWaste: 'إلغاء هالك', deductWaste: 'خصم هالك', addLot: 'تاريخ انتهاء', removeLot: 'مسح تاريخ انتهاء', expireLot: 'هالك صلاحية',
   saveRise: 'رفع الأسعار', saveMinMargin: 'نسبة مكسب المشروب', setProductPrice: 'تسعير منتج', saveRecipe: 'تعديل وصفة', addToRecipes: 'خامة لكذا وصفة', createRecipe: 'وصفة جديدة', addIngredient: 'إضافة خامة', savePrep: 'تعديل تحضير', makeBatch: 'طبخة', deleteBatch: 'مسح طبخة',
-  renameIngredient: 'تغيير اسم خامة', changeUnit: 'تغيير وحدة خامة', deleteIngredient: 'مسح خامة', deleteProduct: 'مسح منتج', saveAccount: 'حفظ حساب', mergeAccount: 'دمج حساب', deleteAccount: 'حذف حساب', audit: 'سجل العمليات', stock: 'المخزن', menu: 'المنيو', login: 'دخول', logout: 'خروج', guestOrder: 'طلب من الزبون',
+  renameIngredient: 'تغيير اسم خامة', changeUnit: 'تغيير وحدة خامة', saveMenuOrder: 'ترتيب المنيو', saveSection: 'حفظ قسم', deleteSection: 'مسح قسم', deleteIngredient: 'مسح خامة', deleteProduct: 'مسح منتج', saveAccount: 'حفظ حساب', mergeAccount: 'دمج حساب', deleteAccount: 'حذف حساب', audit: 'سجل العمليات', stock: 'المخزن', menu: 'المنيو', login: 'دخول', logout: 'خروج', guestOrder: 'طلب من الزبون',
   print: 'طباعة', printReport: 'طباعة تقرير', printQr: 'طباعة أكواد QR', exportReport: 'تصدير التقارير Excel', exportSales: 'تصدير شيت المبيعات', exportCount: 'تصدير ورقة الجرد', importCount: 'قراءة ورقة الجرد', exportTable: 'تصدير Excel', importSheet: 'استيراد من الشيت', backup: 'نسخة احتياطية',
   printers: 'قايمة الطابعات', network: 'حالة الشبكة', qrCodes: 'أكواد QR', photoQr: 'كود التصوير بالموبايل', uploadSlot: 'إرسال صورة من الموبايل',
 };
 const labelOf = (name) => LABELS[name] || 'العملية دي';
 
 // العمليات اللي بتتفرج بس (ممكن تفتح وردية اليوم من ورا الستار) متتسجلش
-const QUIET = new Set(['unitPlan', 'guestPing', 'waiterCalls', 'callWaiter', 'waiterStatus', 'saveSettings', 'status', 'login', 'logout', 'alerts', 'clearAlert', 'drawer', 'shift', 'dayReport', 'recentOrders', 'menu', 'openOrders', 'guestRequests', 'order', 'report', 'books', 'photoSlot', 'slotPhoto', 'tableKeys', 'wasteLists', 'expenseLists', 'purchaseLists', 'reviewOps']);
+const QUIET = new Set(['unitPlan', 'menuLayout', 'guestPing', 'waiterCalls', 'callWaiter', 'waiterStatus', 'saveSettings', 'status', 'login', 'logout', 'alerts', 'clearAlert', 'drawer', 'shift', 'dayReport', 'recentOrders', 'menu', 'openOrders', 'guestRequests', 'order', 'report', 'books', 'photoSlot', 'slotPhoto', 'tableKeys', 'wasteLists', 'expenseLists', 'purchaseLists', 'reviewOps']);
 
 module.exports = ({ all, get }) => {
   // البحث ميفرقش بين أ وإ وا، ولا ة وه، ولا ى وي

@@ -1,4 +1,5 @@
 // رفع الأسعار بنسبة للمنيو كله أو لقسم (بسبب ومدة اختيارية، وتنفع تتوقف وترجع للسعر الأصلي) + ملخص تكلفة ومكسب كل مشروب
+const { MENU_ORDER } = require('./menu');
 module.exports = ({ all, get, run, log, fail, money, extras }) => {
   const num = (key, fallback = 0) => { const v = get('SELECT value FROM settings WHERE key=?', key)?.value; return v === undefined || v === '' ? fallback : Number(v) || 0; };
 
@@ -8,7 +9,7 @@ module.exports = ({ all, get, run, log, fail, money, extras }) => {
     const rows = all(`SELECT p.id, p.name, p.name_en AS nameEn, p.category, p.price,
       COALESCE((SELECT SUM(r.qty*i.unit_cost) FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=p.id), 0) AS cost,
       (SELECT COUNT(*) FROM recipes r WHERE r.product_id=p.id) AS lines
-      FROM products p WHERE p.active=1 AND p.price > 0 ORDER BY p.category, p.name`).map((p) => {
+      FROM products p WHERE p.active=1 AND p.price > 0 ORDER BY ${MENU_ORDER}`).map((p) => {
       const price = extras.priceFor(p, 0, 0);
       const cost = money(p.cost);
       const profit = money(price - cost);
@@ -22,7 +23,7 @@ module.exports = ({ all, get, run, log, fail, money, extras }) => {
   const history = () => all("SELECT at, user, action, details FROM audit_log WHERE action IN ('تسعير جديد','رجوع للتسعير الأصلي') ORDER BY id DESC LIMIT 30");
   const today = () => new Date().toLocaleDateString('en-CA');
   // منتجات من غير سعر: مخفية عن منيو الزبون، وبتظهر هنا علشان المحاسب يسعرها
-  const unpriced = () => all('SELECT id, name, name_en AS nameEn, category FROM products WHERE active=1 AND (price IS NULL OR price <= 0) ORDER BY category, name');
+  const unpriced = () => all('SELECT id, name, name_en AS nameEn, category FROM products WHERE active=1 AND (price IS NULL OR price <= 0) ORDER BY ' + MENU_ORDER);
 
   return {
     margins,

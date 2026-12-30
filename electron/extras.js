@@ -5,6 +5,7 @@ const BASE_MILK = 'لبن كامل الدسم';
 const BASE_SUGAR = 'سكر بني';
 const MILK_WHERE = "name LIKE 'لبن %' AND name NOT LIKE '%مكثف%' AND name NOT LIKE '%بودر%'";
 
+const { MENU_ORDER } = require('./menu');
 module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift, recipeOf, tx, asUser, hashPin, photos }) => {
   // الزيادة = (تكلفة البديل − تكلفة الأساسي) × 1.5، واللبن والتحلية بيتجمعوا وبعدين نقرّب لأقرب 5
   const lineOf = (productId, name) => get('SELECT r.qty, i.* FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=? AND i.name=?', productId, name);
@@ -64,7 +65,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
   }
 
   // الأسماء الإنجليزي: الجاهزة مع البرنامج، واللي المحاسب يكتبه بيغلب
-  const names = () => ({ ...require('./names-en.json'), ...Object.fromEntries(all("SELECT name, name_en FROM products WHERE name_en <> ''").map((p) => [p.name, p.name_en])) });
+  const names = () => ({ ...require('./names-en.json'), ...Object.fromEntries(all("SELECT name, name_en FROM menu_sections WHERE name_en <> ''").map((s) => [s.name, s.name_en])), ...Object.fromEntries(all("SELECT name, name_en FROM products WHERE name_en <> ''").map((p) => [p.name, p.name_en])) });
 
   function menuData() {
     const milks = all(`SELECT id, name FROM ingredients WHERE ${MILK_WHERE}`);
@@ -73,7 +74,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     const from = loaded();
     const rise = risesNow();
     const price = (p, m, s) => risen(basePriceFor(p, m, s, from), p.category, rise);
-    const products = all('SELECT * FROM products WHERE active=1 ORDER BY category, name').map((p) => {
+    const products = all('SELECT * FROM products WHERE active=1 ORDER BY ' + MENU_ORDER).map((p) => {
       const hasMilk = !!from.line(p.id, BASE_MILK);
       const hasSugar = !!from.line(p.id, BASE_SUGAR);
       // سعر كل تركيبة لبن وتحلية، المفتاح "لبن-تحلية" و0 معناها الأساسي
@@ -279,6 +280,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     rises,
     risesNow,
     MILK_WHERE,
+    names,
     menuData,
     pending,
     decideGuest,
