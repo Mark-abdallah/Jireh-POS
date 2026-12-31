@@ -449,6 +449,7 @@ export default function Pos() {
                 </li>
               ))}
             </ul>
+            {order.auto_pack?.length > 0 && <div className="muted-line">تغليف تلقائي: {order.auto_pack.map((p) => `${p.name} × ${fmt(p.qty)}`).join('، ')}</div>}
             {(order.service > 0 || order.tax > 0) && <div className="muted-line">خدمة {fmt(order.service)} · ضريبة {fmt(order.tax)}</div>}
             {order.hosp_status === 'pending' && (
               <div className="warn-line">ضيافة معلقة ({order.hosp_reason}) — طلبها {order.hosp_by}

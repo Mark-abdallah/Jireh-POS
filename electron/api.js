@@ -164,6 +164,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     if (order.status !== 'paid') order.deposit = order.event?.deposit || 0;
     order.gross_due = order.status === 'paid' ? order.total : money(order.subtotal - (order.discount || 0) + order.event_fee + order.service + order.tax);
     order.due = money(order.gross_due - order.deposit);
+    if (order.status === 'open') order.auto_pack = packing.autoOf(order);
     if (!isBoss()) {
       delete order.cost;
       order.items.forEach((i) => { delete i.cost; delete i.supply_cost; });
@@ -177,7 +178,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     const inside = packing.skips(item); // كوباية داخلية
     const rows = all('SELECT r.qty, i.* FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=? ORDER BY r.rowid', item.product_id);
     const base = (item.sweetener_id || item.sweet_level) && (rows.find((r) => r.name === BASE_SUGAR && r.sweetener_dose > 0) || rows.find((r) => r.sweetener_dose > 0));
-    return rows.map((row) => {
+    const own = rows.map((row) => {
         if (row.name === BASE_MILK && item.milk_id) {
           return { ...get('SELECT * FROM ingredients WHERE id=?', item.milk_id), qty: row.qty };
         }
@@ -189,6 +190,8 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
         }
         return row;
       }).filter((row) => row.qty !== 0 && !(inside && packing.isPack(row)));
+    // التيك أواي: تغليف المجموعة (كب هولدر، كيس، طبق…) على اللي في الوصفة
+    return [...own, ...packing.wraps(item).filter((w) => !own.some((r) => r.id === w.id))];
   }
 
   const moveStock = (ingredientId, qty, { orderId = null, purchaseId = null, invoiceId = null, batchId = null, wasteId = null } = {}) => {
@@ -730,8 +733,9 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       for (const item of order.items) {
         let itemCost = item.special ? item.supply_cost * item.qty : 0;
         for (const ing of recipeOf(item)) {
-          itemCost += ing.qty * ing.unit_cost * item.qty;
-          moveStock(ing.id, -ing.qty * item.qty, { orderId });
+          const used = packing.amount(ing, item);
+          itemCost += used * ing.unit_cost;
+          moveStock(ing.id, -used, { orderId });
         }
         run('UPDATE order_items SET cost=? WHERE id=?', money(itemCost), item.id);
         cost += money(itemCost); // علشان تكلفة الأوردر تساوي مجموع أصنافه بالظبط

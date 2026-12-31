@@ -1,6 +1,6 @@
 // التغليف: الكاشير بيضيفه على الأوردر بصفر، وإعداداته من صفحة لوحدها
 import { useEffect, useState } from 'react';
-import { Field, Modal, call, fmt, useUi } from './ui';
+import { Field, Modal, call, fmt, matches, useUi } from './ui';
 
 export function PackModal({ orderId, onDone, onClose }) {
   const { run, toast } = useUi();
@@ -22,6 +22,7 @@ export function PackModal({ orderId, onDone, onClose }) {
   return (
     <Modal title={`تغليف أوردر #${orderId}`} onClose={onClose}>
       {data.type === 'صالة' && <p className="notice">اسأل العميل: تحب نغلف لحضرتك الباقي؟</p>}
+      {data.auto.length > 0 && <p className="notice">{`بيتضاف لوحده: ${data.auto.map((p) => `${p.name} × ${fmt(p.qty)}`).join('، ')}. ضيف من هنا الزيادة بس.`}</p>}
       {data.items.some((i) => i.suggest > 0) && <button onClick={() => setQty(Object.fromEntries(data.items.map((i) => [i.id, i.suggest])))}>غلف الأوردر كله</button>}
       {data.items.map((i) => (
         <div className="pack-row" key={i.id}>
@@ -50,7 +51,10 @@ export function PackingSetup() {
   const ids = data.rows.map((r) => r.id);
   const save = (next) => run(async () => { await call('savePacking', { inside: data.inside, ids, ...next }); toast('اتحفظ'); await load(); });
   return (
+    <>
+    <PackRules key={JSON.stringify(data.groups) + ids.join()} data={data} reload={load} />
     <div className="card">
+      <h2>خامات التغليف</h2>
       <label className="check"><input type="checkbox" checked={data.inside} onChange={(e) => save({ inside: e.target.checked })} /> أوردر الصالة بكوباية داخلية</label>
       <p className="muted-line">لما تكون متعلمة، أوردر الترابيزة مبيخصمش أكواب التيك أواي من المخزن. التيك أواي بيخصمها عادي.</p>
       <div className="row">
@@ -77,6 +81,73 @@ export function PackingSetup() {
           <Field label="اسم التغليف" value={fresh.name} onChange={(e) => setFresh({ ...fresh, name: e.target.value })} />
           <Field label="تكلفة الوحدة" type="number" min="0" step="any" value={fresh.unitCost} onChange={(e) => setFresh({ ...fresh, unitCost: e.target.value })} />
           <button className="primary" disabled={!fresh.name.trim()} onClick={() => run(async () => { const id = await call('addIngredient', { ...fresh, unit: 'قطعة' }); setFresh(null); await save({ ids: [...ids, id] }); })}>حفظ</button>
+        </Modal>
+      )}
+    </div>
+    </>
+  );
+}
+
+// تغليف التيك أواي التلقائي: كل مجموعة منتجات بتاخد إيه
+function PackRules({ data, reload }) {
+  const { run, toast, prompt } = useUi();
+  const [groups, setGroups] = useState(data.groups);
+  const [moved, setMoved] = useState({});
+  const [picking, setPicking] = useState(null);
+  const [search, setSearch] = useState('');
+  const [dirty, setDirty] = useState(false);
+  const groupOf = (p) => moved[p.id] ?? p.group;
+  const change = (id, next) => { setGroups(groups.map((g) => (g.id === id ? { ...g, ...next } : g))); setDirty(true); };
+  const item = (g, id, next) => change(g.id, { items: g.items.map((i) => (i.id === id ? { ...i, ...next } : i)) });
+  const flip = (list, on) => { setMoved({ ...moved, ...Object.fromEntries(list.map((p) => [p.id, on ? picking : 0])) }); setDirty(true); };
+  const nameOf = (id) => data.rows.find((r) => r.id === id)?.name;
+  const active = groups.find((g) => g.id === picking);
+  const sections = new Map();
+  for (const p of data.products) if (matches(`${p.name} ${p.category}`, search)) sections.set(p.category, [...(sections.get(p.category) || []), p]);
+  return (
+    <div className="card">
+      <h2>التغليف التلقائي للتيك أواي</h2>
+      <p className="muted-line">كل صنف تيك أواي بياخد تغليف مجموعته لوحده وبيتخصم من المخزن. الكوباية بتيجي من وصفة المشروب نفسه حسب مقاسه. أوردر الترابيزة مبياخدش حاجة من دي.</p>
+      <div className="row">
+        <button className="primary" disabled={!dirty || groups.some((g) => !g.name.trim())} onClick={() => run(async () => { await call('savePackRules', { groups, products: moved }); toast('اتحفظ'); await reload(); setMoved({}); setDirty(false); })}>حفظ</button>
+        <button onClick={() => { setGroups([...groups, { id: `new${Date.now()}`, name: '', items: [] }]); setDirty(true); }}>+ مجموعة</button>
+        {dirty && <span className="warn-line">في تعديلات لسه متحفظتش</span>}
+      </div>
+      <div className="pack-groups">
+        {groups.map((g) => (
+          <div className="pack-group" key={g.id}>
+            <input aria-label="اسم المجموعة" placeholder="اسم المجموعة" value={g.name} onChange={(e) => change(g.id, { name: e.target.value })} />
+            {g.items.map((i) => (
+              <div className="pack-rule" key={i.id}>
+                <b>{nameOf(i.id)}</b>
+                <input type="number" min="1" max="99" aria-label={`عدد ${nameOf(i.id)}`} value={i.qty} onChange={(e) => item(g, i.id, { qty: e.target.value })} />
+                <select aria-label="لكل" value={i.once ? '1' : ''} onChange={(e) => item(g, i.id, { once: !!e.target.value })}><option value="">لكل صنف</option><option value="1">مرة للأوردر</option></select>
+                <button className="danger" onClick={() => change(g.id, { items: g.items.filter((x) => x.id !== i.id) })}>شيل</button>
+              </div>
+            ))}
+            <div className="row">
+              <select value="" onChange={(e) => change(g.id, { items: [...g.items, { id: Number(e.target.value), qty: 1, once: false }] })}>
+                <option value="">+ تغليف</option>
+                {data.rows.filter((r) => !g.items.some((i) => i.id === r.id)).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              </select>
+              <button onClick={() => { setSearch(''); setPicking(g.id); }}>{`المنتجات (${data.products.filter((p) => groupOf(p) === g.id).length})`}</button>
+              <button className="danger" onClick={async () => { if (g.name && !(await prompt(`مسح مجموعة ${g.name}؟`, false))) return; setGroups(groups.filter((x) => x.id !== g.id)); setMoved(Object.fromEntries(Object.entries(moved).map(([k, v]) => [k, v === g.id ? 0 : v]))); setDirty(true); }}>مسح</button>
+            </div>
+          </div>
+        ))}
+      </div>
+      {active && (
+        <Modal title={`منتجات ${active.name}`} wide onClose={() => setPicking(null)}>
+          <input type="search" placeholder="بحث" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <div className="bulk-list sweet-products">
+            {[...sections].map(([name, list]) => { const every = list.every((p) => groupOf(p) === picking); return (
+              <div key={name}>
+                <b>{name} <button type="button" onClick={() => flip(list, !every)}>{every ? 'شيل الكل' : 'اختار الكل'}</button></b>
+                {list.map((p) => { const other = groupOf(p) !== picking && groups.find((x) => x.id === groupOf(p)); return <label className="check" key={p.id}><input type="checkbox" checked={groupOf(p) === picking} onChange={(e) => flip([p], e.target.checked)} /> <span>{p.name}{other && <small> ({other.name})</small>}</span></label>; })}
+              </div>
+            ); })}
+          </div>
+          <button className="primary" onClick={() => setPicking(null)}>تم</button>
         </Modal>
       )}
     </div>

@@ -71,11 +71,11 @@ test('a customer who already paid can still get packaging, until the day is clos
 test('the packaging list is the owner choice, and the ready materials are added once', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pack-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const has = () => { const db = openDb(path.join(dir, 'a.db')); const n = db.prepare("SELECT COUNT(*) AS n FROM ingredients WHERE name IN ('طبق تغليف','كفر')").get().n; return { db, n }; };
+  const has = () => { const db = openDb(path.join(dir, 'a.db')); const n = db.prepare("SELECT COUNT(*) AS n FROM ingredients WHERE name IN ('طبق تغليف','كفر','كب هولدر','كيس تغليف')").get().n; return { db, n }; };
   let x = has(); assert.equal(x.n, 0); // برنامج جديد من غير خامات
   x.db.exec("INSERT INTO ingredients (name, unit) VALUES ('بن', 'جرام')"); x.db.close();
-  x = has(); assert.equal(x.n, 2); x.db.exec("DELETE FROM ingredients WHERE name='كفر'"); x.db.close();
-  x = has(); assert.equal(x.n, 1); x.db.close();
+  x = has(); assert.equal(x.n, 4); x.db.exec("DELETE FROM ingredients WHERE name='كفر'"); x.db.close();
+  x = has(); assert.equal(x.n, 3); assert.equal(x.db.prepare('SELECT COUNT(*) AS n FROM pack_groups').get().n, 2); x.db.close();
   const { api } = setup();
   const names = () => api.call('packingSetup').rows.map((r) => r.name);
   assert.deepEqual(names().sort(), ['طبق تغليف كبير', 'كوب ساخن مقاس 8'].sort());
@@ -96,4 +96,62 @@ test('any answer to a table clears its call for everyone', () => {
   ring(); open('صالة', 6); assert.equal(api.call('waiterCalls').calls.length, 1); // ترابيزة تانية
   const id = open('صالة', 5); clear();
   ring(); api.call('markBilled', { orderId: id }); clear();
+});
+
+test('takeaway packs itself by product type, a table takes none of it, and packing it later suggests the same', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pack-'));
+  const file = path.join(dir, 'a.db');
+  let db = openDb(file);
+  for (const k of ['requirePhotos', 'strongPasswords']) db.prepare("INSERT OR REPLACE INTO settings VALUES (?,'0')").run(k);
+  // كافيه نزّل نسخة التغليف الأولى قبل كده
+  db.exec(`INSERT INTO settings VALUES ('packingReady','1');
+    INSERT INTO products (id, name, price, category) VALUES (1, 'لاتيه', 50, 'قهوة'), (2, 'آيس لاتيه', 60, 'قهوة'), (3, 'وافل', 70, 'وافل'), (4, 'كوكيز', 20, 'حلويات');
+    INSERT INTO ingredients (id, name, unit, unit_cost, stock) VALUES (1, 'بن', 'جرام', 1, 1000), (2, 'كوب ساخن مقاس 8', 'قطعة', 3, 100), (3, 'كوب بارد مقاس 16', 'قطعة', 4, 100), (4, 'طبق تغليف', 'قطعة', 2, 100), (5, 'كفر', 'قطعة', 1, 100);
+    INSERT INTO recipes VALUES (1, 1, 10), (1, 2, 1), (2, 1, 10), (2, 3, 1), (4, 1, 5);`);
+  db.close(); db = openDb(file);
+  t.after(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  db.exec("UPDATE ingredients SET unit_cost=0.5, stock=100 WHERE name='كب هولدر'; UPDATE ingredients SET unit_cost=1.5, stock=100 WHERE name='كيس تغليف'");
+  const api = createApi(db);
+  api.call('setup', { name: 'محاسب', pin: '1234' });
+  api.call('login', { name: 'محاسب', pin: '1234' });
+  const used = () => Object.fromEntries(db.prepare("SELECT name, 100-stock AS n FROM ingredients WHERE id<>1 AND stock<>100").all().map((r) => [r.name, r.n]));
+  const make = (type, tableNo) => { const o = api.call('newOrder', { type, tableNo }); for (const p of [2, 1, 1, 1, 3, 4]) api.call('addItem', { orderId: o.id, productId: p }); return o.id; };
+  const all = { 'كوب بارد مقاس 16': 1, 'كوب ساخن مقاس 8': 3, 'كب هولدر': 3, 'كيس تغليف': 1, 'طبق تغليف': 2, 'كفر': 2 };
+  const away = make('تيك أواي');
+  assert.deepEqual(Object.fromEntries(api.call('order', { id: away }).auto_pack.map((p) => [p.name, p.qty])), all);
+  const ticket = api.call('sendKitchen', { orderId: away }).items;
+  assert.ok(ticket.find((i) => i.product_id === 1).ingredients.some((g) => g.name === 'كب هولدر' && g.qty === 3));
+  assert.equal(ticket.flatMap((i) => i.ingredients).filter((g) => g.name === 'كيس تغليف').length, 1);
+  const paid = api.call('pay', { orderId: away, payments: [{ method: 'كاش', amount: 300 }] });
+  assert.deepEqual(used(), all);
+  assert.equal(paid.cost, 45 + 4 + 9 + 1.5 + 1.5 + 4 + 2);
+  assert.equal(paid.items.reduce((s, i) => s + i.cost, 0), paid.cost);
+  api.call('cancelOrder', { orderId: away, reason: 'تجربة' });
+  assert.deepEqual(used(), {});
+  // الترابيزة: ولا حاجة، ولو غيّر رأيه بيتقترح نفس تغليف التيك أواي
+  const table = make('صالة', 1);
+  assert.deepEqual(api.call('order', { id: table }).auto_pack, []);
+  assert.ok(api.call('sendKitchen', { orderId: table }).items.every((i) => i.ingredients.every((g) => g.name === 'بن')));
+  const items = api.call('packing', { orderId: table }).items;
+  assert.deepEqual(Object.fromEntries(items.filter((i) => i.suggest).map((i) => [i.name, i.suggest])), all);
+  api.call('addPacking', { orderId: table, items: items.map((i) => ({ id: i.id, qty: i.suggest })) });
+  api.call('pay', { orderId: table, payments: [{ method: 'كاش', amount: 300 }] });
+  assert.deepEqual(used(), all);
+});
+
+test('the owner edits the packaging groups, and a new product follows its section', () => {
+  const { db, api, stock, pay } = setup();
+  db.exec("UPDATE products SET category='حلويات' WHERE id=2");
+  api.call('savePackRules', { groups: [{ id: 'new1', name: 'أكل', items: [{ id: 3, qty: 2, once: false }] }], products: { 2: 'new1' } });
+  db.exec("INSERT INTO products (id, name, price, category) VALUES (9, 'براونيز', 30, 'حلويات')");
+  const sell = () => { const o = api.call('newOrder', { type: 'تيك أواي' }); api.call('addItem', { orderId: o.id, productId: 9 }); pay(o.id, 30); };
+  sell(); assert.equal(stock(3), 48);
+  const { groups, products } = api.call('packingSetup');
+  assert.equal(products.find((p) => p.id === 9).group, groups[0].id);
+  assert.throws(() => api.call('savePackRules', { groups: [{ ...groups[0], items: [{ id: 3, qty: 0 }] }] }), /عدد/);
+  assert.throws(() => api.call('savePackRules', { groups: [{ ...groups[0], items: [{ id: 1, qty: 1 }] }] }), /مش موجود/);
+  api.call('savePackRules', { groups, products: { 9: 0 } });
+  sell(); assert.equal(stock(3), 48);
+  api.call('savePackRules', { groups: [] });
+  assert.ok(api.call('packingSetup').products.every((p) => p.group === 0));
 });

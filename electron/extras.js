@@ -118,7 +118,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
   // الخامات بكمياتها لكل صنف علشان تيكت المطبخ
   const withIngredients = (items) => items.map((item) => ({
     ...item,
-    ingredients: item.pack_id ? [] : recipeOf(item).map((g) => ({ name: g.name, ...kitchenQty(g.qty * item.qty, g.unit) })),
+    ingredients: item.pack_id ? [] : recipeOf(item).map((g) => ({ name: g.name, ...kitchenQty(g.total ?? g.qty * item.qty, g.unit) })),
   }));
 
   function secret() {

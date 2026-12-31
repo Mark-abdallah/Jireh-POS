@@ -246,6 +246,7 @@ const UNITS = ['جرام', 'كيلو', 'مل', 'لتر', 'قطعة', 'فتلة',
       if (get('SELECT 1 FROM supply_lines l JOIN supply_orders o ON o.id=l.order_id WHERE o.cancelled=0 AND l.received IS NULL AND l.ingredient_id=?', id)) fail('الخامة دي في طلبية مستنية توصل — الغي الطلبية الأول');
       if (get('SELECT 1 FROM preps WHERE ingredient_id=?', id)) fail('الخامة دي ليها تحضير — امسح التحضير الأول');
       if (get('SELECT 1 FROM stock_moves WHERE ingredient_id=?', id) || get('SELECT 1 FROM purchase_lines WHERE ingredient_id=?', id)) fail('الخامة دي اتحركت (بيع أو شراء) — مينفعش تتمسح');
+      run('DELETE FROM pack_group_items WHERE ingredient_id=?', id);
       run('DELETE FROM ingredients WHERE id=?', id);
       log('مسح خامة', ing.name);
     }),
