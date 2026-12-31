@@ -438,7 +438,7 @@ export default function Pos() {
             <ul>
               {order.items.map((i) => (
                 <li key={i.id} className={i.sent ? 'sent' : ''}>
-                  <div><b>{i.name}</b><small>{[i.options, i.note, i.sent ? 'في المطبخ' : ''].filter(Boolean).join(' · ')}</small></div>
+                  <div>{i.pack_id ? i.name : <b>{i.name}</b>}<small>{[i.options, i.note, i.packed > 0 ? `اتغلف ${i.packed}` : '', i.sent ? 'في المطبخ' : ''].filter(Boolean).join(' · ')}</small></div>
                   <div className="qty">
                     <button onClick={() => changeQty(i, i.qty - 1)}>−</button>
                     <span>{i.qty}</span>

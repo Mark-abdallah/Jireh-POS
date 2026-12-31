@@ -21,7 +21,8 @@ hr{border:0;border-top:1px dashed #000;margin:5px 0}
 const place = (o) => (o.type === 'صالة' ? `صالة — ترابيزة ${o.table_no}` : 'تيك أواي');
 
 function kitchen(order, items, settings, title = 'المطبخ') {
-  const rows = items.map((i) => `<tr><td class="big">${esc(i.qty)} × ${esc(i.name)}${i.options ? `<br><small>${esc(i.options)}</small>` : ''}${i.note ? `<br><small>** ${esc(i.note)}</small>` : ''}${(i.ingredients || []).map((g) => `<div class="ing">• ${esc(g.name)}: ${esc(g.qty)} ${esc(g.unit)}</div>`).join('')}</td></tr>`).join('');
+  // أدوات التغليف بخط عادي، والأصناف بولد
+  const rows = items.map((i) => `<tr><td class="${i.pack_id > 0 && title === 'المطبخ' ? '' : 'big'}">${i.qty ? `${esc(i.qty)} × ` : ''}${esc(i.name)}${i.options ? `<br><small>${esc(i.options)}</small>` : ''}${i.note ? `<br><small>** ${esc(i.note)}</small>` : ''}${(i.ingredients || []).map((g) => `<div class="ing">• ${esc(g.name)}: ${esc(g.qty)} ${esc(g.unit)}</div>`).join('')}</td></tr>`).join('');
   return page(`<h1>${esc(title)}</h1><div class="c big">${esc(place(order))}</div>
 ${order.waiter ? `<div class="c">الويتر: ${esc(order.waiter)}</div>` : ''}<div class="c">أوردر #${esc(order.id)} — ${esc(new Date().toLocaleTimeString('ar-EG'))}</div>
 ${order.guest ? `<div class="c">طلب الزبون</div>` : ''}<hr><table>${rows}</table>`, settings);

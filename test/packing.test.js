@@ -42,7 +42,7 @@ test('packaging is free, sent to the kitchen, deducted with the payment and hidd
   assert.throws(() => api.call('addPacking', { orderId: id, items: [{ id: 1, qty: 1 }] }), /مش موجود/);
   assert.deepEqual(api.call('packing', { orderId: id }).lines[0].packs, [{ id: 2, qty: 1, once: false }]);
   const r = api.call('addPacking', { orderId: id, items: [{ id: 2, qty: 2 }, { id: 3, qty: 1 }] });
-  assert.deepEqual(r.items.map((i) => [i.name, i.qty]), [['تغليف: كوب ساخن مقاس 8', 2], ['تغليف: طبق تغليف كبير', 1]]);
+  assert.deepEqual(r.items.map((i) => [i.name, i.ingredients.map((g) => [g.name, g.qty])]), [['تغليف', [['كوب ساخن مقاس 8', 2], ['طبق تغليف كبير', 1]]]]);
   assert.equal(r.order.due, 50);
   assert.equal(stock(2), 100);
   // الكاشير يقدر يرجع فيه من غير سبب
@@ -140,8 +140,9 @@ test('takeaway packs itself by product type, a table takes none of it, and packi
   const pack = (picks) => api.call('addPacking', { orderId: table, items: tools(picks), lines: picks.map(([l, n]) => ({ itemId: l.itemId, qty: n })) });
   const latte = lines.find((l) => l.name === 'لاتيه');
   const first = pack([[latte, 2]]);
-  assert.deepEqual(first.items.map((i) => [i.name, i.qty]).slice(0, 2), [['غلف: لاتيه', 2], ['تغليف: كوب ساخن مقاس 8', 2]]);
-  assert.ok(receipts.kitchen(first.order, api.withIngredients(first.items), {}).includes('غلف: لاتيه'));
+  // تيكت المطبخ: الصنف وتحته أدواته
+  assert.deepEqual(first.items.map((i) => [i.name, i.qty, i.ingredients.map((g) => [g.name, g.qty])]), [['غلف: لاتيه', 2, [['كوب ساخن مقاس 8', 2], ['كب هولدر', 2], ['كيس تغليف', 2]]]]);
+  assert.ok(receipts.kitchen(first.order, api.withIngredients(first.items), {}).includes('• كب هولدر: 2'));
   assert.equal(api.call('packing', { orderId: table }).lines.find((l) => l.name === 'لاتيه').left, 1);
   assert.throws(() => pack([[latte, 2]]), /الباقي للتغليف 1/);
   pack([...lines.filter((l) => l !== latte).map((l) => [l, 1]), [latte, 1]]);
@@ -178,9 +179,10 @@ test('an item set to once per order is packed once, and removing all packaging l
   api.call('addItem', { orderId: id, productId: 2 });
   const [line] = api.call('packing', { orderId: id }).lines;
   assert.deepEqual(line.packs, [{ id: 3, qty: 1, once: true }]);
-  const r = api.call('addPacking', { orderId: id, items: [{ id: 3, qty: 1 }], lines: [{ itemId: line.itemId, qty: 1 }] });
+  const r = api.call('addPacking', { orderId: id, items: [{ id: 3, qty: 1 }, { id: 2, qty: 1 }], lines: [{ itemId: line.itemId, qty: 1 }] });
+  assert.deepEqual(r.items.map((i) => [i.name, i.ingredients.map((g) => g.name)]), [['غلف: كيك', ['طبق تغليف كبير']], ['تغليف زيادة', ['كوب ساخن مقاس 8']]]);
   assert.equal(api.call('packing', { orderId: id }).lines[0].left, 0);
-  api.call('setQty', { itemId: r.order.items.find((i) => i.pack_id).id, qty: 0 });
+  for (const i of r.order.items.filter((x) => x.pack_id)) api.call('setQty', { itemId: i.id, qty: 0 });
   assert.equal(api.call('packing', { orderId: id }).lines[0].left, 1);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM order_items WHERE order_id=?').get(id).n, 1);
 });

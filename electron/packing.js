@@ -73,13 +73,14 @@ module.exports = ({ db, all, get, run, log, fail, tx, money, moveStock, orderFul
     const added = [];
     // lines: الأصناف اللي العميل عايز يغلفها، علشان المطبخ يعرف يغلف إيه
     const wrap = [];
+    const packs = new Map(lines.length ? forOrder({ orderId }).lines.map((l) => [l.itemId, l.packs]) : []);
     for (const l of lines) {
       const n = Number(l.qty);
       if (!n) continue;
       const item = get('SELECT * FROM order_items WHERE id=? AND order_id=? AND pack_id IS NULL', Number(l.itemId), orderId) || fail('الصنف ده مش موجود في الأوردر — ممكن يكون اتمسح، حدّث الصفحة وجرّب تاني');
       if (!Number.isInteger(n) || n < 0 || n > item.qty - item.packed) fail(`${item.name}: الباقي للتغليف ${item.qty - item.packed} بس`);
       run('UPDATE order_items SET packed=packed+? WHERE id=?', n, item.id);
-      wrap.push({ qty: n, name: `غلف: ${item.name}`, options: item.options, note: item.note, pack_id: -1 });
+      wrap.push({ qty: n, name: `غلف: ${item.name}`, options: item.options, note: item.note, pack_id: -1, need: (packs.get(item.id) || []).map((p) => ({ id: p.id, qty: p.once ? p.qty : p.qty * n })) });
     }
     for (const l of items) {
       const qty = Number(l.qty);
@@ -98,7 +99,19 @@ module.exports = ({ db, all, get, run, log, fail, tx, money, moveStock, orderFul
     }
     if (!added.length && !wrap.length) fail('علّم على الأصناف اللي تتغلف أو اكتب عدد التغليف');
     log('تغليف', `أوردر ${orderId}${order.table_no ? ` (ترابيزة ${order.table_no})` : ''}: ${[...wrap, ...added].map((i) => `${i.name.replace(/^تغليف: /, '')} × ${i.qty}`).join('، ')}`);
-    return { order: orderFull(orderId), items: [...wrap, ...added] };
+    // تيكت المطبخ: كل صنف وتحته أدواته، واللي الكاشير زوّده بإيده لوحده في الآخر
+    const left = new Map();
+    for (const i of added) left.set(i.pack_id, { name: i.name.replace('تغليف: ', ''), unit: get('SELECT unit FROM ingredients WHERE id=?', i.pack_id).unit || '', qty: (left.get(i.pack_id)?.qty || 0) + i.qty });
+    const ticket = wrap.map(({ need, ...row }) => ({ ...row, ingredients: need.flatMap((p) => {
+      const tool = left.get(p.id);
+      const qty = Math.min(p.qty, tool?.qty || 0);
+      if (!qty) return [];
+      tool.qty -= qty;
+      return [{ name: tool.name, unit: tool.unit, qty }];
+    }) }));
+    const rest = [...left.values()].filter((t) => t.qty > 0);
+    if (rest.length) ticket.push({ name: wrap.length ? 'تغليف زيادة' : 'تغليف', pack_id: -1, ingredients: rest });
+    return { order: orderFull(orderId), items: ticket };
   });
 
   return {

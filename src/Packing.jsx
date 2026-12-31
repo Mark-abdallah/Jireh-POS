@@ -36,7 +36,7 @@ export function PackModal({ orderId, onDone, onClose }) {
           <div className="row pack-head"><h3>علّم على اللي هيتغلف</h3>{open.length > 1 && <button onClick={() => setPick(Object.fromEntries(open.map((l) => [l.itemId, l.left])))}>غلف الأوردر كله</button>}</div>
           {data.lines.map((l) => (
             <div className="pack-row" key={l.itemId}>
-              <label className="check"><input type="checkbox" checked={l.left ? !!pick[l.itemId] : true} disabled={!l.left} onChange={(e) => choose(l, e.target.checked ? l.left : 0)} /> <span><b>{l.name}</b>{l.options && <small>{l.options}</small>}{l.packed > 0 && <small>{`اتغلف ${l.packed}`}</small>}{!l.packs.length && l.left > 0 && <small>ملوش تغليف محدد — اختاره من تحت</small>}</span></label>
+              <label className="check"><input type="checkbox" checked={l.left ? !!pick[l.itemId] : true} disabled={!l.left} onChange={(e) => choose(l, e.target.checked ? l.left : 0)} /> <span>{pick[l.itemId] ? <b>{l.name}</b> : l.name}{!!pick[l.itemId] && l.packs.map((p) => <small key={p.id}>{`${data.items.find((i) => i.id === p.id)?.name} × ${p.once ? p.qty : p.qty * pick[l.itemId]}`}</small>)}{l.options && <small>{l.options}</small>}{l.packed > 0 && <small>{`اتغلف ${l.packed}`}</small>}{!l.packs.length && l.left > 0 && <small>ملوش تغليف محدد — اختاره من تحت</small>}</span></label>
               {l.left > 1 && !!pick[l.itemId] && (
                 <div className="qty">
                   <button aria-label="أقل" onClick={() => choose(l, pick[l.itemId] - 1)}>−</button><span>{`${pick[l.itemId]} من ${l.left}`}</span><button aria-label="أكتر" onClick={() => choose(l, pick[l.itemId] + 1)}>+</button>
@@ -49,7 +49,7 @@ export function PackModal({ orderId, onDone, onClose }) {
       )}
       {data.items.map((i) => (
         <div className={count(i.id) ? 'pack-row on' : 'pack-row'} key={i.id}>
-          <div><b>{i.name}</b> <small className={i.stock <= 0 ? 'warn' : ''}>{`في المخزن ${fmt(i.stock)}`}</small></div>
+          <div>{i.name} <small className={i.stock <= 0 ? 'warn' : ''}>{`في المخزن ${fmt(i.stock)}`}</small></div>
           <div className="qty">
             <button aria-label="أقل" onClick={() => set(i.id, count(i.id) - 1)}>−</button>
             <input type="number" min="0" max="999" aria-label={`عدد ${i.name}`} value={count(i.id) || ''} placeholder="0" onChange={(e) => set(i.id, e.target.value)} />
