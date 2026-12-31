@@ -64,7 +64,7 @@ function openDb(file) {
     if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
   }
   // فواتير المشتريات والهيكل ومواعيد الموظفين
-  for (const [table, column, type] of [['products', 'sort', 'INTEGER'], ['ingredients', 'guest_show', 'INTEGER'], ['order_items', 'sweet_level', 'INTEGER'], ['ingredients', 'guest_name', 'TEXT'], ['ingredients', 'guest_name_en', 'TEXT'], ['products', 'sweet_choice', 'INTEGER NOT NULL DEFAULT 1'], ['events', 'decor', 'TEXT'], ['events', 'decor_price', 'REAL NOT NULL DEFAULT 0'], ['events', 'decor_cost', 'REAL NOT NULL DEFAULT 0'], ['events', 'span', 'TEXT'], ['events', 'kept', 'REAL NOT NULL DEFAULT 0'], ['events', 'kept_shift', 'INTEGER'], ['events', 'cancelled_at', 'TEXT'],
+  for (const [table, column, type] of [['products', 'sort', 'INTEGER'], ['ingredients', 'packing', 'INTEGER'], ['order_items', 'pack_id', 'INTEGER'], ['ingredients', 'guest_show', 'INTEGER'], ['order_items', 'sweet_level', 'INTEGER'], ['ingredients', 'guest_name', 'TEXT'], ['ingredients', 'guest_name_en', 'TEXT'], ['products', 'sweet_choice', 'INTEGER NOT NULL DEFAULT 1'], ['events', 'decor', 'TEXT'], ['events', 'decor_price', 'REAL NOT NULL DEFAULT 0'], ['events', 'decor_cost', 'REAL NOT NULL DEFAULT 0'], ['events', 'span', 'TEXT'], ['events', 'kept', 'REAL NOT NULL DEFAULT 0'], ['events', 'kept_shift', 'INTEGER'], ['events', 'cancelled_at', 'TEXT'],
     ['orders', 'deposit', 'REAL NOT NULL DEFAULT 0'], ['purchases', 'event_id', 'INTEGER'], ['order_items', 'special', 'INTEGER NOT NULL DEFAULT 0'], ['order_items', 'supply_cost', 'REAL NOT NULL DEFAULT 0'],
     ['expenses', 'purchase_ref', 'INTEGER'], ['supplier_txns', 'purchase_id', 'INTEGER'], ['supplier_txns', 'opening', 'INTEGER NOT NULL DEFAULT 0'], ['ingredients', 'min_order', 'REAL NOT NULL DEFAULT 0'], ['ingredients', 'supplier_id', 'INTEGER'], ['suppliers', 'order_day', 'INTEGER'], ['stock_moves', 'invoice_id', 'INTEGER'], ['stock_moves', 'batch_id', 'INTEGER'], ['stock_moves', 'waste_id', 'INTEGER'], ['waste', 'sale', 'REAL NOT NULL DEFAULT 0'], ['orders', 'service', 'REAL NOT NULL DEFAULT 0'], ['purchases', 'discount', 'REAL NOT NULL DEFAULT 0'], ['purchases', 'photo', 'TEXT'], ['expenses', 'photo', 'TEXT'], ['payments', 'photo', 'TEXT'],
     ['purchase_lines', 'prev_cost', 'REAL'], ['purchase_lines', 'unit_price', 'REAL'], ['purchase_lines', 'changed', 'INTEGER NOT NULL DEFAULT 0'], ['purchase_lines', 'review', 'TEXT'], ['purchase_lines', 'reviewed_by', 'TEXT'], ['purchase_lines', 'reviewed_at', 'TEXT'], ['purchase_lines', 'review_note', 'TEXT'],
@@ -79,6 +79,11 @@ function openDb(file) {
   if (!db.prepare('SELECT 1 FROM sweet_levels LIMIT 1').get()) {
     const level = db.prepare('INSERT INTO sweet_levels (name, name_en, ratio, base, sort) VALUES (?,?,?,?,?)');
     for (const row of [['سادة', 'No sugar', 0, 0, 1], ['مظبوط', 'Medium', 1, 1, 2], ['زيادة', 'Sweet', 1.5, 0, 3], ['فوق الزيادة', 'Extra sweet', 2, 0, 4]]) level.run(...row);
+  }
+  // خامات التغليف الناقصة بتتضاف مرة واحدة للكافيه اللي عنده خامات، ولو اتمسحت مبترجعش
+  if (db.prepare('SELECT 1 FROM ingredients LIMIT 1').get() && !db.prepare("SELECT 1 FROM settings WHERE key='packingReady'").get()) {
+    for (const name of ['طبق تغليف', 'كفر']) db.prepare("INSERT OR IGNORE INTO ingredients (name, unit) VALUES (?,'قطعة')").run(name);
+    db.exec("INSERT INTO settings VALUES ('packingReady','1')");
   }
   if (!db.prepare('SELECT 1 FROM expense_types LIMIT 1').get()) {
     const ins = db.prepare('INSERT INTO expense_types VALUES (?, ?)');

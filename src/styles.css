@@ -570,3 +570,9 @@ main, .board { background: var(--bg); }
 .sweet-table th button { min-height: 34px; padding: 4px 12px; }
 .sweet-products { max-height: none; }
 .sweet-products > div > b button { min-height: 32px; padding: 2px 12px; margin-inline-start: 8px; font-size: 13px; }
+
+/* التغليف */
+.pack-ask { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pack-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--soft); }
+.pack-row small { display: block; unicode-bidi: plaintext; }
+.pack-row .qty input { width: 72px; text-align: center; margin: 0; }

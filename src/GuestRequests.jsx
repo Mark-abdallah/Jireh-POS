@@ -10,6 +10,7 @@ export async function decideRequest(r, ok, { prompt, toast }) {
   toast(ok ? `طلب ترابيزة ${r.table} نزل المطبخ` : `اترفض طلب ترابيزة ${r.table}`);
   // auto: التيكت بيتطبع من غير ما يقفل الشاشة، ومش بنستنى الطابعة
   if (ok) call('print', { kind: 'kitchen', auto: true, orderId: out.order.id, items: out.items }).catch((e) => toast(e.message, true));
+  window.dispatchEvent(new Event('alerts-now')); // كل تنبيهات الترابيزة تختفي حالاً
   return out;
 }
 
@@ -35,7 +36,8 @@ export default function GuestRequests({ every = 3000 }) {
   useEffect(() => {
     load();
     const timer = setInterval(load, every);
-    return () => clearInterval(timer);
+    window.addEventListener('alerts-now', load);
+    return () => { clearInterval(timer); window.removeEventListener('alerts-now', load); };
   }, [every]);
   return rows.map((r) => <RequestCard key={r.id} r={r} onDecide={(x, ok) => run(async () => { try { await decideRequest(x, ok, { prompt, toast }); } finally { await load(); } })} />);
 }

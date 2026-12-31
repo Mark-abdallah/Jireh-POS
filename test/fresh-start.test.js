@@ -12,6 +12,7 @@ test('fresh start: operations wiped and numbering restarts, menu, recipes, costs
   const file = path.join(dir, 'jireh.db');
   let db = openDb(file);
   db.prepare("INSERT OR REPLACE INTO settings VALUES ('requirePhotos','0')").run();
+  db.exec("INSERT INTO settings VALUES ('packingReady','1')");
   db.prepare("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')").run();
   db.exec("INSERT INTO products (id, name, price) VALUES (1, 'لاتيه', 100); INSERT INTO ingredients (id, name, unit, unit_cost, stock) VALUES (1, 'لبن', 'مل', 0.05, 2000); INSERT INTO recipes (product_id, ingredient_id, qty) VALUES (1, 1, 200)");
   const api = createApi(db, { save: () => 'x.jpg', read: () => null });
@@ -54,7 +55,8 @@ test('fresh start menu-only: only menu, recipes, preps and ingredients stay; the
   db.close();
   freshStart(dir, 'y', { menuOnly: true });
   db = openDb(file);
-  assert.deepEqual(db.prepare('SELECT key, value FROM settings').all().map((r) => [r.key, r.value]), [['openingRequired', '1']]);
+  assert.deepEqual(db.prepare('SELECT key, value FROM settings').all().map((r) => [r.key, r.value]), [['openingRequired', '1'], ['packingReady', '1']]);
+  db.exec("DELETE FROM ingredients WHERE name IN ('طبق تغليف', 'كفر')"); // خامات التغليف الجاهزة
   for (const t of ['users', 'employees', 'suppliers', 'waiters']) assert.equal(db.prepare(`SELECT COUNT(*) c FROM ${t}`).get().c, 0, t);
   assert.equal(db.prepare('SELECT COUNT(*) c FROM products').get().c, 1);
   assert.equal(db.prepare('SELECT COUNT(*) c FROM recipes').get().c, 1);

@@ -36,7 +36,7 @@ function customer(order, settings, names = null) {
   const w = names ? BILL.en : BILL.ar;
   const t = (text) => (names ? String(text ?? '').split('، ').map((x) => names[x] || x).join(', ') : text);
   const where = !names ? place(order) : order.type === 'صالة' ? `Dine-in — Table ${order.table_no}` : 'Takeaway';
-  const rows = order.items.map((i) => `<tr><td>${esc(i.qty)} × ${esc(names?.[i.name] || (names && i.special ? i.name.replace('(اسبيشيال)', '(Special)') : i.name))}${i.options ? `<br><small>${esc(t(i.options))}</small>` : ''}</td><td class="v">${n(i.price * i.qty)}</td></tr>`).join('');
+  const rows = order.items.filter((i) => !i.pack_id).map((i) => `<tr><td>${esc(i.qty)} × ${esc(names?.[i.name] || (names && i.special ? i.name.replace('(اسبيشيال)', '(Special)') : i.name))}${i.options ? `<br><small>${esc(t(i.options))}</small>` : ''}</td><td class="v">${n(i.price * i.qty)}</td></tr>`).join('');
   const line = (label, value, cls = '') => `<tr class="${cls}"><td>${label}</td><td class="v">${value}</td></tr>`;
   return page(`${logo(settings)}<div class="c">${esc(where)}</div>
 ${order.waiter ? `<div class="c">${w.waiter}: ${esc(order.waiter)}</div>` : ''}<div class="c">${w.bill} #${esc(order.id)} — ${esc(order.paid_at || order.created_at)}</div><hr><table>${rows}</table><hr><table>

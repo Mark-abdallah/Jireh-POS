@@ -118,7 +118,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
   // الخامات بكمياتها لكل صنف علشان تيكت المطبخ
   const withIngredients = (items) => items.map((item) => ({
     ...item,
-    ingredients: recipeOf(item).map((g) => ({ name: g.name, ...kitchenQty(g.qty * item.qty, g.unit) })),
+    ingredients: item.pack_id ? [] : recipeOf(item).map((g) => ({ name: g.name, ...kitchenQty(g.qty * item.qty, g.unit) })),
   }));
 
   function secret() {
@@ -173,7 +173,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
       // الزبون يشوف الأسعار بس، من غير تكلفة ولا مكونات
       products: products.filter((p) => p.price > 0).map(({ id, name, name_en, category, shown, hasMilk, hasSugar, sweet, prices }) => ({ id, name, nameEn: name_en, category, price: shown, hasMilk, hasSugar, sweet, prices, parts: of(id) })),
       waiting: pending().filter((r) => r.table === table).map((r) => r.id),
-      mine: order ? all('SELECT name, options, qty, price FROM order_items WHERE order_id=? AND special=0 ORDER BY id', order.id) : [],
+      mine: order ? all('SELECT name, options, qty, price FROM order_items WHERE order_id=? AND special=0 AND pack_id IS NULL ORDER BY id', order.id) : [],
     };
   }
 

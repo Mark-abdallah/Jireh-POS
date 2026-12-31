@@ -71,13 +71,13 @@ test('every order sent from a table phone moves the ring counter once, with its 
   api.call('saveSettings', { guestOrders: '1' });
   const key = (t) => api.call('tableKeys').find?.((x) => x.table === t)?.key ?? api.call('tableKeys')[t];
   const items = [{ productId: 1, qty: 1 }];
-  assert.deepEqual(api.call('guestPing'), { n: 0, table: 0, waiting: false, ring: '1' });
+  assert.deepEqual(api.call('guestPing'), { n: 0, table: 0, waiting: false, pending: 0, ring: '1' });
   assert.throws(() => api.public.guestOrder({ table: 3, key: 'غلط', items }));
   assert.equal(api.call('guestPing').n, 0);
   api.public.guestOrder({ table: 3, key: key(3), items });
-  assert.deepEqual(api.call('guestPing'), { n: 1, table: 3, waiting: false, ring: '1' });
+  assert.deepEqual(api.call('guestPing'), { n: 1, table: 3, waiting: false, pending: 0, ring: '1' });
   api.public.guestRequest({ table: 5, key: key(5), items });
-  assert.deepEqual(api.call('guestPing'), { n: 2, table: 5, waiting: true, ring: '1' });
+  assert.deepEqual(api.call('guestPing'), { n: 2, table: 5, waiting: true, pending: 1, ring: '1' });
   // موافقة الكاشير مبترنش تاني
   api.call('decideGuest', { id: api.call('guestRequests')[0].id, ok: true });
   assert.equal(api.call('guestPing').n, 2);

@@ -4,6 +4,7 @@ import { RINGS, playRing } from '../ring';
 import UnitChange from '../UnitChange';
 import MenuOrder from '../MenuOrder';
 import Sweetness from './Sweetness';
+import { PackingSetup } from '../Packing';
 import GuestParts from '../GuestParts';
 import { Sections, SectionNames, useSection } from '../Sections';
 import { PasswordInput, Field, Modal, call, useUi, matches, simple } from '../ui';
@@ -322,9 +323,9 @@ function QrCodes() {
   );
 }
 
-const SECTIONS = { 'الدخول من بعيد': RemoteSettings, 'الهالك': WasteRules, 'الضريبة والخدمة': Taxes, 'أكواد QR': QrCodes, 'الموبايل والتابلت': Tablets, 'الإيصال والطابعات': General, 'المنتجات': Products, 'التحلية': Sweetness, 'المخزن': Stock, 'المستخدمين': Users, 'البيانات': Data };
+const SECTIONS = { 'الدخول من بعيد': RemoteSettings, 'الهالك': WasteRules, 'الضريبة والخدمة': Taxes, 'أكواد QR': QrCodes, 'الموبايل والتابلت': Tablets, 'الإيصال والطابعات': General, 'المنتجات': Products, 'التحلية': Sweetness, 'التغليف': PackingSetup, 'المخزن': Stock, 'المستخدمين': Users, 'البيانات': Data };
 
-export const SUBS = ['الإيصال والطابعات', 'الضريبة والخدمة', 'الهالك', 'المنتجات', 'التحلية', 'المخزن', 'المستخدمين', 'الموبايل والتابلت', 'أكواد QR', 'الدخول من بعيد', 'البيانات'];
+export const SUBS = ['الإيصال والطابعات', 'الضريبة والخدمة', 'الهالك', 'المنتجات', 'التحلية', 'التغليف', 'المخزن', 'المستخدمين', 'الموبايل والتابلت', 'أكواد QR', 'الدخول من بعيد', 'البيانات'];
 
 export default function Settings({ sub }) {
   const section = sub || SUBS[0];

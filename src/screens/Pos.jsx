@@ -2,6 +2,7 @@ import { Loader } from '../Logo';
 import { RequestCard, decideRequest } from '../GuestRequests';
 import { useEffect, useRef, useState } from 'react';
 import InvoiceView from '../InvoiceView';
+import { PackModal } from '../Packing';
 import { Modal, Field, PayProof, call, can, fmt, useUi, matches } from '../ui';
 import { lang } from '../i18n';
 import WasteForm from './Waste';
@@ -126,7 +127,7 @@ function DiscountModal({ order, onSave, onClose }) {
 // الحساب اتغير بعد ما اتطبع للعميل
 const stale = (order) => order.billed && order.billed_total !== null && order.billed_total !== order.due;
 
-function PayModal({ order, methods, rates, canDiscount, hospOpen, onDiscount, onPay, onRequestHosp, onEvent, onClose }) {
+function PayModal({ order, methods, rates, canDiscount, hospOpen, onDiscount, onPack, onPay, onRequestHosp, onEvent, onClose }) {
   const { run, user } = useUi();
   const [amounts, setAmounts] = useState({});
   const [proofs, setProofs] = useState({});
@@ -169,6 +170,7 @@ function PayModal({ order, methods, rates, canDiscount, hospOpen, onDiscount, on
       {stale(order) && !picked && <p className="warn-line">الحساب اتغيّر بعد الطباعة: المطبوع {fmt(order.billed_total)} ج. اطبع الحساب للعميل تاني قبل الدفع.</p>}
       {!picked && off > 0 && <div className="line"><span>الخصم{order.discount_pct ? ` ${order.discount_pct}%` : ''} — {order.discount_reason}</span><b>{fmt(off)} ج</b></div>}
       {canDiscount && !picked && order.items.length > 0 && <button onClick={() => { setAmounts({}); onDiscount(); }}>{off > 0 ? 'تعديل الخصم' : 'الخصم'}</button>}
+      {order.type === 'صالة' && order.items.length > 0 && !order.items.some((i) => i.pack_id) && <div className="notice pack-ask"><span>اسأل العميل: تحب نغلف لحضرتك الباقي؟</span><button onClick={onPack}>تغليف</button></div>}
       {methods.map((m) => (
         <div className="pay-row" key={m}>
           <button onClick={() => { setAmounts({ [m]: String(total) }); if (total > 0) setAsked({ [m]: Date.now() }); }}>{m} (الكل)</button>
@@ -181,6 +183,7 @@ function PayModal({ order, methods, rates, canDiscount, hospOpen, onDiscount, on
         <button className="primary" disabled={rest !== 0 && !change} onClick={() => onPay(picked ? { staffId: picked.id, payments } : { payments })}>تم الدفع</button>
         {canDiscount ? <button onClick={() => onPay({ hospitality: true })}>ضيافة</button> : hospOpen && <button onClick={onRequestHosp}>طلب ضيافة (بموافقة المدير)</button>}
         <button onClick={() => run(async () => setStaff(await call('staffAllowances')))}>ضيافة عاملين</button>
+        {order.items.length > 0 && <button onClick={onPack}>تغليف</button>}
         {!event && !user.closed?.includes('events') && <button onClick={() => run(async () => setEvents(await call('billableEvents')))}>الحجوزات والمناسبات</button>}
       </div>
       {events && (
@@ -241,6 +244,7 @@ export default function Pos() {
   const [discounting, setDiscounting] = useState(false);
   const [wasteForm, setWasteForm] = useState(false);
   const [special, setSpecial] = useState(false);
+  const [packing, setPacking] = useState(null); // رقم الأوردر
   const [eventsForm, setEventsForm] = useState(false);
   const [booked, setBooked] = useState([]); // حجوزات النهارده على الترابيزات
 
@@ -299,7 +303,7 @@ export default function Pos() {
 
   const changeQty = async (item, qty) => {
     let reason;
-    if (item.sent && qty < item.qty) {
+    if (item.sent && qty < item.qty && !item.pack_id) {
       reason = await prompt('سبب الإلغاء');
       if (!reason) return;
     }
@@ -439,7 +443,7 @@ export default function Pos() {
                     <button onClick={() => changeQty(i, i.qty - 1)}>−</button>
                     <span>{i.qty}</span>
                     <button disabled={!!i.sent} onClick={() => changeQty(i, i.qty + 1)}>+</button>
-                    {canWaste && !!i.sent && <button className="danger" title="هالك" onClick={() => setWasting(i)}>هالك</button>}
+                    {canWaste && !!i.sent && !i.pack_id && <button className="danger" title="هالك" onClick={() => setWasting(i)}>هالك</button>}
                   </div>
                   <span>{fmt(i.price * i.qty)}</span>
                 </li>
@@ -463,6 +467,7 @@ export default function Pos() {
             {!isWaiter && order.items.some((i) => i.sent) && (
               <button onClick={() => run(() => call('print', { kind: 'kitchen', orderId: order.id, items: order.items.filter((i) => i.sent) }))}>إعادة طباعة تيكت المطبخ</button>
             )}
+            {!isWaiter && order.items.length > 0 && <button onClick={() => setPacking(order.id)}>تغليف</button>}
             {!isWaiter && <button className="big" disabled={!order.items.length && !order.event_fee} onClick={() => act(async () => { await call('print', { kind: 'customer', orderId: order.id }); setOrder(await call('order', { id: order.id })); })}>طباعة الحساب للعميل</button>}
             {!isWaiter && <button className="primary big" onClick={() => setPaying(true)}>تسجيل الدفع</button>}
             {isManager && (order.items.length > 0 || !takeaway(order)) && <button className="danger" onClick={() => cancel(order.id, takeaway(order))}>{takeaway(order) ? 'إلغاء أوردر التيك أواي' : 'إلغاء الأوردر'}</button>}
@@ -483,9 +488,10 @@ export default function Pos() {
       }} />}
       {wasteForm && <Modal title="هالك" wide onClose={() => setWasteForm(false)}><WasteForm /></Modal>}
       {eventsForm && <Modal title="الحجوزات والمناسبات" wide onClose={() => { setEventsForm(false); run(reload); }}><EventsForm /></Modal>}
-      {paying && <PayModal order={order} methods={menu.methods} rates={menu.rates} canDiscount={canDiscount} hospOpen={!user.closed?.includes('discount')} onDiscount={() => setDiscounting(true)} onClose={() => setPaying(false)} onPay={pay} onRequestHosp={requestHosp} onEvent={async (eventId) => { setOrder(await call('setOrderEvent', { orderId: order.id, eventId })); await reload(); }} />}
+      {paying && <PayModal order={order} methods={menu.methods} rates={menu.rates} canDiscount={canDiscount} hospOpen={!user.closed?.includes('discount')} onDiscount={() => setDiscounting(true)} onPack={() => setPacking(order.id)} onClose={() => setPaying(false)} onPay={pay} onRequestHosp={requestHosp} onEvent={async (eventId) => { setOrder(await call('setOrderEvent', { orderId: order.id, eventId })); await reload(); }} />}
       {special && order && <SpecialModal order={order} onClose={() => setSpecial(false)} onAdd={(f) => act(async () => { setOrder(await call('addSpecial', { orderId: order.id, ...f })); setSpecial(false); toast('اتضاف على الحساب'); })} />}
       {discounting && <DiscountModal order={order} onClose={() => setDiscounting(false)} onSave={(data) => act(async () => { setOrder(await call('setOrderDiscount', { orderId: order.id, ...data })); setDiscounting(false); })} />}
+      {packing && <PackModal orderId={packing} onClose={() => setPacking(null)} onDone={(r) => { setPacking(null); if (order?.id === r.order.id) setOrder(r.order); run(reload); }} />}
       {invoice && <InvoiceView id={invoice} onClose={() => setInvoice(null)} />}
       {held && (
         <Modal title="ضيافة معلقة" wide onClose={() => setHeld(null)}>
@@ -512,6 +518,7 @@ export default function Pos() {
                   <td>{o.status === 'paid' ? 'مدفوع' : o.status === 'hosp' ? 'ضيافة معلقة' : 'ملغي'}</td>
                   <td>
                     {o.status === 'paid' && <button onClick={(e) => { e.stopPropagation(); run(() => call('print', { kind: 'customer', orderId: o.id })); }}>إعادة طباعة</button>}
+                    {o.status === 'paid' && <button onClick={(e) => { e.stopPropagation(); setPacking(o.id); }}>تغليف</button>}
                     {o.status === 'paid' && isManager && <button className="danger" onClick={(e) => { e.stopPropagation(); cancel(o.id, takeaway(o)); }}>إلغاء</button>}
                   </td>
                 </tr>

@@ -70,6 +70,7 @@ function Alerts({ run, onGo, rings, toast }) {
   };
   // أوردر جديد من ترابيزة: رنة مختلفة في أي شاشة الكاشير واقف عليها
   const last = useRef(null);
+  const pending = useRef(null);
   useEffect(() => {
     if (!rings) return undefined;
     const check = async () => {
@@ -81,6 +82,9 @@ function Alerts({ run, onGo, rings, toast }) {
           toast(g.waiting ? `📱 طلب جديد من ترابيزة ${g.table} مستني موافقتك` : `📱 طلب جديد من ترابيزة ${g.table}`);
           load();
         }
+        // حد رد من جهاز تاني: الجرس يتحدّث علطول بدل ما يستنى دوره
+        if (pending.current !== null && g.pending < pending.current) load();
+        pending.current = g.pending;
         last.current = g.n;
       } catch { /* هيحاول تاني */ }
     };

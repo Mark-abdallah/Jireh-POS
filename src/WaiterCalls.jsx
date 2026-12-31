@@ -23,7 +23,8 @@ export default function WaiterCalls({ phone }) {
   useEffect(() => {
     load();
     const timer = setInterval(load, 3000);
-    return () => clearInterval(timer);
+    window.addEventListener('alerts-now', load);
+    return () => { clearInterval(timer); window.removeEventListener('alerts-now', load); };
   }, []);
   if (!calls.length) return null;
   return (
@@ -31,7 +32,7 @@ export default function WaiterCalls({ phone }) {
       {calls.map((c) => (
         <div key={c.table}>
           <span>🙋 ترابيزة <b>{c.table}</b> بتنادي الويتر{c.minutes > 0 && <small> من {c.minutes} دقيقة</small>}</span>
-          <button className="primary" onClick={() => run(async () => { await call('answerWaiter', { table: c.table }); await load(); })}>رايح لهم</button>
+          <button className="primary" onClick={() => run(async () => { try { await call('answerWaiter', { table: c.table }); } finally { window.dispatchEvent(new Event('alerts-now')); } })}>رايح لهم</button>
         </div>
       ))}
     </div>

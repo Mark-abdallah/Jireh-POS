@@ -19,7 +19,7 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
     return d.toLocaleDateString('en-CA').slice(0, 7);
   };
 
-  function record({ kind, productId, ingredientId, special, qty, employeeId, note, lotId }) {
+  function record({ kind, orderId, productId, ingredientId, special, qty, employeeId, note, lotId }) {
     // خطأ = غلط موظف، طبيعي = هالك من غير ذنب حد، صلاحية = خامة انتهت (للخامات بس)
     if (!['خطأ', 'طبيعي', 'صلاحية'].includes(kind)) fail('اختار نوع الهالك');
     if (kind === 'صلاحية' && productId) fail('هالك الصلاحية للخامات بس — المشروب اختار له غلط موظف أو هالك طبيعي');
@@ -38,7 +38,7 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
       const p = get('SELECT * FROM products WHERE id=?', productId) || fail('المنتج مش موجود');
       if (!Number.isInteger(quantity)) fail('كمية المنتج رقم صحيح');
       item = p.name; unit = 'كوب'; sale = money(priceOf(p) * quantity);
-      for (const ing of recipeOf({ product_id: p.id })) { cost += ing.qty * ing.unit_cost * quantity; lines.push([ing.id, ing.qty * quantity]); }
+      for (const ing of recipeOf({ product_id: p.id, order_id: orderId })) { cost += ing.qty * ing.unit_cost * quantity; lines.push([ing.id, ing.qty * quantity]); }
     } else {
       const ing = get('SELECT * FROM ingredients WHERE id=?', ingredientId) || fail('اختار الصنف');
       item = ing.name; unit = ing.unit; cost = ing.unit_cost * quantity; sale = 0; lines.push([ing.id, quantity]);

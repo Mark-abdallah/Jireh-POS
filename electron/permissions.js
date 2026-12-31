@@ -1,7 +1,7 @@
 // الصلاحيات: صاحب البيزنس بيختار لكل دور (أو لكل مستخدم لوحده) يفتح إيه ويعمل إيه
 const FEATURES = [
   { id: 'pos', label: 'البيع والأوردرات', handlers: ['menu', 'waiterCalls', 'answerWaiter', 'openOrders', 'order', 'eventsToday', 'newOrder', 'addItem', 'setQty', 'sendKitchen', 'setWaiter', 'waiters', 'closeEmptyOrder'] },
-  { id: 'pay', label: 'تحصيل الحساب والأوردرات السابقة وضيافة العاملين', handlers: ['pay', 'guestPing', 'billableEvents', 'setOrderEvent', 'markBilled', 'recentOrders', 'staffAllowances', 'requestHospitality'] },
+  { id: 'pay', label: 'تحصيل الحساب والأوردرات السابقة وضيافة العاملين', handlers: ['pay', 'packing', 'addPacking', 'guestPing', 'billableEvents', 'setOrderEvent', 'markBilled', 'recentOrders', 'staffAllowances', 'requestHospitality'] },
   { id: 'special', label: 'منتج اسبيشيال: إضافة منتج مش في المنيو بسعره وتوريده', handlers: ['addSpecial'] },
   { id: 'discount', label: 'الخصم والضيافة والموافقة على طلبات الضيافة', handlers: ['setOrderDiscount', 'hospitalityRequests', 'decideHospitality'] },
   { id: 'guest_orders', label: 'الموافقة على طلبات الزباين من الموبايل', handlers: ['guestRequests', 'decideGuest'] },
@@ -21,7 +21,7 @@ const FEATURES = [
   { id: 'employees', label: 'شؤون العاملين: الموظفين والهيكل والإجازات وتقريرهم', handlers: ['employeesList', 'saveEmployee', 'disableEmployee', 'leaves', 'decideLeaveDesk', 'addLeaveDesk', 'leaveFileDesk', 'hrReport', 'saveHrPolicy'] },
   { id: 'attendance', label: 'سجل الحضور والانصراف', handlers: ['attendance', 'attendancePhoto'] },
   { id: 'reports', label: 'التقارير والأرباح والتكلفة', handlers: ['report', 'books', 'salesSheet', 'accountTree', 'accountEntries', 'taxService', 'shiftDiffs', 'assets', 'saveAsset', 'deleteAsset', 'assetReport', 'disposeAsset', 'undisposeAsset', 'audit'] },
-  { id: 'recipes', label: 'الوصفات والمخزن والمنتجات والأسعار', handlers: ['kitchenData', 'addToRecipes', 'pricingData', 'saveRise', 'saveMinMargin', 'setProductPrice', 'saveEventPricing', 'saveEventPolicy', 'saveRecipe', 'createRecipe', 'addIngredient', 'savePrep', 'makeBatch', 'deleteBatch', 'renameIngredient', 'unitPlan', 'changeUnit', 'deleteIngredient', 'deleteProduct', 'recipe', 'stock', 'saveIngredient', 'saveProduct', 'guestParts', 'saveGuestParts', 'sweetness', 'saveSweetness', 'menuLayout', 'saveMenuOrder', 'saveSection', 'deleteSection'] },
+  { id: 'recipes', label: 'الوصفات والمخزن والمنتجات والأسعار', handlers: ['kitchenData', 'addToRecipes', 'pricingData', 'saveRise', 'saveMinMargin', 'setProductPrice', 'saveEventPricing', 'saveEventPolicy', 'saveRecipe', 'createRecipe', 'addIngredient', 'savePrep', 'makeBatch', 'deleteBatch', 'renameIngredient', 'unitPlan', 'changeUnit', 'deleteIngredient', 'deleteProduct', 'recipe', 'stock', 'saveIngredient', 'saveProduct', 'guestParts', 'saveGuestParts', 'sweetness', 'saveSweetness', 'packingSetup', 'savePacking', 'menuLayout', 'saveMenuOrder', 'saveSection', 'deleteSection'] },
   { id: 'settings', label: 'الإعدادات والمستخدمين والطابعات والنسخ الاحتياطي', handlers: ['users', 'saveUser', 'disableUser', 'saveSettings', 'tableKeys', 'supplierList'] },
   { id: 'remote', label: 'الدخول من بعيد (من جهاز بره الكافيه)', handlers: [] },
 ];
@@ -40,7 +40,7 @@ const GROUPS = [
 // من غيرهم الكافيه ميقدرش يبيع أو يقفل اليوم أو يرجع يفتح اللي اتقفل
 const CORE = ['pos', 'pay', 'drawer', 'settings'];
 // عمليات بتستخدمها شاشات تانية غير شاشتها، فبتفضل شغالة لو ميزتها اتقفلت
-const SHARED = new Set(['proofPhoto', 'saveAccount', 'mergeAccount', 'deleteAccount', 'voidExpense', 'recipe', 'stock', 'saveIngredient', 'renameIngredient', 'unitPlan', 'changeUnit', 'deleteIngredient', 'saveProduct', 'deleteProduct', 'guestParts', 'saveGuestParts', 'sweetness', 'saveSweetness', 'menuLayout', 'saveMenuOrder', 'saveSection', 'deleteSection', 'saveEventPolicy', 'saveEventPricing', 'saveWaiter', 'removeWaiter', 'disableEmployee']);
+const SHARED = new Set(['proofPhoto', 'saveAccount', 'mergeAccount', 'deleteAccount', 'voidExpense', 'recipe', 'stock', 'saveIngredient', 'renameIngredient', 'unitPlan', 'changeUnit', 'deleteIngredient', 'saveProduct', 'deleteProduct', 'guestParts', 'saveGuestParts', 'sweetness', 'saveSweetness', 'packingSetup', 'savePacking', 'menuLayout', 'saveMenuOrder', 'saveSection', 'deleteSection', 'saveEventPolicy', 'saveEventPricing', 'saveWaiter', 'removeWaiter', 'disableEmployee']);
 // زي ما البرنامج كان شغال قبل الصلاحيات
 const DEFAULTS = {
   waiter: ['pos'],

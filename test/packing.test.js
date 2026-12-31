@@ -1,0 +1,99 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { openDb } = require('../electron/db');
+const { createApi } = require('../electron/api');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const receipts = require('../electron/receipts');
+
+function setup() {
+  const db = openDb(':memory:');
+  for (const k of ['requirePhotos', 'strongPasswords']) db.prepare("INSERT OR REPLACE INTO settings VALUES (?,'0')").run(k);
+  db.exec(`INSERT INTO products (id, name, price) VALUES (1, 'لاتيه', 50), (2, 'كيك', 30);
+    INSERT INTO ingredients (id, name, unit, unit_cost, stock) VALUES (1, 'بن', 'جرام', 1, 1000), (2, 'كوب ساخن مقاس 8', 'قطعة', 3, 100), (3, 'طبق تغليف كبير', 'قطعة', 2, 50);
+    INSERT INTO recipes VALUES (1, 1, 10), (1, 2, 1), (2, 1, 1);`);
+  const api = createApi(db);
+  api.call('setup', { name: 'محاسب', pin: '1234' });
+  api.call('login', { name: 'محاسب', pin: '1234' });
+  const stock = (id) => db.prepare('SELECT stock FROM ingredients WHERE id=?').get(id).stock;
+  const open = (type, tableNo) => { const o = api.call('newOrder', { type, tableNo }); api.call('addItem', { orderId: o.id, productId: 1 }); return o.id; };
+  const pay = (orderId, amount = 50) => api.call('pay', { orderId, payments: [{ method: 'كاش', amount }] });
+  return { db, api, stock, open, pay };
+}
+
+test('a table order uses the in-house cup, takeaway still uses the paper cup', () => {
+  const { api, stock, open, pay } = setup();
+  const table = open('صالة', 1);
+  assert.deepEqual(api.call('sendKitchen', { orderId: table }).items[0].ingredients.map((i) => i.name), ['بن']);
+  assert.equal(pay(table).cost, 10);
+  assert.equal(stock(2), 100);
+  assert.equal(pay(open('تيك أواي')).cost, 13);
+  assert.equal(stock(2), 99);
+  api.call('savePacking', { inside: false, ids: [2, 3] });
+  pay(open('صالة', 1));
+  assert.equal(stock(2), 98);
+});
+
+test('packaging is free, sent to the kitchen, deducted with the payment and hidden from the bill', () => {
+  const { api, stock, open, pay } = setup();
+  const id = open('صالة', 2);
+  assert.throws(() => api.call('addPacking', { orderId: id, items: [] }), /عدد/);
+  assert.throws(() => api.call('addPacking', { orderId: id, items: [{ id: 1, qty: 1 }] }), /مش موجود/);
+  assert.equal(api.call('packing', { orderId: id }).items.find((i) => i.id === 2).suggest, 1);
+  const r = api.call('addPacking', { orderId: id, items: [{ id: 2, qty: 2 }, { id: 3, qty: 1 }] });
+  assert.deepEqual(r.items.map((i) => [i.name, i.qty]), [['تغليف: كوب ساخن مقاس 8', 2], ['تغليف: طبق تغليف كبير', 1]]);
+  assert.equal(r.order.due, 50);
+  assert.equal(api.call('packing', { orderId: id }).items.find((i) => i.id === 2).suggest, 0);
+  assert.equal(stock(2), 100);
+  // الكاشير يقدر يرجع فيه من غير سبب
+  const line = r.order.items.find((i) => i.pack_id === 2);
+  assert.equal(api.call('setQty', { itemId: line.id, qty: 1 }).voided.qty, 1);
+  assert.ok(!receipts.customer(api.call('order', { id }), {}).includes('تغليف'));
+  const paid = pay(id);
+  assert.deepEqual([paid.total, paid.cost, stock(2), stock(3)], [50, 15, 99, 49]);
+  api.call('cancelOrder', { orderId: id, reason: 'تجربة' });
+  assert.deepEqual([stock(2), stock(3), stock(1)], [100, 50, 1000]);
+});
+
+test('a customer who already paid can still get packaging, until the day is closed', () => {
+  const { db, api, stock, open, pay } = setup();
+  const id = open('صالة', 3);
+  pay(id);
+  const r = api.call('addPacking', { orderId: id, items: [{ id: 2, qty: 1 }] });
+  assert.deepEqual([r.order.total, r.order.cost, stock(2)], [50, 13, 99]);
+  const day = api.call('salesReport', { from: '2000-01-01', to: '2100-01-01' });
+  assert.equal(day.cashiers.staff[0].items, 1); // التغليف مش صنف مباع
+  db.prepare('UPDATE orders SET shift_id=999 WHERE id=?').run(id);
+  assert.throws(() => api.call('addPacking', { orderId: id, items: [{ id: 2, qty: 1 }] }), /اتقفل/);
+});
+
+test('the packaging list is the owner choice, and the ready materials are added once', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pack-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const has = () => { const db = openDb(path.join(dir, 'a.db')); const n = db.prepare("SELECT COUNT(*) AS n FROM ingredients WHERE name IN ('طبق تغليف','كفر')").get().n; return { db, n }; };
+  let x = has(); assert.equal(x.n, 0); // برنامج جديد من غير خامات
+  x.db.exec("INSERT INTO ingredients (name, unit) VALUES ('بن', 'جرام')"); x.db.close();
+  x = has(); assert.equal(x.n, 2); x.db.exec("DELETE FROM ingredients WHERE name='كفر'"); x.db.close();
+  x = has(); assert.equal(x.n, 1); x.db.close();
+  const { api } = setup();
+  const names = () => api.call('packingSetup').rows.map((r) => r.name);
+  assert.deepEqual(names().sort(), ['طبق تغليف كبير', 'كوب ساخن مقاس 8'].sort());
+  api.call('savePacking', { inside: true, ids: [2, 1] });
+  assert.deepEqual(names().sort(), ['بن', 'كوب ساخن مقاس 8'].sort());
+});
+
+test('any answer to a table clears its call for everyone', () => {
+  const { api, open } = setup();
+  api.call('saveSettings', { guestOrders: '1' });
+  const { key } = api.call('tableKeys')[4];
+  const ring = () => { api.public.callWaiter({ table: 5, key }); assert.equal(api.call('waiterCalls').calls.length, 1); };
+  const clear = () => assert.equal(api.call('waiterCalls').calls.length, 0);
+  ring();
+  const request = () => { api.public.guestRequest({ table: 5, key, items: [{ productId: 1, qty: 1 }] }); return api.call('guestRequests')[0].id; };
+  api.call('decideGuest', { id: request(), ok: true }); clear();
+  ring(); api.call('decideGuest', { id: request(), ok: false, reason: 'خلص' }); clear();
+  ring(); open('صالة', 6); assert.equal(api.call('waiterCalls').calls.length, 1); // ترابيزة تانية
+  const id = open('صالة', 5); clear();
+  ring(); api.call('markBilled', { orderId: id }); clear();
+});
