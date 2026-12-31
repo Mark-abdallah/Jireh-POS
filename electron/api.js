@@ -7,7 +7,7 @@ const BASE_SUGAR = 'سكر بني';
 // الأدوار مترتبة: كل دور فيه صلاحيات اللي تحته، وصاحب البيزنس فوق الكل
 const ROLES = ['waiter', 'cashier', 'manager', 'accountant', 'owner', 'programmer'];
 // شؤون العاملين دور جانبي: الموظفين والحضور والإجازات والمرتبات بس
-const SIDE_ROLES = ['hr', 'chef'];
+const SIDE_ROLES = ['hr', 'chef', 'custom'];
 const METHODS = ['كاش', 'فيزا', 'إنستاباي', 'فودافون كاش'];
 // المحافظ لازم صورة الريسيت (لو إعداد الصور شغال)
 
@@ -92,8 +92,17 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     return run('INSERT INTO audit_log (at, user, action, details, role, device) VALUES (?,?,?,?,?,?)', stamp(), user?.name ?? '', action, details ?? '', user?.role ?? '', device);
   };
 
+  // حساب صاحب البيزنس أو المبرمج محدش غيرهم يلمسه، والحساب الخاص ميديش حد صلاحيات أكتر من اللي معاه
+  const mayManage = (...people) => {
+    const top = (u) => ['owner', 'programmer'].includes(u?.role);
+    if (!user || top(user)) return;
+    const list = people.filter(Boolean);
+    if (list.some(top) && get("SELECT 1 FROM users WHERE role IN ('owner','programmer') AND active=1")) fail('حساب صاحب البيزنس أو المبرمج محدش يغيّره غيرهم');
+    if (user.role === 'custom') { const mine = perms.grantsOf(user); if (list.some((u) => perms.grantsOf(u).some((f) => !mine.includes(f)))) fail('مينفعش تدي أو تغيّر حساب صلاحياته أكتر من صلاحياتك'); }
+  };
   const addUser = ({ name, pin, role }) => {
     if (!String(name || '').trim()) fail('اكتب اسم المستخدم');
+    mayManage(get('SELECT name, role FROM users WHERE name=?', String(name).trim()), { name: String(name).trim(), role });
     passwords.check(pin, { get, fail }, name);
     if (!ROLES.includes(role) && !SIDE_ROLES.includes(role)) fail('اختار الصلاحية');
     const only = all("SELECT name FROM users WHERE role IN ('accountant','owner','programmer') AND active=1");
@@ -1234,6 +1243,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     disableUser: ['accountant', ({ id }) => {
       const target = get('SELECT * FROM users WHERE id=?', id) || fail('المستخدم مش موجود — حدّث الصفحة');
       if (target.name === user.name) fail('مينفعش توقف نفسك');
+      mayManage(target);
       run('UPDATE users SET active=0 WHERE id=?', id);
       log('إيقاف مستخدم', target.name);
     }],
@@ -1406,7 +1416,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   }];
 
   // الصلاحية: دور واحد (وكل اللي فوقه) أو قايمة أدوار. صاحب البيزنس مسموح له كل حاجة
-  const allowed = (need, role) => role === 'owner' || role === 'programmer' || [].concat(need).some((r) => r === role || (ROLES.includes(r) && ROLES.indexOf(role) >= ROLES.indexOf(r)));
+  const allowed = (need, role) => role === 'owner' || role === 'programmer' || (role === 'custom' && [].concat(need).some((r) => r === 'waiter' || r === 'cashier')) || [].concat(need).some((r) => r === role || (ROLES.includes(r) && ROLES.indexOf(role) >= ROLES.indexOf(r)));
 
   // البرنامج المتصفّر بيبدأ بجرد أول المدة: قبله مفيش بيع ولا مشتريات ولا حركة مخزن
   const needsOpening = () => get("SELECT value FROM settings WHERE key='openingRequired'")?.value === '1' && !get("SELECT 1 FROM settings WHERE key='openingAt'");
@@ -1472,8 +1482,24 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     };
   }
 
-  handlers.permissions = ['owner', () => ({ ...perms.read(), features: perms.FEATURES.map(({ id, label }) => ({ id, label, core: perms.CORE.includes(id) })), groups: perms.GROUPS, roles_labels: perms.ROLE_LABELS,
-    users: all('SELECT name, role FROM users WHERE active=1 ORDER BY name'), custom: perms.read().users })];
+  handlers.permissions = ['owner', () => ({ ...perms.read(), features: perms.FEATURES.map(({ id, label }) => ({ id, label, core: perms.CORE.includes(id) })), groups: perms.GROUPS, needs: perms.NEEDS, roles_labels: perms.ROLE_LABELS,
+    users: all('SELECT id, name, role FROM users WHERE active=1 ORDER BY name'), custom: perms.read().users })];
+  // حساب جديد بأي اسم وصلاحياته من نفس الشاشة، أو تعديل صلاحيات وباسورد حساب موجود
+  handlers.saveAccess = ['owner', ({ name, pin, features, fresh }) => tx(db, () => {
+    const clean = String(name || '').trim();
+    if (!clean) fail('اكتب اسم الحساب');
+    if (clean.length > 40) fail('اسم الحساب طويل — 40 حرف بالكتير');
+    const was = get('SELECT * FROM users WHERE name=? AND active=1', clean);
+    if (fresh && was) fail('فيه حساب بنفس الاسم ده — اختار اسم تاني');
+    if (!fresh && !was) fail('الحساب ده مش موجود أو موقوف — حدّث الصفحة');
+    if (['owner', 'programmer'].includes(was?.role)) fail('صاحب البيزنس والمبرمج ليهم كل الصلاحيات دايماً');
+    const list = perms.complete(features);
+    if (!list.some((f) => f !== 'remote')) fail('اختار صلاحية واحدة على الأقل يشتغل بيها');
+    if (fresh || pin) addUser({ name: clean, pin, role: was?.role || 'custom' });
+    perms.save({ users: { ...perms.read().users, [clean]: list } });
+    log(fresh ? 'حساب جديد' : 'تعديل صلاحيات حساب', `${clean}: ${list.map((f) => perms.label(f)).join('، ')}${!fresh && pin ? ' — واتغير الباسورد' : ''}`);
+    return clean;
+  })];
   handlers.savePermissions = ['owner', (values) => tx(db, () => {
     const was = perms.read();
     if ((values.closed || []).includes('discount') && !was.closed.includes('discount') && get("SELECT 1 FROM orders WHERE status='hosp'")) fail('في ضيافة معلقة مستنية قرار — وافق عليها أو ارفضها قبل ما تقفل الخصم والضيافة');

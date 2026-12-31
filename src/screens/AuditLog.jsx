@@ -4,7 +4,7 @@ import { Loader } from '../Logo';
 import { call, useUi } from '../ui';
 
 const PAGE = 200;
-const ROLES = { programmer: 'مبرمج', owner: 'صاحب البيزنس', accountant: 'محاسب', manager: 'مدير', cashier: 'كاشير', waiter: 'ويتر', hr: 'شؤون العاملين' };
+const ROLES = { programmer: 'مبرمج', owner: 'صاحب البيزنس', accountant: 'محاسب', manager: 'مدير', cashier: 'كاشير', waiter: 'ويتر', hr: 'شؤون العاملين', chef: 'شيف', custom: 'صلاحيات خاصة' };
 const HEAD = ['الوقت', 'المستخدم', 'الدور', 'الجهاز', 'العملية', 'التفاصيل'];
 const cells = (a) => [a.at, a.user || '—', ROLES[a.role] || '', a.device || '', a.action, a.details || ''];
 

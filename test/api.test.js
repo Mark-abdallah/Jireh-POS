@@ -781,3 +781,41 @@ test('one ingredient for many recipes: adds, never doubles, keeps or replaces wh
   api.call('addToRecipes', { ingredientId: 'new', newName: 'شاليموه ت', unit: 'قطعة', unitCost: 1, qty: 1, productIds: ids });
   assert.equal(db.prepare("SELECT COUNT(*) c FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE i.name='شاليموه ت'").get().c, 3);
 });
+
+test('the owner creates an account with any name and only the permissions it needs', () => {
+  const { api } = setup();
+  api.call('saveUser', { name: 'المالك', pin: '9999', role: 'owner' });
+  assert.throws(() => api.call('saveAccess', { name: 'x', pin: '1234', features: ['pos'], fresh: true }), /العملية/);
+  api.call('login', { name: 'المالك', pin: '9999' });
+  const name = 'القائم بالأعمال';
+  assert.throws(() => api.call('saveAccess', { name, pin: '1234', features: ['remote'], fresh: true }), /صلاحية واحدة/);
+  assert.throws(() => api.call('saveAccess', { name: 'المالك', pin: '1234', features: ['pos'] }), /كل الصلاحيات/);
+  // الدفع محتاج شاشة البيع، فبتتفتح معاه
+  api.call('saveAccess', { name, pin: '1234', features: ['pay', 'purchases', 'settings'], fresh: true });
+  assert.throws(() => api.call('saveAccess', { name, pin: '1234', features: ['pos'], fresh: true }), /بنفس الاسم/);
+  const owner = api.call('users').find((u) => u.name === 'المالك');
+  const me = api.call('login', { name, pin: '1234' });
+  assert.deepEqual([...me.features].sort(), ['pay', 'pos', 'purchases', 'settings']);
+  assert.ok(api.call('openOrders'));
+  assert.ok(api.call('purchaseLists'));
+  api.call('settings'); api.call('alerts');
+  assert.throws(() => api.call('report', { from: '2020-01-01', to: '2030-01-01' }), /مش مسموح/);
+  assert.throws(() => api.call('permissions'), /العملية/);
+  assert.throws(() => api.call('saveAccess', { name, features: ['reports'] }), /العملية/);
+  // معاه الإعدادات، بس ميقدرش ياخد حساب المالك أو يعمل حساب أقوى منه
+  assert.throws(() => api.call('saveUser', { name: 'المالك', pin: '1111', role: 'owner' }), /محدش يغيّره/);
+  assert.throws(() => api.call('disableUser', { id: owner.id }), /محدش يغيّره/);
+  assert.throws(() => api.call('saveUser', { name: 'تاني', pin: '1111', role: 'accountant' }), /أكتر من صلاحياتك/);
+  api.call('saveUser', { name: 'ويتر', pin: '1111', role: 'waiter' });
+  api.call('login', { name: 'المالك', pin: '9999' });
+  api.call('saveAccess', { name, features: ['reports'] });
+  api.call('login', { name, pin: '1234' });
+  assert.ok(api.call('report', { from: '2020-01-01', to: '2030-01-01' }));
+  assert.throws(() => api.call('newOrder', { type: 'تيك أواي' }), /البيع/);
+  api.call('login', { name: 'المالك', pin: '9999' });
+  api.call('saveAccess', { name, pin: '5678', features: ['reports'] });
+  assert.throws(() => api.call('login', { name, pin: '1234' }), /الباسورد غلط/);
+  api.call('login', { name: 'المالك', pin: '9999' });
+  api.call('disableUser', { id: api.call('permissions').users.find((u) => u.name === name).id });
+  assert.throws(() => api.call('login', { name, pin: '5678' }), /الباسورد غلط/);
+});

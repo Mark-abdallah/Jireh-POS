@@ -51,10 +51,13 @@ const DEFAULTS = {
   accountant: ALL.filter((f) => f !== 'remote'),
   hr: ['payroll_view', 'employees', 'attendance', 'waste'],
   chef: ['chef'],
+  custom: [], // حساب باسم مخصوص (زي «القائم بالأعمال»): صلاحياته متحددة ليه هو بس
 };
+// ميزة ملهاش شاشة لوحدها: لازم معاها واحدة من دول، وإلا بتتضاف أول واحدة
+const NEEDS = { pay: ['pos'], special: ['pos'], discount: ['pos'], manage: ['pos'], guest_orders: ['pos'], payroll_pay: ['payroll_view'], inventory: ['chef', 'recipes'] };
 // صلاحيات اتضافت بعد أول نسخة: لو الصلاحيات متسجلة من قبلها، بتاخد الوضع الافتراضي لحد ما تتحفظ تاني
 const ADDED = ['special', 'remote', 'guest_orders', 'orders', 'chef', 'reviews'];
-const ROLE_LABELS = { programmer: 'مبرمج', owner: 'صاحب البيزنس', accountant: 'محاسب', manager: 'مدير', cashier: 'كاشير', waiter: 'ويتر', hr: 'شؤون العاملين', chef: 'شيف' };
+const ROLE_LABELS = { programmer: 'مبرمج', owner: 'صاحب البيزنس', accountant: 'محاسب', manager: 'مدير', cashier: 'كاشير', waiter: 'ويتر', hr: 'شؤون العاملين', chef: 'شيف', custom: 'صلاحيات خاصة' };
 // اللي الشيف يقدر يعمله من شاشة الوصفات
 const CHEF = new Set(['kitchenData', 'recipe', 'saveRecipe', 'addToRecipes', 'addIngredient', 'savePrep', 'makeBatch', 'deleteBatch', 'packingRecipes', 'packingSetup', 'savePacking', 'savePackRules']);
 const FEATURE_OF = Object.fromEntries(FEATURES.flatMap((f) => f.handlers.map((h) => [h, f.id])));
@@ -83,6 +86,7 @@ module.exports = ({ get, run, fail }) => {
   const isOpen = (feature) => !read().closed.includes(feature);
   const featuresOf = (u) => { const { closed } = read(); return grantsOf(u).filter((f) => !closed.includes(f)); };
   const clean = (list) => [...new Set((Array.isArray(list) ? list : []).filter((f) => ALL.includes(f)))];
+  const complete = (list) => clean(list).reduce((out, f) => (!NEEDS[f] || NEEDS[f].some((n) => out.includes(n)) ? out : [...out, NEEDS[f][0]]), clean(list));
   function save({ roles = {}, users = {}, closed, hidden }) {
     const current = read();
     const next = { roles: { ...current.roles }, users: {}, known: ALL, closed: closed ? cleanClosed(closed) : current.closed, hidden: hidden ? cleanHidden(hidden) : current.hidden };
@@ -93,5 +97,5 @@ module.exports = ({ get, run, fail }) => {
     run("INSERT INTO settings VALUES ('permissions', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", JSON.stringify(next));
     return next;
   }
-  return { FEATURES, GROUPS, CORE, SHARED, CHEF, ROLE_LABELS, FEATURE_OF, read, save, featuresOf, grantsOf, isOpen, label: (id) => FEATURES.find((f) => f.id === id)?.label || id };
+  return { FEATURES, GROUPS, CORE, NEEDS, complete, SHARED, CHEF, ROLE_LABELS, FEATURE_OF, read, save, featuresOf, grantsOf, isOpen, label: (id) => FEATURES.find((f) => f.id === id)?.label || id };
 };
