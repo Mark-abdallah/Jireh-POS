@@ -6,6 +6,8 @@ import MenuOrder from '../MenuOrder';
 import Sweetness from './Sweetness';
 import MilkTypes from './MilkTypes';
 import PayMethods from './PayMethods';
+import AddonSetup from './AddonSetup';
+import SizesModal from '../Sizes';
 import Restore from './Restore';
 import { PackingSetup } from '../Packing';
 import GuestParts from '../GuestParts';
@@ -86,6 +88,7 @@ function Products() {
   const [edit, setEdit] = useState(null);
   const [arrange, setArrange] = useState(false);
   const [parts, setParts] = useState(false);
+  const [sizesOf, setSizesOf] = useState(null);
   const { section, inSection } = useSection(list);
   const load = () => run(async () => setList((await call('menuLayout')).products));
   useEffect(() => { load(); }, []);
@@ -104,20 +107,23 @@ function Products() {
         <thead><tr><th>المنتج</th><th>القسم</th><th>السعر</th><th>ظاهر</th><th /></tr></thead>
         <tbody>
           {list.filter((p) => (search ? matches(`${p.name} ${p.name_en || ''}`, search) : inSection(p))).map((p) => (
-            <tr key={p.id}><td>{p.name}</td><td>{p.category}</td><td>{p.price || '—'}</td><td>{p.active ? 'أيوه' : 'لأ'}</td><td><button onClick={() => setEdit(p)}>تعديل</button></td></tr>
+            <tr key={p.id}><td>{p.name}{p.size_name && <small className="tag">{`حجم ${p.size_name}`}</small>}{!!p.addon && <small className="tag">من الإضافات</small>}</td><td>{p.category}</td><td>{p.price || '—'}</td><td>{p.active ? 'أيوه' : 'لأ'}</td><td><button onClick={() => setEdit(p)}>تعديل</button></td></tr>
           ))}
         </tbody>
       </table>
       {parts && <GuestParts onClose={() => setParts(false)} />}
+      {sizesOf && <SizesModal id={sizesOf} onClose={() => setSizesOf(null)} onDone={() => { setSizesOf(null); load(); }} />}
       {edit && (
         <Modal title="المنتج" onClose={() => setEdit(null)}>
           <Field label="الاسم" value={simple(edit.name)} onChange={set('name')} />
           <Field label="الاسم بالإنجليزي" value={edit.name_en || ''} onChange={set('name_en')} />
-          <Field label="القسم" list="product-categories" placeholder="اختار أو اكتب قسم جديد" value={simple(edit.category)} onChange={set('category')} />
+          <Field label="القسم" list="product-categories" placeholder="اختار أو اكتب قسم جديد" value={simple(edit.category)} disabled={!!edit.size_of} onChange={set('category')} />
           <SectionNames id="product-categories" list={list} />
           <Field label="السعر" type="number" min="0" value={edit.price} onChange={set('price')} />
           <label className="check"><input type="checkbox" checked={!!edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked ? 1 : 0 })} /> ظاهر في المنيو</label>
           {!!edit.sweetened && <label className="check"><input type="checkbox" checked={!!edit.sweet_choice} onChange={(e) => setEdit({ ...edit, sweet_choice: e.target.checked ? 1 : 0 })} /> العميل يختار التحلية</label>}
+          {edit.id && !edit.addon && <button onClick={() => { setSizesOf(edit.id); setEdit(null); }}>{edit.size_name ? 'أحجام المنتج' : '+ أحجام (صغير، وسط، كبير، دبل…)'}</button>}
+          {!!edit.addon && <p className="muted-line">المنتج ده إضافة. المنتجات اللي بتظهر معاه بتتحدد من الإعدادات ← الإضافات</p>}
           <button className="primary" onClick={() => run(async () => { await call('saveProduct', edit); setEdit(null); load(); })}>حفظ</button>
           {edit.id && <button className="danger" onClick={async () => { if (await prompt(`مسح ${edit.name} نهائي مع وصفته؟`, false)) run(async () => { await call('deleteProduct', { id: edit.id }); setEdit(null); load(); }); }}>مسح المنتج</button>}
         </Modal>
@@ -328,9 +334,9 @@ function QrCodes() {
   );
 }
 
-const SECTIONS = { 'الدخول من بعيد': RemoteSettings, 'الهالك': WasteRules, 'الضريبة والخدمة': Taxes, 'أكواد QR': QrCodes, 'الموبايل والتابلت': Tablets, 'الإيصال والطابعات': General, 'المنتجات': Products, 'أنواع اللبن': MilkTypes, 'طرق الدفع': PayMethods, 'التحلية': Sweetness, 'التغليف': PackingSetup, 'المخزن': Stock, 'المستخدمين': Users, 'البيانات': Data };
+const SECTIONS = { 'الدخول من بعيد': RemoteSettings, 'الهالك': WasteRules, 'الضريبة والخدمة': Taxes, 'أكواد QR': QrCodes, 'الموبايل والتابلت': Tablets, 'الإيصال والطابعات': General, 'المنتجات': Products, 'الإضافات': AddonSetup, 'أنواع اللبن': MilkTypes, 'طرق الدفع': PayMethods, 'التحلية': Sweetness, 'التغليف': PackingSetup, 'المخزن': Stock, 'المستخدمين': Users, 'البيانات': Data };
 
-export const SUBS = ['الإيصال والطابعات', 'طرق الدفع', 'الضريبة والخدمة', 'الهالك', 'المنتجات', 'أنواع اللبن', 'التحلية', 'التغليف', 'المخزن', 'المستخدمين', 'الموبايل والتابلت', 'أكواد QR', 'الدخول من بعيد', 'البيانات'];
+export const SUBS = ['الإيصال والطابعات', 'طرق الدفع', 'الضريبة والخدمة', 'الهالك', 'المنتجات', 'الإضافات', 'أنواع اللبن', 'التحلية', 'التغليف', 'المخزن', 'المستخدمين', 'الموبايل والتابلت', 'أكواد QR', 'الدخول من بعيد', 'البيانات'];
 
 export default function Settings({ sub }) {
   const section = sub || SUBS[0];

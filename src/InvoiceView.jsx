@@ -13,7 +13,7 @@ export default function InvoiceView({ id, onClose }) {
       <p className="muted-line">{o.paid_at || o.created_at} · {o.status === 'paid' ? 'مدفوع' : o.status === 'hosp' ? 'ضيافة معلقة' : o.status === 'cancelled' ? 'ملغي' : 'مفتوح'}{o.paid_by ? ` · الكاشير ${o.paid_by}` : ''}{o.waiter ? ` · الويتر ${o.waiter}` : ''}</p>
       <table>
         <thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead>
-        <tbody>{o.items.map((i) => <tr key={i.id}><td>{i.name}<small>{i.options ? ` — ${i.options}` : ''}{i.note ? ` — ${i.note}` : ''}</small></td><td>{i.qty}</td><td>{fmt(i.price)}</td><td>{fmt(i.price * i.qty)}</td></tr>)}</tbody>
+        <tbody>{o.items.map((i) => <tr key={i.id} className={i.for_item ? 'plus-row' : undefined}><td>{i.for_item ? '+ ' : ''}{i.name}<small>{i.options ? ` — ${i.options}` : ''}{i.note ? ` — ${i.note}` : ''}</small></td><td>{i.qty}</td><td>{fmt(i.price)}</td><td>{fmt(i.price * i.qty)}</td></tr>)}</tbody>
       </table>
       <div className="line"><span>المجموع</span><b>{fmt(o.subtotal)} ج</b></div>
       {o.discount > 0 && <div className="line"><span>الخصم{o.discount_pct ? ` ${o.discount_pct}%` : ''}{o.discount_reason ? ` — ${o.discount_reason}` : ''}</span><b>{fmt(o.discount)} ج</b></div>}

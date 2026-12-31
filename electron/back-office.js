@@ -1,7 +1,7 @@
 // الوصفات والتحضيرات والمرتبات والإيجارات — كلها للمحاسب بس
 const crypto = require('node:crypto');
 
-module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user, policy, can, payProof, sectionOf, ownPacks, pinMilk }) => {
+module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user, policy, can, payProof, sectionOf, ownPacks, pinMilk, sizes, addons }) => {
   const required = (value, message) => String(value || '').trim() || fail(message);
   const monthOf = (value) => (/^\d{4}-\d{2}$/.test(value || '') ? value : fail('اختار الشهر'));
 
@@ -146,7 +146,7 @@ const UNITS = ['جرام', 'كيلو', 'مل', 'لتر', 'قطعة', 'فتلة',
       log(approve ? 'موافقة صرف مرتب' : 'رفض صرف مرتب', `${payoutRow(r).name}: ${r.amount}`);
     },
     kitchenData: () => ({
-      products: all("SELECT id, name, COALESCE(name_en, '') AS nameEn, category, price FROM products ORDER BY " + MENU_ORDER),
+      products: all("SELECT id, name, COALESCE(name_en, '') AS nameEn, category, price, size_name FROM products ORDER BY " + MENU_ORDER).map(({ size_name, ...p }) => ({ ...p, size: sizes().label({ ...p, size_name }) || '' })),
       ingredients: all('SELECT id, name, unit, unit_cost, stock FROM ingredients ORDER BY name'),
       recipes: all('SELECT product_id AS id, ingredient_id AS ingredientId, qty FROM recipes'),
       preps: all('SELECT p.ingredient_id AS id, i.name, i.unit, p.yield_qty AS yieldQty, i.unit_cost AS unitCost, i.stock FROM preps p JOIN ingredients i ON i.id=p.ingredient_id ORDER BY i.name')
@@ -257,9 +257,12 @@ const UNITS = ['جرام', 'كيلو', 'مل', 'لتر', 'قطعة', 'فتلة',
     deleteProduct: ({ id }) => tx(db, () => {
       const p = get('SELECT * FROM products WHERE id=?', id) || fail('المنتج مش موجود');
       if (get('SELECT 1 FROM order_items WHERE product_id=?', id)) fail('المنتج ده اتباع قبل كده — اخفيه من المنيو بدل ما تمسحه (ظاهر في المنيو ← لأ)');
+      if (sizes().hasSizes(p.id)) fail('المنتج ده ليه أحجام — شيل أحجامه الأول، أو اخفيه من المنيو');
       run('DELETE FROM recipes WHERE product_id=?', id);
       run('DELETE FROM product_packs WHERE product_id=?', id);
+      addons().forget(p.id);
       run('DELETE FROM products WHERE id=?', id);
+      sizes().tidy();
       log('مسح منتج', p.name);
     }),
 

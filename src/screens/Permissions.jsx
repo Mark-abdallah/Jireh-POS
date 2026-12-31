@@ -20,7 +20,7 @@ const CAFE_ONLY = ['tablets', 'guestOnline'];
 const DEFAULTS = Object.fromEntries(Object.values(SETTINGS).flat().map(([key, , , fallback]) => [key, fallback]));
 // باقي التعديلات ليها شاشاتها: زرار بيفتحها على طول
 const LINKS = {
-  sell: [['settings', 'المنتجات'], ['settings', 'طرق الدفع'], ['settings', 'أنواع اللبن'], ['settings', 'التحلية'], ['settings', 'التغليف'], ['settings', 'الضريبة والخدمة']],
+  sell: [['settings', 'المنتجات'], ['settings', 'الإضافات'], ['settings', 'طرق الدفع'], ['settings', 'أنواع اللبن'], ['settings', 'التحلية'], ['settings', 'التغليف'], ['settings', 'الضريبة والخدمة']],
   events: [['events']],
   buy: [['orders', 'حد الطلب والموردين'], ['suppliers'], ['purchases']],
   stock: [['recipes', 'الوصفات'], ['recipes', 'الأسعار والمكسب'], ['settings', 'المخزن'], ['settings', 'الهالك']],

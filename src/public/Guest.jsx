@@ -5,6 +5,7 @@ import { Modal, fmt, matches } from '../ui';
 import { lang } from '../i18n';
 import { ask } from './api';
 import Review from './Review';
+import { AddonPicker, addonsOf, addonsPrice, picked, short } from '../Addons';
 
 // كل نص عربي وتحته الإنجليزي علشان الزبون
 // الزبون اختار إنجليزي: الإنجليزي لوحده من غير تكرار
@@ -69,7 +70,7 @@ export default function Guest({ table, tableKey }) {
     } catch (e) { setMessage(e.message); }
   };
 
-  const load = () => ask('guestMenu', { table, key: tableKey, lang }).then((m) => { setMenu(m); if (away) setWaiting((now) => (now.length ? now : mine())); else setWaiting(m.waiting || []); }).catch((e) => setMessage(e.message));
+  const load = () => ask('guestMenu', { table, key: tableKey, lang, v: 2 }).then((m) => { setMenu(m); if (away) setWaiting((now) => (now.length ? now : mine())); else setWaiting(m.waiting || []); }).catch((e) => setMessage(e.message));
   useEffect(() => { load(); }, []);
   // الترابيزة محجوزة: الصفحة بتجرب لوحدها، ولو الفريق فتحها لصاحب الحجز المنيو بيظهر
   const held = menu?.held;
@@ -129,7 +130,8 @@ export default function Guest({ table, tableKey }) {
   const categories = [...new Set(menu.products.map((p) => p.category))];
   const current = category ?? categories[0];
   const priceOf = (p, milkId, sweetenerId) => p.prices[`${milkId || 0}-${sweetenerId || 0}`] ?? p.price;
-  const total = cart.reduce((s, l) => s + l.price * l.qty, 0);
+  const lineTotal = (l) => (l.price + addonsPrice(menu.addons || [], l.more)) * l.qty;
+  const total = cart.reduce((s, l) => s + lineTotal(l), 0);
   const milks = [{ id: null, name: menu.baseMilk?.name || 'كامل الدسم', nameEn: menu.baseMilk ? menu.baseMilk.nameEn : 'Full-fat' }, ...menu.milks];
   // الأول تحلية الوصفة نفسها. نسخة الكافيه القديمة بتبعت hasSugar بس
   const sweetOf = (p) => p.sweet || (p.hasSugar ? { name: 'سكر بني', nameEn: 'Brown sugar' } : null);
@@ -137,19 +139,23 @@ export default function Guest({ table, tableKey }) {
   // درجات التحلية (سادة، مظبوط…). نسخة الكافيه القديمة مبتبعتهاش
   const levelsFor = (p) => (p.sweet && menu.levels) || [];
   const plain = (id) => !!menu.levels?.find((l) => l.id === id)?.none;
-  const start = (p) => ({ product: p, milkId: null, sweetenerId: null, sweetLevel: levelsFor(p).find((l) => l.base)?.id ?? null, note: '', qty: 1 });
+  // منتج بأحجام: بيفتح على أول حجم، وكل حجم منتج بسعره ومكوناته
+  const base = (menu.levels || []).find((l) => l.base)?.id ?? null;
+  const start = (p) => ({ card: p, product: p.sizes?.[0] || p, milkId: null, sweetenerId: null, sweetLevel: base, note: '', qty: 1, more: {} });
+  const clean = ({ product: p, milkId, sweetenerId, sweetLevel }) => ({ milkId: p.hasMilk ? milkId : null, sweetenerId: sweetsFor(p).length ? sweetenerId : null, sweetLevel: levelsFor(p).length ? sweetLevel : null });
   const chooseLevel = (id) => setPicking({ ...picking, sweetLevel: id, sweetenerId: plain(id) ? null : picking.sweetenerId });
   // مكونات الصنف، وبعد اختيار اللبن أو التحلية المكوّن بيتبدل باللي اختاره
   const partsOf = (p, milkId, sweetenerId, sweetLevel) => [...new Set((p.parts || []).filter((id) => !(id === p.sweet?.id && plain(sweetLevel))).map((id) => (milkId && id === menu.milkBase ? milkId : sweetenerId && id === p.sweet?.id ? sweetenerId : id)))].map((id) => menu.parts[id]).filter(Boolean);
   const line = (list, en) => list.map((x) => (en && x.nameEn) || x.name).join(en ? ', ' : '، ');
   const q = search.trim().toLowerCase();
-  const shown = q ? menu.products.filter((p) => matches(`${p.name} ${p.nameEn || ''} ${p.category} ${menu.categoryEn[p.category] || ''}`, q)) : menu.products.filter((p) => p.category === current);
+  const shown = q ? menu.products.filter((p) => matches(`${p.name} ${p.nameEn || ''} ${p.category} ${menu.categoryEn[p.category] || ''} ${(p.sizes || []).map((s) => `${s.name} ${s.size} ${s.sizeEn}`).join(' ')}`, q)) : menu.products.filter((p) => p.category === current);
   const set = (key, value) => setPicking({ ...picking, [key]: value });
 
   const add = () => {
-    const { product, milkId, sweetenerId, sweetLevel, note, qty } = picking;
-    const names = [milks.find((m) => milkId && m.id === milkId)?.name, levelsFor(product).find((l) => l.id === sweetLevel)?.name, sweetsFor(product).find((s) => sweetenerId && s.id === sweetenerId)?.name].filter(Boolean).join('، ');
-    setCart([...cart, { productId: product.id, name: product.name, options: names, milkId, sweetenerId, sweetLevel, note, qty, price: priceOf(product, milkId, sweetenerId) }]);
+    const { card, product, note, qty, more } = picking;
+    const { milkId, sweetenerId, sweetLevel } = clean(picking);
+    const names = [product.size, milks.find((m) => milkId && m.id === milkId)?.name, levelsFor(product).find((l) => l.id === sweetLevel)?.name, sweetsFor(product).find((s) => sweetenerId && s.id === sweetenerId)?.name].filter(Boolean).join('، ');
+    setCart([...cart, { productId: product.id, name: card.name, options: names, milkId, sweetenerId, sweetLevel, note, qty, price: priceOf(product, milkId, sweetenerId), more, addons: picked(more) }]);
     setPicking(null);
     setMessage('');
   };
@@ -188,7 +194,7 @@ export default function Guest({ table, tableKey }) {
       {menu.mine.length > 0 && (
         <details className="card mine">
           <summary>اللي طلبته / Your order <bdi>{fmt(menu.mine.reduce((s, l) => s + l.price * l.qty, 0))} ج</bdi></summary>
-          {menu.mine.map((l, i) => <div className="line" key={i}><span>{l.qty} × {l.name} <small>{l.options}</small></span><b>{fmt(l.price * l.qty)} ج</b></div>)}
+          {menu.mine.map((l, i) => <div className={l.extra ? 'line plus-row' : 'line'} key={i}><span>{l.extra ? '+ ' : ''}{l.qty} × {l.extra ? short(l.name) : l.name} <small>{l.options}</small></span><b>{fmt(l.price * l.qty)} ج</b></div>)}
         </details>
       )}
       <input className="guest-search" type="search" placeholder="ابحث / Search" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -198,8 +204,8 @@ export default function Guest({ table, tableKey }) {
         {!shown.length && <p>مفيش نتيجة / No results</p>}
         {shown.map((p) => (
           <button key={p.id} onClick={() => setPicking(start(p))}>
-            <b><Bi ar={p.name} en={p.nameEn} /></b>{q && <small className="en">{p.category}{!EN && menu.categoryEn[p.category] ? ` / ${menu.categoryEn[p.category]}` : ''}</small>}<span>{fmt(p.price)} ج / EGP</span>
-            {!!p.parts?.length && <small className="parts" data-keep={EN ? '1' : undefined}>{line(partsOf(p), EN)}</small>}
+            <b><Bi ar={p.name} en={p.nameEn} /></b>{q && <small className="en">{p.category}{!EN && menu.categoryEn[p.category] ? ` / ${menu.categoryEn[p.category]}` : ''}</small>}<span>{p.sizes && (EN ? 'from ' : 'من ')}{fmt(p.price)} ج / EGP</span>
+            {!!(p.sizes?.[0] || p).parts?.length && <small className="parts" data-keep={EN ? '1' : undefined}>{line(partsOf(p.sizes?.[0] || p), EN)}</small>}
           </button>
         ))}
       </div>
@@ -208,7 +214,13 @@ export default function Guest({ table, tableKey }) {
 
 
       {picking && (
-        <Modal title={!EN && picking.product.nameEn ? `${picking.product.name} / ${picking.product.nameEn}` : picking.product.name} onClose={() => setPicking(null)}>
+        <Modal title={!EN && picking.card.nameEn ? `${picking.card.name} / ${picking.card.nameEn}` : picking.card.name} onClose={() => setPicking(null)}>
+          {picking.card.sizes && (
+            <>
+              <h3>الحجم / Size</h3>
+              <div className="chips sizes">{picking.card.sizes.map((s) => <button key={s.id} className={s.id === picking.product.id ? 'on' : ''} aria-pressed={s.id === picking.product.id} onClick={() => set('product', s)}><Bi ar={s.size} en={s.sizeEn} /><small>{fmt(s.price)} ج</small></button>)}</div>
+            </>
+          )}
           {!!picking.product.parts?.length && (() => {
             const list = partsOf(picking.product, picking.milkId, picking.sweetenerId, picking.sweetLevel);
             return <div className="parts-box"><h3>المكونات / Ingredients</h3>{!EN && <p>{line(list)}</p>}<p className={EN ? '' : 'en'} dir="ltr" data-keep="1">{line(list, true)}</p></div>;
@@ -233,11 +245,17 @@ export default function Guest({ table, tableKey }) {
               <div className="chips">{sweetsFor(picking.product).map((s) => <button key={s.id ?? 0} className={picking.sweetenerId === s.id ? 'on' : ''} onClick={() => set('sweetenerId', s.id)}><Bi ar={s.name} en={s.nameEn} /><small>{fmt(priceOf(picking.product, picking.milkId, s.id))} ج</small></button>)}</div>
             </>
           )}
+          {!!addonsOf(picking.product, menu).length && (
+            <>
+              <h3>إضافات / Extras</h3>
+              <AddonPicker className="guest" list={addonsOf(picking.product, menu)} value={picking.more} onChange={(more) => set('more', more)} name={(a) => <Bi ar={short(a.name)} en={a.nameEn} />} free="مجانا / Free" />
+            </>
+          )}
           <label className="field"><span>ملاحظة / Note</span><input maxLength={100} value={picking.note} onChange={(e) => set('note', e.target.value)} /></label>
           <div className="row">
             <button onClick={() => set('qty', Math.max(1, picking.qty - 1))}>−</button><b>{picking.qty}</b><button onClick={() => set('qty', Math.min(10, picking.qty + 1))}>+</button>
           </div>
-          <button className="primary big" onClick={add}>أضف / Add — {fmt(priceOf(picking.product, picking.milkId, picking.sweetenerId) * picking.qty)} ج</button>
+          <button className="primary big" onClick={add}>أضف / Add — {fmt((priceOf(picking.product, clean(picking).milkId, clean(picking).sweetenerId) + addonsPrice(menu.addons || [], picking.more)) * picking.qty)} ج</button>
         </Modal>
       )}
 
@@ -247,8 +265,8 @@ export default function Guest({ table, tableKey }) {
           <button className="primary big confirm-top" disabled={busy} onClick={send}>تأكيد الطلب وإرساله / Confirm & send</button>
           {cart.map((l, i) => (
             <div className="line" key={i}>
-              <span>{l.qty} × {l.name} <small>{l.options} {l.note}</small><br /><small>{fmt(l.price)} ج للواحد / each</small></span>
-              <b>{fmt(l.price * l.qty)} ج</b>
+              <span>{l.qty} × {l.name} <small>{l.options} {l.note}</small>{l.addons.map((a) => { const x = menu.addons.find((m) => m.id === a.id); return x && <small className="plus-row" key={a.id}><br />+ {a.n > 1 ? `${a.n} × ` : ''}<Bi ar={short(x.name)} en={x.nameEn} /></small>; })}<br /><small>{fmt(lineTotal(l) / l.qty)} ج للواحد / each</small></span>
+              <b>{fmt(lineTotal(l))} ج</b>
               <button className="danger" onClick={() => { const next = cart.filter((_, j) => j !== i); setCart(next); if (!next.length) setCheckout(false); }}>✕</button>
             </div>
           ))}

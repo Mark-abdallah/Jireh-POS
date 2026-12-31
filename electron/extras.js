@@ -5,7 +5,7 @@ const BASE_SUGAR = 'سكر بني';
 const { MILK_WHERE, BASE_WHERE } = require('./milk');
 
 const { MENU_ORDER } = require('./menu');
-module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift, recipeOf, tx, asUser, hashPin, photos, english = () => ({}) }) => {
+module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift, recipeOf, tx, asUser, hashPin, photos, sizes, addons, english = () => ({}) }) => {
   // الزيادة = (تكلفة البديل − تكلفة الأساسي) × 1.5، واللبن والتحلية بيتجمعوا وبعدين نقرّب لأقرب 5
   const lineOf = (productId) => get(`SELECT r.qty, i.* FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=? AND ${BASE_WHERE}`, productId);
 
@@ -83,7 +83,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
   }
 
   // الأسماء الإنجليزي: الجاهزة مع البرنامج، واللي المحاسب يكتبه بيغلب
-  const names = () => ({ ...require('./names-en.json'), ...english(), ...Object.fromEntries(all("SELECT name, guest_name_en FROM ingredients WHERE guest_name_en <> ''").map((i) => [i.name, i.guest_name_en])), ...Object.fromEntries(all("SELECT name, name_en FROM menu_sections WHERE name_en <> ''").map((s) => [s.name, s.name_en])), ...Object.fromEntries(all("SELECT name, name_en FROM products WHERE name_en <> ''").map((p) => [p.name, p.name_en])) });
+  const names = () => ({ ...require('./names-en.json'), ...english(), ...Object.fromEntries(all("SELECT name, guest_name_en FROM ingredients WHERE guest_name_en <> ''").map((i) => [i.name, i.guest_name_en])), ...Object.fromEntries(all("SELECT name, name_en FROM menu_sections WHERE name_en <> '' UNION ALL SELECT name, name_en FROM sweet_levels WHERE name_en <> '' UNION ALL SELECT size_name, size_name_en FROM products WHERE size_name_en <> '' UNION ALL SELECT size_title, size_title_en FROM products WHERE size_title_en <> ''").map((s) => [s.name, s.name_en])), ...Object.fromEntries(all("SELECT name, name_en FROM products WHERE name_en <> ''").map((p) => [p.name, p.name_en])) });
 
   const milk = require('./milk')({ db, all, get, run, log, fail, tx, names });
 
@@ -95,7 +95,8 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     const from = loaded();
     const rise = risesNow();
     const price = (p, m, s) => risen(basePriceFor(p, m, s, from), p.category, rise);
-    const products = all('SELECT * FROM products WHERE active=1 ORDER BY ' + MENU_ORDER).map((p) => {
+    const plus = addons.forMenu(en);
+    const flat = all('SELECT * FROM products WHERE active=1 ORDER BY ' + MENU_ORDER).map((p) => {
       const hasMilk = !!from.line(p.id);
       const base = p.sweet_choice ? from.sweetLine(p.id) : null;
       const sweet = base ? { id: base.id, name: base.name, nameEn: en[base.name] || '' } : null;
@@ -108,16 +109,16 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
           for (const s of sweet ? [0, ...sweeteners.map((x) => x.id)] : [0]) prices[`${m}-${s}`] = price(p, m, s);
         }
       }
-      return { ...p, name_en: en[p.name] || '', hasMilk, hasSugar, sweet, prices, shown: p.price ? price(p, 0, 0) : 0 };
+      return { ...p, name_en: en[p.name] || '', hasMilk, hasSugar, sweet, prices, shown: p.price ? price(p, 0, 0) : 0, addons: plus.of(p) };
     });
-    return { products, milks, baseMilk: main ? { name: main.name, nameEn: en[main.name] || '' } : null, sweeteners, levels: sweet.options(), rise: rise.length ? { since: rise.map((r) => r.since || '').sort().at(-1) } : null };
+    return { flat, products: sizes.nest(flat, en), addons: plus.list, milks, baseMilk: main ? { name: main.name, nameEn: en[main.name] || '' } : null, sweeteners, levels: sweet.options(), rise: rise.length ? { since: rise.map((r) => r.since || '').sort().at(-1) } : null };
   }
 
   // المطبخ بيقرا 18 جرام أسهل من 0.018 كيلو
   const SMALL = { كيلو: 'جرام', لتر: 'مل' };
   const kitchenQty = (qty, unit) => { const little = SMALL[unit] && qty < 1; return { unit: little ? SMALL[unit] : unit, qty: Math.round(qty * (little ? 1000 : 1) * 100) / 100 }; };
-  // الخامات بكمياتها لكل صنف علشان تيكت المطبخ
-  const withIngredients = (items) => items.map((item) => ({
+  // الخامات بكمياتها لكل صنف علشان تيكت المطبخ. الخدمات زي الواي فاي مش شغل المطبخ
+  const withIngredients = (items) => items.filter((item) => !addons.quiet(item.product_id)).map((item) => ({
     ...item,
     ingredients: item.pack_id ? item.ingredients || [] : recipeOf(item).map((g) => ({ name: g.name, ...kitchenQty(g.total ?? g.qty * item.qty, g.unit) })),
   }));
@@ -158,13 +159,16 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
   }
 
   const guestParts = require('./guest-parts')({ db, all, get, run, log, fail, tx, names, baseMilk: milk.base });
-  function guestMenu({ table, key, lang }) {
+  // v2: الصفحة اللي بتعرف الأحجام والإضافات. اللي قبلها بيوصلها كل حجم منتج لوحده
+  function guestMenu({ table, key, lang, v }) {
     checkTable(table, key);
     noteLang(table, lang);
-    const { products, milks, baseMilk, sweeteners, levels } = menuData();
+    const { flat, products, addons: plus, milks, baseMilk, sweeteners, levels } = menuData();
     const en = names();
     const order = openTable(table);
-    const { parts, of, milkBase } = guestParts.forGuest(products);
+    const { parts, of, milkBase } = guestParts.forGuest(flat);
+    const card = ({ id, name, name_en, category, shown, hasMilk, hasSugar, sweet, prices, size, sizeEn, sizes: all, addons: with_ }) => ({ id, name, nameEn: name_en, category, price: shown, hasMilk, hasSugar, sweet, prices, parts: of(id),
+      ...(v >= 2 && { size, sizeEn, sizes: all?.map(card), addons: with_ }) });
     return {
       table,
       parts,
@@ -176,10 +180,11 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
       notice: ['serviceOn', 'taxOn'].some((k) => get('SELECT value FROM settings WHERE key=?', k)?.value === '1'),
       categoryEn: Object.fromEntries(products.map((p) => [p.category, en[p.category] || ''])),
       // الزبون يشوف الأسعار بس، من غير تكلفة ولا مكونات
-      products: products.filter((p) => p.price > 0).map(({ id, name, name_en, category, shown, hasMilk, hasSugar, sweet, prices }) => ({ id, name, nameEn: name_en, category, price: shown, hasMilk, hasSugar, sweet, prices, parts: of(id) })),
+      products: (v >= 2 ? products : flat).filter((p) => p.price > 0).map(card),
+      ...(v >= 2 && { addons: plus }),
       // كود التيك أواي بيصوّره زباين كتير، فكل موبايل بيفتكر طلبه لوحده
       waiting: pending().filter((r) => table && r.table === table).map((r) => r.id),
-      mine: order ? all('SELECT name, options, qty, price FROM order_items WHERE order_id=? AND special=0 AND pack_id IS NULL ORDER BY id', order.id) : [],
+      mine: order ? all('SELECT name, options, qty, price, for_item IS NOT NULL AS extra FROM order_items WHERE order_id=? AND special=0 AND pack_id IS NULL ORDER BY COALESCE(for_item, id), id', order.id) : [],
     };
   }
 
@@ -194,7 +199,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
       const swap = line.milkId ? get(`SELECT id, name FROM ingredients WHERE id=? AND ${MILK_WHERE}`, Number(line.milkId)) : null;
       const { type: sugar, level } = pickSugar(product, line.sweetenerId, line.sweetLevel);
       return { productId: product.id, name: product.name, milkId: swap?.id ?? null, sweetenerId: sugar?.id ?? null, sweetLevel: level?.id ?? null, qty,
-        options: [swap?.name, level?.name, sugar?.name].filter(Boolean).join('، '), note: String(line.note || '').slice(0, 100) || null, price: priceFor(product, swap?.id, sugar?.id) };
+        options: [sizes.label(product), swap?.name, level?.name, sugar?.name].filter(Boolean).join('، '), note: String(line.note || '').slice(0, 100) || null, price: priceFor(product, swap?.id, sugar?.id), addons: addons.pick(product, line.addons) };
     });
   }
 
@@ -205,7 +210,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     checkTable(table, key);
     const lines = readLines(items);
     if (pending().filter((r) => r.table === table).length >= (table ? 2 : 15)) fail(!table ? 'في طلبات كتير مستنية الكاشير — استنى دقيقة وجرّب تاني' : 'في طلب لسه مستني موافقة الكاشير — استنى الرد أو نادي الويتر');
-    const total = Math.round(lines.reduce((s, l) => s + l.price * l.qty, 0) * 100) / 100;
+    const total = Math.round(lines.reduce((s, l) => s + (l.price + l.addons.reduce((x, a) => x + a.price * a.n, 0)) * l.qty, 0) * 100) / 100;
     const id = Number(run('INSERT INTO guest_requests (table_no, items, total, lang, ms, at) VALUES (?,?,?,?,?,?)', table, JSON.stringify(lines), total, ['ar', 'en'].includes(lang) ? lang : null, Date.now(), stamp()).lastInsertRowid);
     asUser({ name: 'زبون', role: 'waiter' }, () => log('طلب زبون مستني موافقة', `${spot(table)} — طلب ${id}: ${total} ج`));
     return { waiting: id };
@@ -240,7 +245,9 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
       for (const l of lines) {
         const r = run('INSERT INTO order_items (order_id, product_id, name, price, qty, milk_id, sweetener_id, sweet_level, options, note, sent) VALUES (?,?,?,?,?,?,?,?,?,?,1)',
           id, l.productId, l.name, l.price, l.qty, l.milkId, l.sweetenerId, l.sweetLevel ?? null, l.options, l.note);
-        added.push(get('SELECT * FROM order_items WHERE id=?', Number(r.lastInsertRowid)));
+        const itemId = Number(r.lastInsertRowid);
+        addons.put(id, itemId, l.qty, l.addons, 1);
+        added.push(get('SELECT * FROM order_items WHERE id=?', itemId), ...addons.kids(itemId));
       }
       run('UPDATE orders SET guest=1 WHERE id=?', id);
       if (!table && ['ar', 'en'].includes(lang)) run('UPDATE orders SET lang=? WHERE id=?', lang, id);
@@ -320,9 +327,9 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     sweet,
     partsHandlers: guestParts.handlers,
     staffMenu: () => {
-      const menu = menuData();
-      const { parts, of, milkBase } = guestParts.forGuest(menu.products, true);
-      return { ...menu, parts, milkBase, products: menu.products.map((p) => ({ ...p, parts: of(p.id) })) };
+      const { flat, ...menu } = menuData();
+      const { parts, of, milkBase } = guestParts.forGuest(flat, true);
+      return { ...menu, parts, milkBase, products: menu.products.map((p) => ({ ...p, parts: of(p.id), ...(p.sizes && { sizes: p.sizes.map((s) => ({ ...s, parts: of(s.id) })) }) })) };
     },
     names,
     menuData,

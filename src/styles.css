@@ -609,3 +609,24 @@ body:has(.guest-top) .lang { position: absolute; }
 .recipe-packs .pack-rule { grid-template-columns: 1fr 64px 130px auto; }
 .edit-table input[type="checkbox"], .edit-table input[type="radio"] { width: 22px; height: 22px; min-height: 0; accent-color: var(--brand); }
 .edit-table input:not([type="checkbox"]):not([type="radio"]) { width: 100%; min-width: 190px; }
+.addons { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.addon { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 6px; border: 1px solid #d8c8b4; border-radius: 12px; background: var(--card); }
+.addon.on { border-color: var(--brand); background: var(--soft); }
+.addon > button { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; border: 0; background: none; padding: 4px 8px; min-height: 42px; text-align: start; }
+.addon > button small { white-space: nowrap; }
+.addon .qty { display: flex; flex: none; align-items: center; gap: 4px; }
+.addon .qty button { min-width: 36px; min-height: 36px; padding: 0; }
+.addon .qty span { min-width: 18px; text-align: center; font-weight: 700; }
+.addon .en { display: block; margin: 0; font-weight: 400; white-space: normal; text-align: start; }
+.addons.guest { grid-template-columns: 1fr 1fr; }
+.addons.guest .addon { flex-direction: column; align-items: stretch; }
+.addons.guest .qty { justify-content: center; }
+.line .plus-row .en { margin-inline-start: 6px; font-size: 1em; }
+.plus-row { padding-inline-start: 18px; opacity: .85; }
+tr.plus-row td:first-child { padding-inline-start: 26px; }
+.ticket li.plus { padding-inline-start: 16px; border-bottom-style: dotted; }
+.size-card { border: 1px solid #d8c8b4; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; background: var(--card); }
+.size-card .row { align-items: center; }
+.size-card .grow { flex: 1; }
+.size-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0 12px; align-items: end; }
+.size-fields > :nth-child(4) { grid-column: span 2; }

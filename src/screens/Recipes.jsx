@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 import { Field, Modal, call, can, fmt, fmtQty, useUi, matches, simple } from '../ui';
 
 // محرر مكونات مشترك بين وصفة المنتج وتحضير الصنف. "خامة جديدة" بتتكتب باسمها في نفس السطر وبتتضاف للمخزن مع الحفظ
-function Lines({ rows, setRows, ingredients }) {
+export function Lines({ rows, setRows, ingredients }) {
   const change = (i, key, value) => setRows(rows.map((r, j) => (j === i ? { ...r, [key]: value } : r)));
   const of = (id) => (id === 'new' ? null : ingredients.find((g) => g.id === Number(id)));
   const costOf = (r) => (r.ingredientId === 'new' ? Number(r.unitCost) || 0 : of(r.ingredientId)?.unit_cost || 0);
@@ -122,7 +122,7 @@ export default function Recipes({ sub }) {
   useEffect(() => { setSearch(''); }, [tab]);
   if (!data) return <Loader />;
 
-  const openRecipe = (p) => setEdit({ kind: 'recipe', id: p.id, title: `وصفة ${p.name}`, rows: data.recipes.filter((r) => r.id === p.id) });
+  const openRecipe = (p) => setEdit({ kind: 'recipe', id: p.id, title: `وصفة ${p.name}${p.size ? ` — ${p.size}` : ''}`, rows: data.recipes.filter((r) => r.id === p.id) });
   const openPrep = (p) => setEdit({ kind: 'prep', id: p.id, title: `تحضير ${p.name}`, rows: p.items, yieldQty: p.yieldQty, unit: p.unit });
   const openNew = () => setEdit({ kind: 'new', title: 'وصفة جديدة', name: '', nameEn: '', category: section, price: '', rows: [{ ingredientId: '', qty: '' }] });
   // التغليف ليه خاناته، فمبيظهرش وسط المكونات. edit.packs: من غير قيمة = متلمسش، null = تلقائي
@@ -157,7 +157,7 @@ export default function Recipes({ sub }) {
             <thead><tr><th>المنتج</th><th>English</th><th>القسم</th><th>المكونات</th><th /></tr></thead>
             <tbody>
               {data.products.filter((p) => (search ? matches(`${p.name} ${p.nameEn || ''}`, search) : inSection(p))).map((p) => (
-                <tr key={p.id}><td>{p.name}</td><td dir="ltr" data-keep="1">{p.nameEn}</td><td>{p.category}</td><td>{data.recipes.filter((r) => r.id === p.id && !isPack(r)).length}</td><td><button onClick={() => openRecipe(p)}>تعديل الوصفة</button></td></tr>
+                <tr key={p.id}><td>{p.name}{p.size && <small className="tag">{`حجم ${p.size}`}</small>}</td><td dir="ltr" data-keep="1">{p.nameEn}</td><td>{p.category}</td><td>{data.recipes.filter((r) => r.id === p.id && !isPack(r)).length}</td><td><button onClick={() => openRecipe(p)}>تعديل الوصفة</button></td></tr>
               ))}
             </tbody>
           </table>

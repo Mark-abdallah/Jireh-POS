@@ -148,6 +148,7 @@ async function printRemoteKitchen(order, items, title) {
 function printKitchen(order, items, title) {
   const settings = readSettings();
   items = api.withIngredients(items);
+  if (!items.length) return undefined;
   const printer = settings.kitchenPrinter || settings.cashierPrinter;
   // من غير طابعة متحددة هيفتح نافذة طباعة على الكاشير ويعلّق التابلت
   if (!printer) throw new Error('no kitchen printer');
@@ -317,7 +318,9 @@ const native = {
       return undefined;
     }
     const title = kind === 'void' ? 'إلغاء' : kind === 'remake' ? 'هالك — اعمله تاني' : 'المطبخ';
-    const html = receipts.kitchen(order, api.withIngredients(items), settings, title);
+    const list = api.withIngredients(items);
+    if (!list.length) return undefined; // خدمات بس (زي الواي فاي): مفيش شغل للمطبخ
+    const html = receipts.kitchen(order, list, settings, title);
     const printer = settings.kitchenPrinter || settings.cashierPrinter;
     if (!auto) return printHtml(html, printer);
     // موافقة على طلب زبون: بيتطبع علطول، ولو مفيش طابعة متحددة بيظهر سطر صغير يطبع منه وقت ما يحب

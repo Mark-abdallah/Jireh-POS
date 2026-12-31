@@ -19,7 +19,8 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
     return d.toLocaleDateString('en-CA').slice(0, 7);
   };
 
-  function record({ kind, orderId, productId, ingredientId, special, qty, employeeId, note, lotId }) {
+  // plus: إضافات الصنف اللي اترمت معاه [{ productId, per }]
+  function record({ kind, orderId, productId, ingredientId, special, qty, employeeId, note, lotId, plus = [] }) {
     // خطأ = غلط موظف، طبيعي = هالك من غير ذنب حد، صلاحية = خامة انتهت (للخامات بس)
     if (!['خطأ', 'طبيعي', 'صلاحية'].includes(kind)) fail('اختار نوع الهالك');
     if (kind === 'صلاحية' && productId) fail('هالك الصلاحية للخامات بس — المشروب اختار له غلط موظف أو هالك طبيعي');
@@ -39,6 +40,13 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
       if (!Number.isInteger(quantity)) fail('كمية المنتج رقم صحيح');
       item = p.name; unit = 'كوب'; sale = money(priceOf(p) * quantity);
       for (const ing of recipeOf({ product_id: p.id, order_id: orderId })) { cost += ing.qty * ing.unit_cost * quantity; lines.push([ing.id, ing.qty * quantity]); }
+      for (const a of plus) {
+        const extra = get('SELECT * FROM products WHERE id=?', a.productId);
+        if (!extra) continue;
+        const n = a.per * quantity;
+        item += ` + ${extra.name}`; sale = money(sale + (extra.price > 0 ? priceOf(extra) : 0) * n);
+        for (const ing of recipeOf({ product_id: extra.id, order_id: orderId, for_item: 1 })) { cost += ing.qty * ing.unit_cost * n; lines.push([ing.id, ing.qty * n]); }
+      }
     } else {
       const ing = get('SELECT * FROM ingredients WHERE id=?', ingredientId) || fail('اختار الصنف');
       item = ing.name; unit = ing.unit; cost = ing.unit_cost * quantity; sale = 0; lines.push([ing.id, quantity]);
@@ -87,7 +95,7 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
     handlers: {
       wasteLists: ['cashier', () => ({
         employees: all('SELECT id, name FROM employees WHERE active=1 ORDER BY name'),
-        products: all('SELECT id, name, name_en FROM products WHERE active=1 ORDER BY name'),
+        products: all('SELECT id, name, name_en FROM products WHERE active=1 OR id IN (SELECT product_id FROM addons WHERE stopped=0) ORDER BY name'),
         ingredients: all('SELECT id, name, unit, stock FROM ingredients ORDER BY name'),
         rules: rules(),
         mine: all('SELECT id, at, kind, item, qty, unit, employee_name, note FROM waste WHERE shift_id=? AND voided=0 AND by=? ORDER BY id DESC', currentShift().id, user().name),

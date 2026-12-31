@@ -3,6 +3,7 @@ import { RequestCard, decideRequest } from '../GuestRequests';
 import { useEffect, useRef, useState } from 'react';
 import InvoiceView from '../InvoiceView';
 import { PackModal } from '../Packing';
+import { AddonPicker, addonsOf, addonsPrice, picked as pickedAddons, short } from '../Addons';
 import { Modal, Field, PayProof, call, can, fmt, useUi, matches } from '../ui';
 import { lang } from '../i18n';
 import WasteForm from './Waste';
@@ -40,11 +41,19 @@ function WasteItemModal({ item, onDone, onClose }) {
 
 
 
-function OptionsModal({ product, menu, onAdd, onClose }) {
-  const priceOf = (milk, sweet) => product.prices[`${milk || 0}-${sweet || 0}`] ?? product.price;
-  const [milkId, setMilk] = useState(null);
-  const [sweetenerId, setSweetener] = useState(null);
-  const [level, setLevel] = useState(product.sweet ? menu.levels?.find((l) => l.base)?.id ?? null : null);
+function OptionsModal({ product: card, menu, onAdd, onClose }) {
+  // منتج بأحجام: كل حجم ليه سعره ومكوناته
+  const [size, setSize] = useState(card.sizes?.[0].id ?? card.id);
+  const product = card.sizes?.find((s) => s.id === size) || card;
+  const priceOf = (milk, sweet, p = product) => p.prices[`${milk || 0}-${sweet || 0}`] ?? p.shown ?? p.price;
+  const [milk, setMilk] = useState(null);
+  const milkId = product.hasMilk ? milk : null;
+  const [sweetener, setSweetener] = useState(null);
+  const sweetenerId = product.sweet ? sweetener : null;
+  const [picked, setLevel] = useState(menu.levels?.find((l) => l.base)?.id ?? null);
+  const level = product.sweet ? picked : null;
+  const plus = addonsOf(product, menu);
+  const [more, setMore] = useState({});
   const none = menu.levels?.find((l) => l.id === level)?.none;
   const sweet = none ? null : sweetenerId; // السادة ملهاش نوع ولا فرق سعر
   const [note, setNote] = useState('');
@@ -59,7 +68,13 @@ function OptionsModal({ product, menu, onAdd, onClose }) {
     </div>
   );
   return (
-    <Modal title={product.name} onClose={onClose}>
+    <Modal title={card.name} onClose={onClose}>
+      {card.sizes && (
+        <div>
+          <h3>الحجم</h3>
+          <div className="chips sizes">{card.sizes.map((s) => <button key={s.id} className={s.id === size ? 'on' : ''} aria-pressed={s.id === size} onClick={() => setSize(s.id)}>{lang === 'en' && s.sizeEn ? <span data-keep="1">{s.sizeEn}</span> : s.size}<br /><small>{fmt(priceOf(s.hasMilk ? milkId : null, s.sweet ? sweet : null, s))} ج</small></button>)}</div>
+        </div>
+      )}
       <div className="parts-box"><h3>المكونات</h3><p>{parts.length ? parts.map((x) => (lang === 'en' && x.nameEn) || x.name).join(lang === 'en' ? ', ' : '، ') : 'لسه مفيش مكونات مكتوبة في وصفته'}</p></div>
       {product.hasMilk && chips('اللبن', [{ id: null, name: menu.baseMilk?.name || 'كامل الدسم' }, ...menu.milks], milkId, setMilk)}
       {product.sweet && !!menu.levels?.length && (
@@ -69,8 +84,9 @@ function OptionsModal({ product, menu, onAdd, onClose }) {
         </div>
       )}
       {product.sweet && !none && menu.sweeteners.length > 1 && chips('نوع التحلية', [{ id: null, name: product.sweet.name }, ...menu.sweeteners.filter((s) => s.id !== product.sweet.id)], sweetenerId, setSweetener)}
+      {!!plus.length && <div><h3>إضافات</h3><AddonPicker list={plus} value={more} onChange={setMore} name={(a) => (lang === 'en' && a.nameEn ? <span data-keep="1">{a.nameEn}</span> : short(a.name))} /></div>}
       <Field label="ملاحظة للمطبخ" value={note} onChange={(e) => setNote(e.target.value)} />
-      <button className="primary big" autoFocus onClick={() => onAdd({ milkId, sweetenerId: sweet, sweetLevel: level, note: note.trim() || null })}>{`اطلب — ${fmt(priceOf(milkId, sweet))} ج`}</button>
+      <button className="primary big" autoFocus onClick={() => onAdd(product.id, { milkId, sweetenerId: sweet, sweetLevel: level, note: note.trim() || null, addons: pickedAddons(more) })}>{`اطلب — ${fmt(priceOf(milkId, sweet) + addonsPrice(plus, more))} ج`}</button>
     </Modal>
   );
 }
@@ -81,6 +97,24 @@ const chargesOf = (rates, type, net) => {
   const tax = net > 0 && rates.tax ? Math.round((net + (rates.taxOnService ? service : 0)) * rates.tax) / 100 : 0;
   return { service, tax };
 };
+
+// إضافات على الأوردر نفسه من غير صنف، زي خدمة الواي فاي. كل دوسة بتضيف واحدة
+function ExtrasModal({ order, list, onAdd, onClose }) {
+  const count = (id) => order.items.filter((i) => i.product_id === id && !i.for_item).reduce((s, i) => s + i.qty, 0);
+  return (
+    <Modal title={`إضافات على أوردر #${order.id}`} onClose={onClose}>
+      <div className="addons">
+        {list.map((a) => (
+          <div key={a.id} className={count(a.id) ? 'addon on' : 'addon'}>
+            <button type="button" onClick={() => onAdd(a)}><b>{short(a.name)}</b><small>{fmt(a.price)} ج{count(a.id) ? ` · على الأوردر ${count(a.id)}` : ''}</small></button>
+          </div>
+        ))}
+      </div>
+      <p className="muted-line">دي بتتحسب لوحدها على الأوردر. إضافة مشروب معين بتتختار وإنت بتضيف المشروب نفسه.</p>
+      <button className="primary big" onClick={onClose}>تم</button>
+    </Modal>
+  );
+}
 
 // منتج اسبيشيال: حاجة معمولة مخصوص للأوردر ده (تورتة مثلاً) ومش في المنيو
 function SpecialModal({ order, onAdd, onClose }) {
@@ -248,6 +282,7 @@ export default function Pos() {
   const [discounting, setDiscounting] = useState(false);
   const [wasteForm, setWasteForm] = useState(false);
   const [special, setSpecial] = useState(false);
+  const [extras, setExtras] = useState(false);
   const [packing, setPacking] = useState(null); // رقم الأوردر
   const [eventsForm, setEventsForm] = useState(false);
   const [booked, setBooked] = useState([]); // حجوزات النهارده على الترابيزات
@@ -283,7 +318,7 @@ export default function Pos() {
   const active = menu.products.filter((p) => p.active);
   const categories = [...new Set(active.map((p) => p.category))];
   const current = category ?? categories[0];
-  const shown = active.filter((p) => (search ? matches(`${p.name} ${p.name_en || ''}`, search) : p.category === current));
+  const shown = active.filter((p) => (search ? matches(`${p.name} ${p.name_en || ''} ${(p.sizes || []).map((s) => `${s.name} ${s.size}`).join(' ')}`, search) : p.category === current));
 
   const act = (fn) => run(async () => { await fn(); await reload(); });
   const bookingOf = (tableNo) => booked.find((e) => e.tables.includes(tableNo));
@@ -303,7 +338,9 @@ export default function Pos() {
     setOrder(await call('addItem', { orderId: order.id, productId, ...options }));
     setPicking(null);
   });
-  const pick = (p) => (menu.showParts || p.hasMilk || p.sweet ? setPicking(p) : add(p.id, {}));
+  const pick = (p) => (menu.showParts || p.hasMilk || p.sweet || p.sizes || p.addons?.length ? setPicking(p) : add(p.id, {}));
+  // الإضافات اللي ليها سعر بتتباع لوحدها على الأوردر
+  const loose = (menu.addons || []).filter((a) => a.price > 0);
 
   const changeQty = async (item, qty) => {
     let reason;
@@ -314,7 +351,7 @@ export default function Pos() {
     act(async () => {
       const result = await call('setQty', { itemId: item.id, qty, reason });
       setOrder(result.order);
-      if (result.voided) await call('print', { kind: 'void', orderId: order.id, items: [result.voided] });
+      if (result.voided) await call('print', { kind: 'void', orderId: order.id, items: result.ticket?.length ? result.ticket : [result.voided] });
     });
   };
 
@@ -355,7 +392,7 @@ export default function Pos() {
     const out = await decideRequest(r, ok, { prompt, toast });
     if (!out) return;
     setRequests((rows) => rows.filter((x) => x.id !== r.id));
-    if (guestItems.current !== null && ok) guestItems.current += r.items.length;
+    if (guestItems.current !== null && ok) guestItems.current += r.items.reduce((s, i) => s + 1 + (i.addons?.length || 0), 0);
   });
 
   const takeaway = (o) => o.type === 'تيك أواي';
@@ -380,6 +417,8 @@ export default function Pos() {
     });
   };
 
+  // الإضافة عددها على قد عدد صنفها
+  const stepOf = (i) => (i.for_item ? order.items.find((x) => x.id === i.for_item)?.qty || 1 : 1);
   const isManager = can(user, 'manage');
   const canDiscount = can(user, 'discount');
   const canWaste = can(user, 'waste_add');
@@ -422,6 +461,7 @@ export default function Pos() {
             <div className="row">
               <button data-esc="1" onClick={() => { setOrder(null); setSearch(''); }}>→ الترابيزات</button>
               <input placeholder="بحث عن صنف" value={search} onChange={(e) => setSearch(e.target.value)} />
+              {!!loose.length && <button onClick={() => setExtras(true)}>+ إضافات</button>}
               {can(user, 'special') && <button onClick={() => setSpecial(true)}>+ منتج اسبيشيال</button>}
             </div>
             {menu.rise?.since && <p className="muted-line">أحدث تسعير بتاريخ {menu.rise.since}</p>}
@@ -431,7 +471,7 @@ export default function Pos() {
             <div className="products">
               {shown.map((p) => (
                 <button key={p.id} disabled={!p.price} onClick={() => pick(p)}>
-                  <b>{p.name}</b>{p.name_en && <small dir="ltr" data-keep="1">{p.name_en}</small>}{search && <small className="tag">{p.category}</small>}<small>{p.price ? `${fmt(p.shown ?? p.price)} ج` : 'من غير سعر'}</small>
+                  <b>{p.name}</b>{p.name_en && <small dir="ltr" data-keep="1">{p.name_en}</small>}{search && <small className="tag">{p.category}</small>}<small>{p.price ? `${p.sizes ? 'من ' : ''}${fmt(p.shown ?? p.price)} ج` : 'من غير سعر'}</small>
                 </button>
               ))}
             </div>
@@ -449,18 +489,18 @@ export default function Pos() {
             {takeaway(order) && !isWaiter && <button onClick={() => setSeating({ waiter: order.waiter || '' })}>قلبه ترابيزة</button>}
             {waiters.length > 0 && !isWaiter && <button onClick={() => setChoosing({ orderId: order.id })}>الويتر: {order.waiter || 'اختار'}</button>}
             <ul>
-              {order.items.map((i) => (
-                <li key={i.id} className={i.sent ? 'sent' : ''}>
-                  <div>{i.pack_id ? i.name : <b>{i.name}</b>}<small>{[i.options, i.note, i.packed > 0 ? `اتغلف ${i.packed}` : '', i.sent ? 'في المطبخ' : ''].filter(Boolean).join(' · ')}</small></div>
+              {order.items.map((i) => { const step = stepOf(i); return (
+                <li key={i.id} className={`${i.sent ? 'sent' : ''}${i.for_item ? ' plus' : ''}`}>
+                  <div>{i.for_item ? <>+ {short(i.name)}</> : i.pack_id ? i.name : <b>{i.name}</b>}<small>{[i.options, i.note, i.packed > 0 ? `اتغلف ${i.packed}` : '', i.sent ? 'في المطبخ' : ''].filter(Boolean).join(' · ')}</small></div>
                   <div className="qty">
-                    <button onClick={() => changeQty(i, i.qty - 1)}>−</button>
+                    <button onClick={() => changeQty(i, i.qty - step)}>−</button>
                     <span>{i.qty}</span>
-                    <button disabled={!!i.sent} onClick={() => changeQty(i, i.qty + 1)}>+</button>
-                    {canWaste && !!i.sent && !i.pack_id && <button className="danger" title="هالك" onClick={() => setWasting(i)}>هالك</button>}
+                    <button disabled={!!i.sent || (!!i.for_item && i.qty >= step * 5)} onClick={() => changeQty(i, i.qty + step)}>+</button>
+                    {canWaste && !!i.sent && !i.pack_id && !i.for_item && <button className="danger" title="هالك" onClick={() => setWasting(i)}>هالك</button>}
                   </div>
-                  <span>{fmt(i.price * i.qty)}</span>
+                  <span>{i.for_item && !i.price ? 'مجانا' : fmt(i.price * i.qty)}</span>
                 </li>
-              ))}
+              ); })}
             </ul>
             {order.auto_pack?.length > 0 && <div className="muted-line">تغليف تلقائي: {order.auto_pack.map((p) => `${p.name} × ${fmt(p.qty)}`).join('، ')}</div>}
             {(order.service > 0 || order.tax > 0) && <div className="muted-line">خدمة {fmt(order.service)} · ضريبة {fmt(order.tax)}</div>}
@@ -506,7 +546,8 @@ export default function Pos() {
           <p className="muted-line">الأوردر بيتحسب صالة: كوباية وطبق داخليين من غير تغليف التيك أواي، والخدمة لو متفعلة للصالة.</p>
         </Modal>
       )}
-      {picking && <OptionsModal product={picking} menu={menu} onClose={() => setPicking(null)} onAdd={(o) => add(picking.id, o)} />}
+      {picking && <OptionsModal product={picking} menu={menu} onClose={() => setPicking(null)} onAdd={add} />}
+      {extras && order && <ExtrasModal order={order} list={loose} onClose={() => setExtras(false)} onAdd={(a) => act(async () => setOrder(await call('addItem', { orderId: order.id, productId: a.id })))} />}
       {wasting && <WasteItemModal item={wasting} onClose={() => setWasting(null)} onDone={async (r) => {
         setOrder(r.order); setWasting(null); reload();
         if (r.items.length) await call('print', { kind: 'remake', orderId: r.order.id, items: r.items });

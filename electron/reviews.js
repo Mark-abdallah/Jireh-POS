@@ -14,7 +14,7 @@ module.exports = ({ db, all, get, run, log, fail, tx, stamp, sign, isOpen, names
     if (Date.now() - new Date(order.created_at.replace(' ', 'T')).getTime() > DAYS) fail('وقت التقييم خلص');
     return order;
   }
-  const itemsOf = (orderId) => all('SELECT product_id AS id, name FROM order_items WHERE order_id=? AND special=0 AND pack_id IS NULL AND product_id>0 GROUP BY product_id ORDER BY MIN(id)', orderId);
+  const itemsOf = (orderId) => all('SELECT product_id AS id, name FROM order_items WHERE order_id=? AND special=0 AND pack_id IS NULL AND for_item IS NULL AND product_id>0 AND product_id NOT IN (SELECT product_id FROM addons) GROUP BY product_id ORDER BY MIN(id)', orderId);
 
   function form(args) {
     const order = orderOf(args);

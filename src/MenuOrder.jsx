@@ -32,7 +32,7 @@ export function SectionForm({ section, products, onClose, onDone, before }) {
   const [items, setItems] = useState(section ? [] : [BLANK]);
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
-  const others = products.filter((p) => p.category !== section?.name);
+  const others = products.filter((p) => p.category !== section?.name && !p.size_of);
   const rows = others.filter((p) => (search ? matches(`${p.name} ${p.name_en || ''} ${p.category}`, search) : picked.has(p.id)));
   const flip = (id) => setPicked((old) => { const next = new Set(old); if (!next.delete(id)) next.add(id); return next; });
   const edit = (i, key) => (e) => setItems(items.map((x, j) => (j === i ? { ...x, [key]: e.target.value } : x)));
@@ -87,10 +87,10 @@ export default function MenuOrder({ onClose }) {
   });
   useEffect(() => { load(); }, []);
   if (!data) return null;
-  const mine = data.products.filter((p) => p.category === current);
+  const mine = data.products.filter((p) => p.category === current && !p.size_of); // الأحجام بتمشي مع منتجها
   const section = data.sections.find((s) => s.name === current);
   const change = (next) => { setData({ ...data, ...next }); setDirty(true); };
-  const moveProduct = (from, to) => { const next = move(mine, from, to); let i = 0; change({ products: data.products.map((p) => (p.category === current ? next[i++] : p)) }); };
+  const moveProduct = (from, to) => { const next = move(mine, from, to); let i = 0; change({ products: data.products.map((p) => (p.category === current && !p.size_of ? next[i++] : p)) }); };
   // ترتيب المنتجات بيتحفظ قسم قسم زي ما الأقسام مترتبة
   const store = () => call('saveMenuOrder', { sections: data.sections.map((s) => s.name), products: data.sections.flatMap((s) => data.products.filter((p) => p.category === s.name).map((p) => p.id)) });
   const save = () => run(async () => { await store(); setDirty(false); toast('الترتيب اتحفظ'); });
@@ -115,7 +115,7 @@ export default function MenuOrder({ onClose }) {
               <button onClick={() => setForm(section)}>تعديل القسم وإضافة منتجات</button>
               {!section.count && <button className="danger" onClick={async () => { if (await prompt(`مسح قسم ${current}؟`, false)) run(async () => { if (dirty) await store(); await call('deleteSection', { name: current }); load(); }); }}>مسح القسم</button>}
             </div>
-            <Sortable label="المنتجات" onMove={moveProduct} items={mine.map((p) => ({ key: p.id, name: p.name, tag: p.active ? '' : 'مخفي' }))} />
+            <Sortable label="المنتجات" onMove={moveProduct} items={mine.map((p) => ({ key: p.id, name: p.size_title || p.name, tag: p.active ? '' : p.addon ? 'من الإضافات' : 'مخفي' }))} />
             {!mine.length && <p className="empty">القسم فاضي، ومش هيظهر في البيع غير لما تضيف فيه منتج</p>}
           </div>
         )}

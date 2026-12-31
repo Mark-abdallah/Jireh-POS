@@ -12,7 +12,7 @@ function page(body, settings, dir = 'rtl') {
 @page{margin:0}
 body{width:${width}mm;margin:0 auto;padding:2mm 0 6mm;font-family:Tahoma,Arial,sans-serif;font-size:${width < 60 ? 11 : 13}px;color:#000}
 h1{font-size:1.6em;text-align:center;margin:0 0 4px}
-.ing{font-size:${width < 60 ? 10 : 12}px;font-weight:normal;padding-inline-start:4mm}.c{text-align:center}.big{font-size:1.5em;font-weight:bold}
+.ing{font-size:${width < 60 ? 10 : 12}px;font-weight:normal;padding-inline-start:4mm}.plus{font-size:1.25em;font-weight:bold;padding-inline-start:4mm}.c{text-align:center}.big{font-size:1.5em;font-weight:bold}
 table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}td.v{text-align:end;white-space:nowrap}
 hr{border:0;border-top:1px dashed #000;margin:5px 0}
 </style><body>${body}</body></html>`;
@@ -22,22 +22,23 @@ const place = (o) => (o.type === 'صالة' ? `صالة — ترابيزة ${o.t
 
 function kitchen(order, items, settings, title = 'المطبخ') {
   // أدوات التغليف بخط عادي، والأصناف بولد
-  const rows = items.map((i) => `<tr><td class="${i.pack_id > 0 && title === 'المطبخ' ? '' : 'big'}">${i.qty ? `${esc(i.qty)} × ` : ''}${esc(i.name)}${i.options ? `<br><small>${esc(i.options)}</small>` : ''}${i.note ? `<br><small>** ${esc(i.note)}</small>` : ''}${(i.ingredients || []).map((g) => `<div class="ing">• ${esc(g.name)}: ${esc(g.qty)} ${esc(g.unit)}</div>`).join('')}</td></tr>`).join('');
+  // الإضافة تحت صنفها
+  const rows = items.map((i) => `<tr><td class="${i.for_item ? 'plus' : i.pack_id > 0 && title === 'المطبخ' ? '' : 'big'}">${i.for_item ? '+ ' : ''}${i.qty ? `${esc(i.qty)} × ` : ''}${esc(i.name)}${i.options ? `<br><small>${esc(i.options)}</small>` : ''}${i.note ? `<br><small>** ${esc(i.note)}</small>` : ''}${(i.ingredients || []).map((g) => `<div class="ing">• ${esc(g.name)}: ${esc(g.qty)} ${esc(g.unit)}</div>`).join('')}</td></tr>`).join('');
   return page(`<h1>${esc(title)}</h1><div class="c big">${esc(place(order))}</div>
 ${order.waiter ? `<div class="c">الويتر: ${esc(order.waiter)}</div>` : ''}<div class="c">أوردر #${esc(order.id)} — ${esc(new Date().toLocaleTimeString('ar-EG'))}</div>
 ${order.guest ? `<div class="c">طلب الزبون</div>` : ''}<hr><table>${rows}</table>`, settings);
 }
 
 const BILL = {
-  ar: { waiter: 'الويتر', bill: 'فاتورة أوردر', subtotal: 'الإجمالي', discount: 'الخصم', hospitality: 'ضيافة', event: 'رسوم حجز ومناسبات', service: 'خدمة', tax: 'ضريبة', gross: 'إجمالي الحساب', deposit: 'مدفوع ديبوزيت', due: 'المطلوب', egp: 'ج', notice: 'الأسعار غير شاملة الضريبة والخدمة', thanks: 'شكراً لزيارتكم' },
-  en: { waiter: 'Waiter', bill: 'Bill for order', subtotal: 'Subtotal', discount: 'Discount', hospitality: 'Complimentary', event: 'Booking & event fees', service: 'Service', tax: 'Tax', gross: 'Bill total', deposit: 'Deposit paid', due: 'Amount due', egp: 'EGP', notice: 'Prices exclude tax and service', thanks: 'Thank you for visiting' },
+  ar: { waiter: 'الويتر', bill: 'فاتورة أوردر', subtotal: 'الإجمالي', discount: 'الخصم', hospitality: 'ضيافة', event: 'رسوم حجز ومناسبات', service: 'خدمة', tax: 'ضريبة', gross: 'إجمالي الحساب', deposit: 'مدفوع ديبوزيت', due: 'المطلوب', egp: 'ج', free: 'مجانا', notice: 'الأسعار غير شاملة الضريبة والخدمة', thanks: 'شكراً لزيارتكم' },
+  en: { waiter: 'Waiter', bill: 'Bill for order', subtotal: 'Subtotal', discount: 'Discount', hospitality: 'Complimentary', event: 'Booking & event fees', service: 'Service', tax: 'Tax', gross: 'Bill total', deposit: 'Deposit paid', due: 'Amount due', egp: 'EGP', free: 'Free', notice: 'Prices exclude tax and service', thanks: 'Thank you for visiting' },
 };
 // names: قاموس الأسماء الإنجليزي — لو اتبعت الفاتورة بتطلع إنجليزي، واللي ملوش اسم إنجليزي بيفضل زي ما هو
 function customer(order, settings, names = null) {
   const w = names ? BILL.en : BILL.ar;
   const t = (text) => (names ? String(text ?? '').split('، ').map((x) => names[x] || x).join(', ') : text);
   const where = !names ? place(order) : order.type === 'صالة' ? `Dine-in — Table ${order.table_no}` : 'Takeaway';
-  const rows = order.items.filter((i) => !i.pack_id).map((i) => `<tr><td>${esc(i.qty)} × ${esc(names?.[i.name] || (names && i.special ? i.name.replace('(اسبيشيال)', '(Special)') : i.name))}${i.options ? `<br><small>${esc(t(i.options))}</small>` : ''}</td><td class="v">${n(i.price * i.qty)}</td></tr>`).join('');
+  const rows = order.items.filter((i) => !i.pack_id).map((i) => `<tr><td${i.for_item ? ' style="padding-inline-start:4mm"' : ''}>${i.for_item ? '+ ' : ''}${esc(i.qty)} × ${esc(names?.[i.name] || (names && i.special ? i.name.replace('(اسبيشيال)', '(Special)') : i.name))}${i.options ? `<br><small>${esc(t(i.options))}</small>` : ''}</td><td class="v">${i.for_item && !i.price ? w.free : n(i.price * i.qty)}</td></tr>`).join('');
   const line = (label, value, cls = '') => `<tr class="${cls}"><td>${label}</td><td class="v">${value}</td></tr>`;
   return page(`${logo(settings)}<div class="c">${esc(where)}</div>
 ${order.waiter ? `<div class="c">${w.waiter}: ${esc(order.waiter)}</div>` : ''}<div class="c">${w.bill} #${esc(order.id)} — ${esc(order.paid_at || order.created_at)}</div><hr><table>${rows}</table><hr><table>

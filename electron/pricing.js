@@ -9,7 +9,7 @@ module.exports = ({ all, get, run, log, fail, money, extras }) => {
     const rows = all(`SELECT p.id, p.name, p.name_en AS nameEn, p.category, p.price,
       COALESCE((SELECT SUM(r.qty*i.unit_cost) FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=p.id), 0) AS cost,
       (SELECT COUNT(*) FROM recipes r WHERE r.product_id=p.id) AS lines
-      FROM products p WHERE p.active=1 AND p.price > 0 ORDER BY ${MENU_ORDER}`).map((p) => {
+      FROM products p WHERE (p.active=1 OR p.id IN (SELECT product_id FROM addons WHERE stopped=0)) AND p.price > 0 ORDER BY ${MENU_ORDER}`).map((p) => {
       const price = extras.priceFor(p, 0, 0);
       const cost = money(p.cost);
       const profit = money(price - cost);

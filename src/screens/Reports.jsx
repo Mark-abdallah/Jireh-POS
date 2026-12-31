@@ -355,7 +355,7 @@ const stockSpec = (books) => ({ title: 'جرد الخامات', note: `قيمة 
   ['سعر الوحدة', (i) => i.unit_cost, 'money'], ['قيمة المخزون', (i) => i.value, 'money', true]] });
 
 const salesSpec = (books) => ({ title: 'سجل المبيعات (آخر 2000 سطر)', rows: books.sales, cols: [
-  ['الوقت', (s) => s.at], ['أوردر', (s) => s.orderId], ['النوع', (s) => (s.tableNo ? `ترابيزة ${s.tableNo}` : s.type)], ['المنتج', (s) => s.name], ['الإضافات', (s) => s.options],
+  ['الوقت', (s) => s.at], ['أوردر', (s) => s.orderId], ['النوع', (s) => (s.tableNo ? `ترابيزة ${s.tableNo}` : s.type)], ['المنتج', (s) => s.name], ['الاختيارات', (s) => s.options],
   ['الكمية', (s) => s.qty, 'qty', true], ['السعر', (s) => s.price, 'money'], ['الإجمالي', (s) => s.total, 'money', true], ['تكلفة الخامات', (s) => s.cost, 'money', true], ['الدفع', (s) => s.methods || 'ضيافة']] });
 
 // ===== الأصول والسجل (بيتحملوا لوحدهم) =====
