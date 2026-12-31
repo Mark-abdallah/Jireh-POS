@@ -14,6 +14,8 @@ Windows 10 or 11, 64-bit
 
 ## Install
 
+Everything the program needs is inside the installer, including Node.js. There is nothing else to download.
+
 1. Download and open `JirehPOS-Setup.exe`. It installs by itself and adds a desktop shortcut.
 2. The installer is not code-signed yet, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**, only if you downloaded it from this page.
 3. The program shows a **machine code**. Send it to whoever gave you the program, and enter the activation code they send back. Each activation code works on one computer only.
@@ -29,6 +31,8 @@ Phones and tablets need no installation or code. They open from the QR codes the
 
 ## التسطيب
 
+كل اللي البرنامج محتاجه موجود جوه ملف التسطيب، ومنه Node.js. مش محتاج تنزل اي حاجة تانية.
+
 1. حمل ملف `JirehPOS-Setup.exe` وافتحه. هيتسطب لوحده ويحط ايقونة على سطح المكتب.
 2. ممكن ويندوز يظهر رسالة «Windows protected your PC» لان الملف لسه من غير توقيع رقمي. دوس **More info** وبعدها **Run anyway**، بس لو محمله من الصفحة دي.
 3. البرنامج هيعرض **كود الجهاز**. ابعته للي اداك البرنامج، واكتب كود التفعيل اللي هيبعتهولك. كل كود بيشتغل على جهاز واحد بس.
@@ -42,9 +46,9 @@ Phones and tablets need no installation or code. They open from the QR codes the
 
 </div>
 
-## Run from source
+## For developers: run from source
 
-Needs [Node.js](https://nodejs.org) 22.12 or newer.
+Not needed to use the program. Only for changing its code. Needs [Node.js](https://nodejs.org) 22.12 or newer.
 
 ```
 npm install
