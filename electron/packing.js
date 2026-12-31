@@ -15,25 +15,29 @@ module.exports = ({ db, all, get, run, log, fail, tx, money, moveStock, orderFul
   const skips = (item) => !item.away && !!item.order_id && inside() && get('SELECT type FROM orders WHERE id=?', item.order_id)?.type === 'صالة';
 
   // ---- التغليف التلقائي للتيك أواي: كل منتج في مجموعة، وكل مجموعة ليها تغليفها ----
-  const HOT_CUP = /^كوب ساخن/;
-  const hotCup = (productId) => all('SELECT i.name FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=?', productId).some((i) => HOT_CUP.test(i.name));
-  // pack_group فاضي = تلقائي: اللي وصفته فيها كوب ساخن مشروب ساخن، والباقي زي أغلب قسمه. صفر = من غير تغليف
+  const CUP = /^(كوب|أكواب|اكواب)/;
+  const inCup = (productId) => all('SELECT i.name FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=?', productId).some((i) => CUP.test(i.name));
+  // pack_group فاضي = تلقائي: اللي وصفته فيها كوب يبقى مشروب، والباقي زي أغلب قسمه. صفر = من غير تغليف
   function groupOf(p) {
     if (!p) return 0;
     if (p.pack_group !== null && p.pack_group !== undefined) return p.pack_group;
-    if (hotCup(p.id)) { const hot = get('SELECT id FROM pack_groups WHERE hot=1'); if (hot) return hot.id; }
+    if (inCup(p.id)) { const cups = get('SELECT id FROM pack_groups WHERE cups=1'); if (cups) return cups.id; }
     return get('SELECT pack_group AS g FROM products WHERE category=? AND pack_group IS NOT NULL GROUP BY pack_group ORDER BY COUNT(*) DESC LIMIT 1', p.category)?.g || 0;
   }
-  const rulesOf = (productId) => all('SELECT g.qty AS need, g.once, i.* FROM pack_group_items g JOIN ingredients i ON i.id=g.ingredient_id WHERE g.group_id=? ORDER BY g.rowid', groupOf(get('SELECT id, category, pack_group FROM products WHERE id=?', productId)));
-  // total = كمية للسطر كله مهما كان العدد: الكيس بيتحسب مرة واحدة على أول صنف محتاجه في الأوردر
+  const rulesOf = (productId) => all('SELECT g.qty AS need, g.once, g.dine, i.* FROM pack_group_items g JOIN ingredients i ON i.id=g.ingredient_id WHERE g.group_id=? ORDER BY g.rowid', groupOf(get('SELECT id, category, pack_group FROM products WHERE id=?', productId)));
+  // total = كمية للسطر كله مهما كان العدد: اللي «مرة للأوردر» بيتحسب على أول صنف محتاجه
   // away: احسبها كأن الأوردر تيك أواي (العميل غيّر رأيه)
   function wraps(item) {
     if (!item.product_id || item.special || item.pack_id) return [];
-    if (!item.away && (!item.order_id || get('SELECT type FROM orders WHERE id=?', item.order_id)?.type !== 'تيك أواي')) return [];
-    return rulesOf(item.product_id).flatMap(({ need, once, ...ing }) => {
+    if (!item.away && !item.order_id) return [];
+    // الصالة: اللي متعلّم «والصالة» بس، زي الكفر مع الحلويات
+    const table = !item.away && get('SELECT type FROM orders WHERE id=?', item.order_id)?.type === 'صالة';
+    const rules = (productId) => rulesOf(productId).filter((r) => !table || r.dine);
+    return rules(item.product_id).flatMap(({ need, once, dine, ...ing }) => {
       if (!once) return [{ ...ing, qty: need }];
+      if (item.away) return [{ ...ing, qty: need, total: need }]; // الشاشة بتجمعها مرة واحدة
       if (!item.id) return [];
-      const first = all('SELECT id, product_id FROM order_items WHERE order_id=? AND special=0 AND pack_id IS NULL ORDER BY id', item.order_id).find((x) => rulesOf(x.product_id).some((r) => r.once && r.id === ing.id));
+      const first = all('SELECT id, product_id FROM order_items WHERE order_id=? AND special=0 AND pack_id IS NULL ORDER BY id', item.order_id).find((x) => rules(x.product_id).some((r) => r.once && r.id === ing.id));
       return first?.id === item.id ? [{ ...ing, qty: need, total: need }] : [];
     });
   }
@@ -44,31 +48,39 @@ module.exports = ({ db, all, get, run, log, fail, tx, money, moveStock, orderFul
     return sum;
   };
   // للكاشير: التغليف اللي هيتخصم لوحده
-  const autoOf = (order) => (order.type === 'تيك أواي' ? [...packsOf(order.items.filter((i) => !i.pack_id && !i.special)).values()] : []);
+  const autoOf = (order) => [...packsOf(order.items.filter((i) => !i.pack_id && !i.special)).values()];
 
-  // المقترح = تغليف الأوردر كأنه تيك أواي ناقص اللي اتضاف قبل كده
+  // أصناف الترابيزة اللي ممكن تتغلف، وأدوات الواحد من كل صنف زي ما لو كان تيك أواي
   function forOrder({ orderId }) {
     const order = orderFull(orderId);
-    const want = new Map();
-    const add = (id, n) => want.set(id, (want.get(id) || 0) + n);
-    // لو الصالة أصلاً بتخصم الكوباية، بيتقترح الباقي بس
-    if (order.type === 'صالة') {
-      const mine = order.items.filter((i) => !i.pack_id && !i.special);
-      for (const [id, g] of packsOf(mine.map((i) => ({ ...i, away: true })))) add(id, Math.ceil(g.qty));
-      for (const [id, g] of packsOf(mine)) add(id, -Math.ceil(g.qty));
-    }
-    for (const item of order.items) if (item.pack_id) add(item.pack_id, -item.qty);
-    return { type: order.type, status: order.status, auto: autoOf(order), items: list().map((i) => ({ id: i.id, name: i.name, stock: i.stock, suggest: Math.max(0, want.get(i.id) || 0) })) };
+    const has = new Set(order.items.filter((i) => i.pack_id).map((i) => i.pack_id));
+    const lines = order.type !== 'صالة' ? [] : order.items.filter((i) => !i.pack_id && !i.special).map((i) => {
+      const one = { ...i, qty: 1 };
+      const taken = new Set(recipeOf(one).filter(isPack).map((g) => g.id)); // اللي الصالة أصلاً بتخصمه، زي الكفر
+      return { itemId: i.id, name: i.name, options: i.options, left: i.qty - i.packed, packed: i.packed,
+        packs: recipeOf({ ...one, away: true }).filter((g) => isPack(g) && !taken.has(g.id) && !(g.total && has.has(g.id))).map((g) => ({ id: g.id, qty: Math.ceil(amount(g, one)), once: !!g.total })) };
+    });
+    return { type: order.type, status: order.status, auto: autoOf(order), lines, items: list().map((i) => ({ id: i.id, name: i.name, stock: i.stock })) };
   }
 
   // الأوردر المفتوح: بيتخصم مع الدفع. والمدفوع النهارده: بيتخصم حالاً
-  const addPacking = ({ orderId, items = [] }) => tx(db, () => {
+  const addPacking = ({ orderId, items = [], lines = [] }) => tx(db, () => {
     const order = get('SELECT * FROM orders WHERE id=?', orderId) || fail('الأوردر مش موجود');
     const paid = order.status === 'paid';
     if (!paid && order.status !== 'open') fail('الأوردر مش مفتوح');
     if (paid && order.shift_id !== currentShift().id) fail('اليوم ده اتقفل، مينفعش يتضاف عليه تغليف');
     if (!get('SELECT 1 FROM order_items WHERE order_id=? AND pack_id IS NULL', orderId)) fail('ضيف أصناف الأوردر الأول');
     const added = [];
+    // lines: الأصناف اللي العميل عايز يغلفها، علشان المطبخ يعرف يغلف إيه
+    const wrap = [];
+    for (const l of lines) {
+      const n = Number(l.qty);
+      if (!n) continue;
+      const item = get('SELECT * FROM order_items WHERE id=? AND order_id=? AND pack_id IS NULL', Number(l.itemId), orderId) || fail('الصنف ده مش موجود في الأوردر — ممكن يكون اتمسح، حدّث الصفحة وجرّب تاني');
+      if (!Number.isInteger(n) || n < 0 || n > item.qty - item.packed) fail(`${item.name}: الباقي للتغليف ${item.qty - item.packed} بس`);
+      run('UPDATE order_items SET packed=packed+? WHERE id=?', n, item.id);
+      wrap.push({ qty: n, name: `غلف: ${item.name}`, options: item.options, note: item.note, pack_id: -1 });
+    }
     for (const l of items) {
       const qty = Number(l.qty);
       if (!qty) continue;
@@ -84,9 +96,9 @@ module.exports = ({ db, all, get, run, log, fail, tx, money, moveStock, orderFul
       }
       added.push(get('SELECT id, order_id, name, qty, options, note, pack_id FROM order_items WHERE id=?', id));
     }
-    if (!added.length) fail('اكتب عدد التغليف');
-    log('تغليف', `أوردر ${orderId}${order.table_no ? ` (ترابيزة ${order.table_no})` : ''}: ${added.map((i) => `${i.name.replace('تغليف: ', '')} × ${i.qty}`).join('، ')}`);
-    return { order: orderFull(orderId), items: added };
+    if (!added.length && !wrap.length) fail('علّم على الأصناف اللي تتغلف أو اكتب عدد التغليف');
+    log('تغليف', `أوردر ${orderId}${order.table_no ? ` (ترابيزة ${order.table_no})` : ''}: ${[...wrap, ...added].map((i) => `${i.name.replace(/^تغليف: /, '')} × ${i.qty}`).join('، ')}`);
+    return { order: orderFull(orderId), items: [...wrap, ...added] };
   });
 
   return {
@@ -94,8 +106,11 @@ module.exports = ({ db, all, get, run, log, fail, tx, money, moveStock, orderFul
     handlers: {
       packing: ['cashier', forOrder],
       addPacking: ['cashier', addPacking],
+      // للوصفات: كل منتج بياخد إيه في التيك أواي وإيه في الترابيزة
+      packingRecipes: ['accountant', () => ({ inside: inside(), ids: list().map((i) => i.id),
+        rules: Object.fromEntries(all('SELECT id FROM products').map((p) => [p.id, rulesOf(p.id).map((r) => ({ ingredientId: r.id, qty: r.need, once: !!r.once, dine: !!r.dine }))]).filter(([, r]) => r.length)) })],
       packingSetup: ['accountant', () => ({ inside: inside(),
-        groups: all('SELECT id, name, hot FROM pack_groups ORDER BY id').map((g) => ({ ...g, hot: !!g.hot, items: all('SELECT ingredient_id AS id, qty, once FROM pack_group_items WHERE group_id=? ORDER BY rowid', g.id).map((i) => ({ ...i, once: !!i.once })) })),
+        groups: all('SELECT id, name, cups FROM pack_groups ORDER BY id').map((g) => ({ ...g, cups: !!g.cups, items: all('SELECT ingredient_id AS id, qty, once, dine FROM pack_group_items WHERE group_id=? ORDER BY rowid', g.id).map((i) => ({ ...i, once: !!i.once, dine: !!i.dine })) })),
         products: all('SELECT id, name, category, pack_group FROM products WHERE active=1 ORDER BY ' + MENU_ORDER).map((p) => ({ id: p.id, name: p.name, category: p.category, group: groupOf(p) })),
         rows: list().map((i) => ({ ...i, used: -get("SELECT COALESCE(SUM(qty),0) AS q FROM stock_moves WHERE ingredient_id=? AND order_id IS NOT NULL AND at >= date('now','localtime','-30 days')", i.id).q })),
         others: all('SELECT id, name, unit, packing FROM ingredients ORDER BY name').filter((i) => !isPack(i)).map(({ id, name, unit }) => ({ id, name, unit })) })],
@@ -128,7 +143,7 @@ module.exports = ({ db, all, get, run, log, fail, tx, money, moveStock, orderFul
             if (!ing || !isPack(ing)) fail('التغليف ده مش موجود — حدّث الصفحة');
             const qty = Number(i.qty);
             if (!Number.isInteger(qty) || qty < 1 || qty > 99) fail(`عدد ${ing.name} لازم يكون رقم صحيح من 1 لـ 99`);
-            if (run('INSERT OR IGNORE INTO pack_group_items VALUES (?,?,?,?)', id, ing.id, qty, i.once ? 1 : 0).changes === 0) fail(`${ing.name} مكرر في ${name}`);
+            if (run('INSERT OR IGNORE INTO pack_group_items (group_id, ingredient_id, qty, once, dine) VALUES (?,?,?,?,?)', id, ing.id, qty, i.once ? 1 : 0, i.dine ? 1 : 0).changes === 0) fail(`${ing.name} مكرر في ${name}`);
           }
         }
         for (const id of old) if (![...ids.values()].includes(id)) {

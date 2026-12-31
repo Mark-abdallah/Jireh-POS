@@ -26,8 +26,8 @@ CREATE TABLE IF NOT EXISTS supplier_txns (id INTEGER PRIMARY KEY, supplier_id IN
 CREATE TABLE IF NOT EXISTS menu_sections (name TEXT PRIMARY KEY, name_en TEXT NOT NULL DEFAULT '', sort INTEGER);
 CREATE TABLE IF NOT EXISTS sweet_levels (id INTEGER PRIMARY KEY, name TEXT NOT NULL, name_en TEXT NOT NULL DEFAULT '', ratio REAL NOT NULL DEFAULT 1, base INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS sweet_level_qty (level_id INTEGER NOT NULL, ingredient_id INTEGER NOT NULL, qty REAL NOT NULL, PRIMARY KEY (level_id, ingredient_id));
-CREATE TABLE IF NOT EXISTS pack_groups (id INTEGER PRIMARY KEY, name TEXT NOT NULL, hot INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS pack_group_items (group_id INTEGER NOT NULL, ingredient_id INTEGER NOT NULL, qty REAL NOT NULL DEFAULT 1, once INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (group_id, ingredient_id));
+CREATE TABLE IF NOT EXISTS pack_groups (id INTEGER PRIMARY KEY, name TEXT NOT NULL, cups INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS pack_group_items (group_id INTEGER NOT NULL, ingredient_id INTEGER NOT NULL, qty REAL NOT NULL DEFAULT 1, once INTEGER NOT NULL DEFAULT 0, dine INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (group_id, ingredient_id));
 CREATE TABLE IF NOT EXISTS waiters (name TEXT PRIMARY KEY, active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS attendance (id INTEGER PRIMARY KEY, employee_id INTEGER NOT NULL, day TEXT NOT NULL, shift TEXT NOT NULL, from_time TEXT NOT NULL, to_time TEXT NOT NULL, in_at TEXT NOT NULL, in_ms INTEGER NOT NULL, in_photo TEXT, out_at TEXT, out_ms INTEGER, out_photo TEXT);
 CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY, at TEXT NOT NULL, user TEXT, action TEXT NOT NULL, details TEXT);
@@ -66,7 +66,7 @@ function openDb(file) {
     if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
   }
   // فواتير المشتريات والهيكل ومواعيد الموظفين
-  for (const [table, column, type] of [['products', 'sort', 'INTEGER'], ['products', 'pack_group', 'INTEGER'], ['ingredients', 'packing', 'INTEGER'], ['order_items', 'pack_id', 'INTEGER'], ['ingredients', 'guest_show', 'INTEGER'], ['order_items', 'sweet_level', 'INTEGER'], ['ingredients', 'guest_name', 'TEXT'], ['ingredients', 'guest_name_en', 'TEXT'], ['products', 'sweet_choice', 'INTEGER NOT NULL DEFAULT 1'], ['events', 'decor', 'TEXT'], ['events', 'decor_price', 'REAL NOT NULL DEFAULT 0'], ['events', 'decor_cost', 'REAL NOT NULL DEFAULT 0'], ['events', 'span', 'TEXT'], ['events', 'kept', 'REAL NOT NULL DEFAULT 0'], ['events', 'kept_shift', 'INTEGER'], ['events', 'cancelled_at', 'TEXT'],
+  for (const [table, column, type] of [['products', 'sort', 'INTEGER'], ['products', 'pack_group', 'INTEGER'], ['ingredients', 'packing', 'INTEGER'], ['order_items', 'pack_id', 'INTEGER'], ['order_items', 'packed', 'INTEGER NOT NULL DEFAULT 0'], ['ingredients', 'guest_show', 'INTEGER'], ['order_items', 'sweet_level', 'INTEGER'], ['ingredients', 'guest_name', 'TEXT'], ['ingredients', 'guest_name_en', 'TEXT'], ['products', 'sweet_choice', 'INTEGER NOT NULL DEFAULT 1'], ['events', 'decor', 'TEXT'], ['events', 'decor_price', 'REAL NOT NULL DEFAULT 0'], ['events', 'decor_cost', 'REAL NOT NULL DEFAULT 0'], ['events', 'span', 'TEXT'], ['events', 'kept', 'REAL NOT NULL DEFAULT 0'], ['events', 'kept_shift', 'INTEGER'], ['events', 'cancelled_at', 'TEXT'],
     ['orders', 'deposit', 'REAL NOT NULL DEFAULT 0'], ['purchases', 'event_id', 'INTEGER'], ['order_items', 'special', 'INTEGER NOT NULL DEFAULT 0'], ['order_items', 'supply_cost', 'REAL NOT NULL DEFAULT 0'],
     ['expenses', 'purchase_ref', 'INTEGER'], ['supplier_txns', 'purchase_id', 'INTEGER'], ['supplier_txns', 'opening', 'INTEGER NOT NULL DEFAULT 0'], ['ingredients', 'min_order', 'REAL NOT NULL DEFAULT 0'], ['ingredients', 'supplier_id', 'INTEGER'], ['suppliers', 'order_day', 'INTEGER'], ['stock_moves', 'invoice_id', 'INTEGER'], ['stock_moves', 'batch_id', 'INTEGER'], ['stock_moves', 'waste_id', 'INTEGER'], ['waste', 'sale', 'REAL NOT NULL DEFAULT 0'], ['orders', 'service', 'REAL NOT NULL DEFAULT 0'], ['purchases', 'discount', 'REAL NOT NULL DEFAULT 0'], ['purchases', 'photo', 'TEXT'], ['expenses', 'photo', 'TEXT'], ['payments', 'photo', 'TEXT'],
     ['purchase_lines', 'prev_cost', 'REAL'], ['purchase_lines', 'unit_price', 'REAL'], ['purchase_lines', 'changed', 'INTEGER NOT NULL DEFAULT 0'], ['purchase_lines', 'review', 'TEXT'], ['purchase_lines', 'reviewed_by', 'TEXT'], ['purchase_lines', 'reviewed_at', 'TEXT'], ['purchase_lines', 'review_note', 'TEXT'],
@@ -86,15 +86,15 @@ function openDb(file) {
   const packs = Number(db.prepare("SELECT value FROM settings WHERE key='packingReady'").get()?.value) || 0;
   if (packs < 2 && db.prepare('SELECT 1 FROM ingredients LIMIT 1').get()) {
     for (const name of [...(packs ? [] : ['طبق تغليف', 'كفر']), 'كب هولدر', 'كيس تغليف']) db.prepare("INSERT OR IGNORE INTO ingredients (name, unit) VALUES (?,'قطعة')").run(name);
-    // تغليف التيك أواي التلقائي: الساخن = كب هولدر، والحلويات = طبق وكفر، والاتنين كيس واحد للأوردر
+    // تغليف التيك أواي التلقائي: كل كوباية = كب هولدر وكيس، وكل حلويات = طبق وكفر وكيس. الصالة بطبق وكوباية داخلية، والكفر بس اللي بيتصرف فيها
     if (!db.prepare('SELECT 1 FROM pack_groups LIMIT 1').get()) {
-      const group = (name, hot, items) => {
-        const id = Number(db.prepare('INSERT INTO pack_groups (name, hot) VALUES (?,?)').run(name, hot).lastInsertRowid);
-        for (const [item, once] of items) db.prepare('INSERT INTO pack_group_items (group_id, ingredient_id, qty, once) SELECT ?, id, 1, ? FROM ingredients WHERE name=?').run(id, once, item);
+      const group = (name, cups, items) => {
+        const id = Number(db.prepare('INSERT INTO pack_groups (name, cups) VALUES (?,?)').run(name, cups).lastInsertRowid);
+        for (const item of items) db.prepare('INSERT INTO pack_group_items (group_id, ingredient_id, qty, dine) SELECT ?, id, 1, ? FROM ingredients WHERE name=?').run(id, item === 'كفر' ? 1 : 0, item);
         return id;
       };
-      group('المشروبات الساخنة', 1, [['كب هولدر', 0], ['كيس تغليف', 1]]);
-      const sweets = group('الحلويات', 0, [['طبق تغليف', 0], ['كفر', 0], ['كيس تغليف', 1]]);
+      group('المشروبات', 1, ['كب هولدر', 'كيس تغليف']);
+      const sweets = group('الحلويات', 0, ['طبق تغليف', 'كفر', 'كيس تغليف']);
       for (const word of ['حلو', 'سينابون', 'وافل', 'كيك', 'دونات', 'كرواسون']) db.prepare('UPDATE products SET pack_group=? WHERE category LIKE ?').run(sweets, `%${word}%`);
     }
     db.exec("INSERT INTO settings VALUES ('packingReady','2') ON CONFLICT(key) DO UPDATE SET value='2'");

@@ -38,13 +38,12 @@ test('a table order uses the in-house cup, takeaway still uses the paper cup', (
 test('packaging is free, sent to the kitchen, deducted with the payment and hidden from the bill', () => {
   const { api, stock, open, pay } = setup();
   const id = open('صالة', 2);
-  assert.throws(() => api.call('addPacking', { orderId: id, items: [] }), /عدد/);
+  assert.throws(() => api.call('addPacking', { orderId: id, items: [] }), /علّم/);
   assert.throws(() => api.call('addPacking', { orderId: id, items: [{ id: 1, qty: 1 }] }), /مش موجود/);
-  assert.equal(api.call('packing', { orderId: id }).items.find((i) => i.id === 2).suggest, 1);
+  assert.deepEqual(api.call('packing', { orderId: id }).lines[0].packs, [{ id: 2, qty: 1, once: false }]);
   const r = api.call('addPacking', { orderId: id, items: [{ id: 2, qty: 2 }, { id: 3, qty: 1 }] });
   assert.deepEqual(r.items.map((i) => [i.name, i.qty]), [['تغليف: كوب ساخن مقاس 8', 2], ['تغليف: طبق تغليف كبير', 1]]);
   assert.equal(r.order.due, 50);
-  assert.equal(api.call('packing', { orderId: id }).items.find((i) => i.id === 2).suggest, 0);
   assert.equal(stock(2), 100);
   // الكاشير يقدر يرجع فيه من غير سبب
   const line = r.order.items.find((i) => i.pack_id === 2);
@@ -116,25 +115,37 @@ test('takeaway packs itself by product type, a table takes none of it, and packi
   api.call('login', { name: 'محاسب', pin: '1234' });
   const used = () => Object.fromEntries(db.prepare("SELECT name, 100-stock AS n FROM ingredients WHERE id<>1 AND stock<>100").all().map((r) => [r.name, r.n]));
   const make = (type, tableNo) => { const o = api.call('newOrder', { type, tableNo }); for (const p of [2, 1, 1, 1, 3, 4]) api.call('addItem', { orderId: o.id, productId: p }); return o.id; };
-  const all = { 'كوب بارد مقاس 16': 1, 'كوب ساخن مقاس 8': 3, 'كب هولدر': 3, 'كيس تغليف': 1, 'طبق تغليف': 2, 'كفر': 2 };
+  const all = { 'كوب بارد مقاس 16': 1, 'كوب ساخن مقاس 8': 3, 'كب هولدر': 4, 'كيس تغليف': 6, 'طبق تغليف': 2, 'كفر': 2 };
   const away = make('تيك أواي');
   assert.deepEqual(Object.fromEntries(api.call('order', { id: away }).auto_pack.map((p) => [p.name, p.qty])), all);
   const ticket = api.call('sendKitchen', { orderId: away }).items;
   assert.ok(ticket.find((i) => i.product_id === 1).ingredients.some((g) => g.name === 'كب هولدر' && g.qty === 3));
-  assert.equal(ticket.flatMap((i) => i.ingredients).filter((g) => g.name === 'كيس تغليف').length, 1);
+  assert.equal(ticket.flatMap((i) => i.ingredients).filter((g) => g.name === 'كيس تغليف').reduce((s, g) => s + g.qty, 0), 6);
   const paid = api.call('pay', { orderId: away, payments: [{ method: 'كاش', amount: 300 }] });
   assert.deepEqual(used(), all);
-  assert.equal(paid.cost, 45 + 4 + 9 + 1.5 + 1.5 + 4 + 2);
+  assert.equal(paid.cost, 45 + 4 + 9 + 2 + 9 + 4 + 2);
   assert.equal(paid.items.reduce((s, i) => s + i.cost, 0), paid.cost);
   api.call('cancelOrder', { orderId: away, reason: 'تجربة' });
   assert.deepEqual(used(), {});
-  // الترابيزة: ولا حاجة، ولو غيّر رأيه بيتقترح نفس تغليف التيك أواي
+  // الترابيزة: الكفر بس، ولو غيّر رأيه بيتقترح نفس تغليف التيك أواي
   const table = make('صالة', 1);
-  assert.deepEqual(api.call('order', { id: table }).auto_pack, []);
-  assert.ok(api.call('sendKitchen', { orderId: table }).items.every((i) => i.ingredients.every((g) => g.name === 'بن')));
-  const items = api.call('packing', { orderId: table }).items;
-  assert.deepEqual(Object.fromEntries(items.filter((i) => i.suggest).map((i) => [i.name, i.suggest])), all);
-  api.call('addPacking', { orderId: table, items: items.map((i) => ({ id: i.id, qty: i.suggest })) });
+  assert.deepEqual(api.call('order', { id: table }).auto_pack, [{ name: 'كفر', qty: 2 }]); // الحلويات بطبق داخلي وكفر
+  const recipes = api.call('packingRecipes');
+  assert.deepEqual(recipes.rules[4].filter((r) => r.dine).map((r) => r.ingredientId), [5]);
+  assert.equal(recipes.rules[4].length, 3);
+  assert.ok(api.call('sendKitchen', { orderId: table }).items.every((i) => i.ingredients.every((g) => ['بن', 'كفر'].includes(g.name))));
+  // الكاشير بيعلّم على كام صنف، والأدوات بتتحسب من كل صنف
+  const { lines } = api.call('packing', { orderId: table });
+  const tools = (picks) => { const sum = {}; for (const [l, n] of picks) for (const p of l.packs) sum[p.id] = (sum[p.id] || 0) + p.qty * n; return Object.entries(sum).map(([id, qty]) => ({ id: Number(id), qty })); };
+  const pack = (picks) => api.call('addPacking', { orderId: table, items: tools(picks), lines: picks.map(([l, n]) => ({ itemId: l.itemId, qty: n })) });
+  const latte = lines.find((l) => l.name === 'لاتيه');
+  const first = pack([[latte, 2]]);
+  assert.deepEqual(first.items.map((i) => [i.name, i.qty]).slice(0, 2), [['غلف: لاتيه', 2], ['تغليف: كوب ساخن مقاس 8', 2]]);
+  assert.ok(receipts.kitchen(first.order, api.withIngredients(first.items), {}).includes('غلف: لاتيه'));
+  assert.equal(api.call('packing', { orderId: table }).lines.find((l) => l.name === 'لاتيه').left, 1);
+  assert.throws(() => pack([[latte, 2]]), /الباقي للتغليف 1/);
+  pack([...lines.filter((l) => l !== latte).map((l) => [l, 1]), [latte, 1]]);
+  assert.ok(api.call('packing', { orderId: table }).lines.every((l) => l.left === 0));
   api.call('pay', { orderId: table, payments: [{ method: 'كاش', amount: 300 }] });
   assert.deepEqual(used(), all);
 });
@@ -154,4 +165,22 @@ test('the owner edits the packaging groups, and a new product follows its sectio
   sell(); assert.equal(stock(3), 48);
   api.call('savePackRules', { groups: [] });
   assert.ok(api.call('packingSetup').products.every((p) => p.group === 0));
+});
+
+test('an item set to once per order is packed once, and removing all packaging lets the items be packed again', () => {
+  const { db, api, stock, pay } = setup();
+  api.call('savePackRules', { groups: [{ id: 'n', name: 'الكل', items: [{ id: 3, qty: 1, once: true }] }], products: { 1: 'n', 2: 'n' } });
+  const away = api.call('newOrder', { type: 'تيك أواي' }).id;
+  for (const p of [1, 1, 2]) api.call('addItem', { orderId: away, productId: p });
+  pay(away, 130);
+  assert.equal(stock(3), 49);
+  const id = api.call('newOrder', { type: 'صالة', tableNo: 1 }).id;
+  api.call('addItem', { orderId: id, productId: 2 });
+  const [line] = api.call('packing', { orderId: id }).lines;
+  assert.deepEqual(line.packs, [{ id: 3, qty: 1, once: true }]);
+  const r = api.call('addPacking', { orderId: id, items: [{ id: 3, qty: 1 }], lines: [{ itemId: line.itemId, qty: 1 }] });
+  assert.equal(api.call('packing', { orderId: id }).lines[0].left, 0);
+  api.call('setQty', { itemId: r.order.items.find((i) => i.pack_id).id, qty: 0 });
+  assert.equal(api.call('packing', { orderId: id }).lines[0].left, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM order_items WHERE order_id=?').get(id).n, 1);
 });

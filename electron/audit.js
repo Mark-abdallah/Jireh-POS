@@ -20,7 +20,7 @@ const LABELS = {
 const labelOf = (name) => LABELS[name] || 'العملية دي';
 
 // العمليات اللي بتتفرج بس (ممكن تفتح وردية اليوم من ورا الستار) متتسجلش
-const QUIET = new Set(['packing', 'packingSetup', 'unitPlan', 'sweetness', 'guestParts', 'menuLayout', 'guestPing', 'waiterCalls', 'callWaiter', 'waiterStatus', 'saveSettings', 'status', 'login', 'logout', 'alerts', 'clearAlert', 'drawer', 'shift', 'dayReport', 'recentOrders', 'menu', 'openOrders', 'guestRequests', 'order', 'report', 'books', 'photoSlot', 'slotPhoto', 'tableKeys', 'wasteLists', 'expenseLists', 'purchaseLists', 'reviewOps']);
+const QUIET = new Set(['packing', 'packingSetup', 'packingRecipes', 'unitPlan', 'sweetness', 'guestParts', 'menuLayout', 'guestPing', 'waiterCalls', 'callWaiter', 'waiterStatus', 'saveSettings', 'status', 'login', 'logout', 'alerts', 'clearAlert', 'drawer', 'shift', 'dayReport', 'recentOrders', 'menu', 'openOrders', 'guestRequests', 'order', 'report', 'books', 'photoSlot', 'slotPhoto', 'tableKeys', 'wasteLists', 'expenseLists', 'purchaseLists', 'reviewOps']);
 
 module.exports = ({ all, get }) => {
   // البحث ميفرقش بين أ وإ وا، ولا ة وه، ولا ى وي

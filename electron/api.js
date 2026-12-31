@@ -682,7 +682,9 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       else if (qty === 0) log('حذف صنف', `أوردر ${item.order_id}: ${item.name}`);
       else if (qty !== item.qty) log('تعديل كمية', `أوردر ${item.order_id}: ${item.name} ${item.qty} ← ${qty}`);
       if (qty === 0) run('DELETE FROM order_items WHERE id=?', itemId);
-      else run('UPDATE order_items SET qty=? WHERE id=?', qty, itemId);
+      else run('UPDATE order_items SET qty=?, packed=MIN(packed,?) WHERE id=?', qty, qty, itemId);
+      // كل التغليف اتشال: الأصناف ترجع تتغلف من الأول
+      if (item.pack_id && !get('SELECT 1 FROM order_items WHERE order_id=? AND pack_id IS NOT NULL', item.order_id)) run('UPDATE order_items SET packed=0 WHERE order_id=?', item.order_id);
       return { order: orderFull(item.order_id), voided };
     })],
     sendKitchen: ['waiter', ({ orderId }) => tx(db, () => {

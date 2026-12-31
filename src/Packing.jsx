@@ -5,16 +5,24 @@ import { Field, Modal, call, fmt, matches, useUi } from './ui';
 export function PackModal({ orderId, onDone, onClose }) {
   const { run, toast } = useUi();
   const [data, setData] = useState(null);
-  const [qty, setQty] = useState({});
+  const [pick, setPick] = useState({}); // { رقم السطر: عدد } اللي العميل عايز يغلفه
+  const [extra, setExtra] = useState({}); // تعديل الكاشير على الأدوات المحسوبة
   const [busy, setBusy] = useState(false);
   useEffect(() => { run(async () => setData(await call('packing', { orderId }))); }, [orderId]);
   if (!data) return null;
-  const set = (id, n) => setQty({ ...qty, [id]: Math.max(0, Math.min(999, Math.floor(Number(n)) || 0)) });
-  const items = data.items.map((i) => ({ id: i.id, qty: qty[i.id] || 0 })).filter((i) => i.qty > 0);
+  // أدوات الأصناف المتعلم عليها، واللي «مرة للأوردر» بتتحسب مرة
+  const tools = {};
+  for (const l of data.lines) for (const p of pick[l.itemId] ? l.packs : []) tools[p.id] = p.once ? Math.max(tools[p.id] || 0, p.qty) : (tools[p.id] || 0) + p.qty * pick[l.itemId];
+  const count = (id) => Math.max(0, (tools[id] || 0) + (extra[id] || 0));
+  const set = (id, n) => setExtra({ ...extra, [id]: Math.max(0, Math.min(999, Math.floor(Number(n)) || 0)) - (tools[id] || 0) });
+  const choose = (l, n) => setPick({ ...pick, [l.itemId]: Math.max(0, Math.min(l.left, n)) });
+  const items = data.items.map((i) => ({ id: i.id, qty: count(i.id) })).filter((i) => i.qty > 0);
+  const lines = data.lines.map((l) => ({ itemId: l.itemId, qty: pick[l.itemId] || 0 })).filter((l) => l.qty > 0);
+  const open = data.lines.filter((l) => l.left > 0);
   const save = () => run(async () => {
     setBusy(true);
     try {
-      const r = await call('addPacking', { orderId, items });
+      const r = await call('addPacking', { orderId, items, lines });
       onDone(r);
       try { await call('print', { kind: 'kitchen', orderId, items: r.items }); toast('التغليف اتضاف واتبعت للمطبخ'); } catch { toast('التغليف اتضاف بس التيكت متطبعش — بلّغ المطبخ', true); }
     } finally { setBusy(false); }
@@ -23,20 +31,35 @@ export function PackModal({ orderId, onDone, onClose }) {
     <Modal title={`تغليف أوردر #${orderId}`} onClose={onClose}>
       {data.type === 'صالة' && <p className="notice">اسأل العميل: تحب نغلف لحضرتك الباقي؟</p>}
       {data.auto.length > 0 && <p className="notice">{`بيتضاف لوحده: ${data.auto.map((p) => `${p.name} × ${fmt(p.qty)}`).join('، ')}. ضيف من هنا الزيادة بس.`}</p>}
-      {data.items.some((i) => i.suggest > 0) && <button onClick={() => setQty(Object.fromEntries(data.items.map((i) => [i.id, i.suggest])))}>غلف الأوردر كله</button>}
+      {data.lines.length > 0 && (
+        <>
+          <div className="row pack-head"><h3>علّم على اللي هيتغلف</h3>{open.length > 1 && <button onClick={() => setPick(Object.fromEntries(open.map((l) => [l.itemId, l.left])))}>غلف الأوردر كله</button>}</div>
+          {data.lines.map((l) => (
+            <div className="pack-row" key={l.itemId}>
+              <label className="check"><input type="checkbox" checked={l.left ? !!pick[l.itemId] : true} disabled={!l.left} onChange={(e) => choose(l, e.target.checked ? l.left : 0)} /> <span><b>{l.name}</b>{l.options && <small>{l.options}</small>}{l.packed > 0 && <small>{`اتغلف ${l.packed}`}</small>}{!l.packs.length && l.left > 0 && <small>ملوش تغليف محدد — اختاره من تحت</small>}</span></label>
+              {l.left > 1 && !!pick[l.itemId] && (
+                <div className="qty">
+                  <button aria-label="أقل" onClick={() => choose(l, pick[l.itemId] - 1)}>−</button><span>{`${pick[l.itemId]} من ${l.left}`}</span><button aria-label="أكتر" onClick={() => choose(l, pick[l.itemId] + 1)}>+</button>
+                </div>
+              )}
+            </div>
+          ))}
+          <h3>أدوات التغليف</h3>
+        </>
+      )}
       {data.items.map((i) => (
-        <div className="pack-row" key={i.id}>
+        <div className={count(i.id) ? 'pack-row on' : 'pack-row'} key={i.id}>
           <div><b>{i.name}</b> <small className={i.stock <= 0 ? 'warn' : ''}>{`في المخزن ${fmt(i.stock)}`}</small></div>
           <div className="qty">
-            <button aria-label="أقل" onClick={() => set(i.id, (qty[i.id] || 0) - 1)}>−</button>
-            <input type="number" min="0" max="999" aria-label={`عدد ${i.name}`} value={qty[i.id] || ''} placeholder="0" onChange={(e) => set(i.id, e.target.value)} />
-            <button aria-label="أكتر" onClick={() => set(i.id, (qty[i.id] || 0) + 1)}>+</button>
+            <button aria-label="أقل" onClick={() => set(i.id, count(i.id) - 1)}>−</button>
+            <input type="number" min="0" max="999" aria-label={`عدد ${i.name}`} value={count(i.id) || ''} placeholder="0" onChange={(e) => set(i.id, e.target.value)} />
+            <button aria-label="أكتر" onClick={() => set(i.id, count(i.id) + 1)}>+</button>
           </div>
         </div>
       ))}
       {!data.items.length && <p>مفيش خامات تغليف — ضيفها من الإعدادات ← التغليف</p>}
       <p className="muted-line">السعر صفر، وبيتخصم من المخزن.</p>
-      <button className="primary big" disabled={busy || !items.length} onClick={save}>ضيف وابعت للمطبخ</button>
+      <button className="primary big" disabled={busy || (!items.length && !lines.length)} onClick={save}>ضيف وابعت للمطبخ</button>
     </Modal>
   );
 }
@@ -107,7 +130,7 @@ function PackRules({ data, reload }) {
   return (
     <div className="card">
       <h2>التغليف التلقائي للتيك أواي</h2>
-      <p className="muted-line">كل صنف تيك أواي بياخد تغليف مجموعته لوحده وبيتخصم من المخزن. الكوباية بتيجي من وصفة المشروب نفسه حسب مقاسه. أوردر الترابيزة مبياخدش حاجة من دي.</p>
+      <p className="muted-line">كل صنف تيك أواي بياخد تغليف مجموعته لوحده وبيتخصم من المخزن. الكوباية بتيجي من وصفة المشروب نفسه حسب مقاسه. أوردر الترابيزة بياخد المكتوب قدامه «تيك أواي وصالة» بس.</p>
       <div className="row">
         <button className="primary" disabled={!dirty || groups.some((g) => !g.name.trim())} onClick={() => run(async () => { await call('savePackRules', { groups, products: moved }); toast('اتحفظ'); await reload(); setMoved({}); setDirty(false); })}>حفظ</button>
         <button onClick={() => { setGroups([...groups, { id: `new${Date.now()}`, name: '', items: [] }]); setDirty(true); }}>+ مجموعة</button>
@@ -122,11 +145,12 @@ function PackRules({ data, reload }) {
                 <b>{nameOf(i.id)}</b>
                 <input type="number" min="1" max="99" aria-label={`عدد ${nameOf(i.id)}`} value={i.qty} onChange={(e) => item(g, i.id, { qty: e.target.value })} />
                 <select aria-label="لكل" value={i.once ? '1' : ''} onChange={(e) => item(g, i.id, { once: !!e.target.value })}><option value="">لكل صنف</option><option value="1">مرة للأوردر</option></select>
+                <select aria-label="فين" value={i.dine ? '1' : ''} onChange={(e) => item(g, i.id, { dine: !!e.target.value })}><option value="">تيك أواي بس</option><option value="1">تيك أواي وصالة</option></select>
                 <button className="danger" onClick={() => change(g.id, { items: g.items.filter((x) => x.id !== i.id) })}>شيل</button>
               </div>
             ))}
             <div className="row">
-              <select value="" onChange={(e) => change(g.id, { items: [...g.items, { id: Number(e.target.value), qty: 1, once: false }] })}>
+              <select value="" onChange={(e) => change(g.id, { items: [...g.items, { id: Number(e.target.value), qty: 1, once: false, dine: false }] })}>
                 <option value="">+ تغليف</option>
                 {data.rows.filter((r) => !g.items.some((i) => i.id === r.id)).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
               </select>

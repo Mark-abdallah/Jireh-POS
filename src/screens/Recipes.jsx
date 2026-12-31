@@ -54,11 +54,33 @@ function Lines({ rows, setRows, ingredients }) {
   );
 }
 
+// الوصفة زي ما هتتخصم فعلاً: التيك أواي بتغليفه، والترابيزة بالكوباية والطبق الداخلي
+function ServedAs({ id, rows, data, pack }) {
+  const [away, setAway] = useState(true);
+  const isPack = (r) => pack.ids.includes(Number(r.ingredientId));
+  const rules = (pack.rules[id] || []).filter((r) => away || r.dine);
+  const own = rows.filter((r) => Number(r.qty) > 0 && r.ingredientId && (away || !pack.inside || !isPack(r)));
+  const list = [...own, ...rules.filter((r) => !own.some((o) => Number(o.ingredientId) === r.ingredientId))].map((r) => {
+    const g = data.ingredients.find((i) => i.id === Number(r.ingredientId));
+    return { name: g?.name || r.newName || 'خامة جديدة…', unit: g?.unit || r.unit || 'جرام', qty: Number(r.qty), once: r.once, pack: isPack(r), cost: (g ? g.unit_cost : Number(r.unitCost) || 0) * Number(r.qty) };
+  });
+  const packs = list.filter((r) => r.pack);
+  return (
+    <div className="served">
+      <div className="row"><h3>الأوردر بياخد إيه</h3><div className="chips"><button type="button" className={away ? 'on' : ''} onClick={() => setAway(true)}>تيك أواي</button><button type="button" className={away ? '' : 'on'} onClick={() => setAway(false)}>ترابيزة</button></div></div>
+      <p><b>المكونات:</b> {list.filter((r) => !r.pack).map((r) => `${r.name} ${fmtQty(r.qty)} ${r.unit}`).join('، ') || '—'}</p>
+      <p><b>التغليف:</b> {packs.map((r) => `${r.name} × ${fmtQty(r.qty)}${r.once ? ' (مرة للأوردر)' : ''}`).join('، ') || 'من غير تغليف'}</p>
+      <p><b>التكلفة: {fmt(list.reduce((s, r) => s + r.cost, 0))} ج</b> <small>التغليف بيتعدل من الإعدادات ← التغليف</small></p>
+    </div>
+  );
+}
+
 export const SUBS = ['الوصفات', 'التحضيرات', 'سجل الطبخات', 'الأسعار والمكسب', 'أسعار الخامات', 'الجرد', 'هالك أخطاء', 'هالك وتواريخ صلاحية'];
 
 export default function Recipes({ sub }) {
   const { run, toast, prompt } = useUi();
   const [data, setData] = useState(null);
+  const [pack, setPack] = useState(null);
   const tab = sub || SUBS[0];
   const [search, setSearch] = useState('');
   const [edit, setEdit] = useState(null);
@@ -66,7 +88,7 @@ export default function Recipes({ sub }) {
   const [ingredient, setIngredient] = useState(null);
   const [bulk, setBulk] = useState(false);
   const { section, inSection } = useSection(data?.products);
-  const load = () => run(async () => setData(await call('kitchenData')));
+  const load = () => run(async () => { setPack(await call('packingRecipes')); setData(await call('kitchenData')); });
   useEffect(() => { load(); }, []);
   useEffect(() => { setSearch(''); }, [tab]);
   if (!data) return <Loader />;
@@ -160,6 +182,7 @@ export default function Recipes({ sub }) {
           )}
           {edit.kind === 'prep' && <Field label={`كمية الناتج من الطبخة (${edit.unit})`} type="number" min="0" step="any" value={edit.yieldQty || ''} onChange={(e) => setEdit({ ...edit, yieldQty: e.target.value })} />}
           <Lines rows={edit.rows} setRows={(rows) => setEdit({ ...edit, rows })} ingredients={data.ingredients} />
+          {edit.kind === 'recipe' && <ServedAs id={edit.id} rows={edit.rows} data={data} pack={pack} />}
           <button className="primary" onClick={save}>حفظ</button>
         </Modal>
       )}
