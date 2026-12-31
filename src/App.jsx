@@ -79,7 +79,7 @@ function Alerts({ run, onGo, rings, toast }) {
         ringOn.current = g.ring !== '0';
         if (last.current !== null && g.n > last.current) {
           playRing(g.ring);
-          toast(g.waiting ? `📱 طلب جديد من ترابيزة ${g.table} مستني موافقتك` : `📱 طلب جديد من ترابيزة ${g.table}`);
+          toast(!g.table ? '📱 طلب تيك أواي جديد مستني موافقتك' : g.waiting ? `📱 طلب جديد من ترابيزة ${g.table} مستني موافقتك` : `📱 طلب جديد من ترابيزة ${g.table}`);
           load();
         }
         // حد رد من جهاز تاني: الجرس يتحدّث علطول بدل ما يستنى دوره
@@ -151,16 +151,16 @@ const TABS = [
   { id: 'reports', label: 'التقارير', Screen: Reports, subs: reportSubs, feature: 'reports' },
   { id: 'hr', label: 'شؤون العاملين', Screen: Hr, subs: hrSubs, feature: 'employees' },
   { id: 'staff', label: 'الحضور', Screen: Staff, feature: 'attendance' },
-  { id: 'recipes', label: 'الوصفات والتحضيرات', Screen: Recipes, subs: recipeSubs, feature: 'recipes' },
+  { id: 'recipes', label: 'الوصفات والتحضيرات', Screen: Recipes, subs: recipeSubs, feature: 'recipes', also: 'chef' },
   { id: 'settings', label: 'الإعدادات', Screen: Settings, subs: settingsSubs, feature: 'settings' },
   { id: 'permissions', label: 'الصلاحيات', Screen: Permissions, owner: true },
 ];
-const visible = (tab, user) => (tab.owner ? ['owner', 'programmer'].includes(user?.role) : can(user, tab.feature));
+const visible = (tab, user) => (tab.owner ? ['owner', 'programmer'].includes(user?.role) : can(user, tab.feature) || (!!tab.also && can(user, tab.also)));
 // الإيجارات لمين يقدر يصرف بس
 // الجهاز البعيد مبيظهرش له اللي بيتعمل من جهاز الكافيه نفسه بس
 const CAFE_ONLY = ['الموبايل والتابلت', 'أكواد QR', 'الدخول من بعيد', 'البيانات'];
 // صفحات جوه شاشة بتتبع صلاحية تانية غير صلاحية الشاشة
-const SUB_FEATURE = { payroll: { 'الإيجارات': 'payroll_pay' }, recipes: { 'أسعار الخامات': 'inventory', 'الجرد': 'inventory', 'هالك أخطاء': 'waste', 'هالك وتواريخ صلاحية': 'waste' } };
+const SUB_FEATURE = { payroll: { 'الإيجارات': 'payroll_pay' }, recipes: { 'الأسعار والمكسب': 'recipes', 'أسعار الخامات': 'inventory', 'الجرد': 'inventory', 'هالك أخطاء': 'waste', 'هالك وتواريخ صلاحية': 'waste' } };
 const subsOf = (tab, user, mode) => (tab.id === 'settings' && ['remote', 'copy'].includes(mode) ? tab.subs.filter((s) => !CAFE_ONLY.includes(s)) : tab.subs)
   .filter((s) => { const f = SUB_FEATURE[tab.id]?.[s]; return !f || can(user, f); }).filter((s) => !user?.hidden?.includes(`${tab.id}/${s}`));
 

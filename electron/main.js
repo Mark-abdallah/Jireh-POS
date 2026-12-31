@@ -353,6 +353,9 @@ const native = {
       tables: await Promise.all((await api.call('tableKeys')).map((t) => make(`ترابيزة ${t.table}`, `Table ${t.table}`,
         online ? 'صوّر الكود بالموبايل، شوف المنيو واطلب' : 'اتصل بواي فاي المحل، وصوّر الكود، واطلب',
         online ? 'Scan with your phone to see the menu and order' : 'Join our Wi-Fi, scan the code, then order', `${tableBase}?t=${t.table}&k=${t.key}${room}`))),
+      counter: [await make('اطلب تيك أواي', 'Order takeaway',
+        online ? 'صوّر الكود، اختار طلبك، والكاشير هيأكده' : 'اتصل بواي فاي المحل، وصوّر الكود، واختار طلبك',
+        online ? 'Scan, choose your order, and the cashier confirms it' : 'Join our Wi-Fi, scan the code, then order', `${tableBase}?t=0&k=${await api.call('counterKey')}${room}`)],
       staff: [await make('دخول الفريق', 'Staff login', 'اختار اسمك واكتب الرقم السري — من الموبايل أو التابلت', 'Choose your name and enter your PIN', base),
         await make('الحضور والإجازات', 'Attendance & leave', 'سجّل دخولك وخروجك واطلب إجازتك', 'Check in, check out and request leave', `${base}?page=attendance`)],
     };
@@ -368,12 +371,12 @@ const native = {
   async openQr({ url }) {
     const codes = await native.qrCodes();
     // بنفتح روابط الأكواد بس
-    if ([...codes.tables, ...codes.staff].some((c) => c.url === url)) await shell.openExternal(url);
+    if ([...codes.tables, ...codes.counter, ...codes.staff].some((c) => c.url === url)) await shell.openExternal(url);
   },
   async printQr({ kind }) {
     const codes = await native.qrCodes();
     const settings = readSettings();
-    await printHtml(receipts.qrSheet(kind === 'staff' ? codes.staff : codes.tables, settings), settings.a4Printer, 'A4');
+    await printHtml(receipts.qrSheet(codes[kind] || codes.tables, settings), settings.a4Printer, 'A4');
   },
   async printers() {
     requireUser('settings');

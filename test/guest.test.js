@@ -118,3 +118,35 @@ test('a table calls the waiter: shown until someone answers, no repeats, and the
   for (let i = 0; i < 2; i += 1) await ask('callWaiter', { table: 4, key });
   assert.match((await ask('callWaiter', { table: 4, key })).error, /استنى/);
 });
+
+test('the takeaway code at the cashier: always needs approval, and each request is its own order', async (t) => {
+  const db = openDb(':memory:');
+  for (const k of ['requirePhotos', 'strongPasswords']) db.prepare("INSERT OR REPLACE INTO settings VALUES (?,'0')").run(k);
+  db.exec("INSERT INTO products (id, name, category, price) VALUES (1, 'شاي', 'مشروبات', 20)");
+  const api = createApi(db);
+  api.call('setup', { name: 'محاسب', pin: '1234' });
+  api.call('login', { name: 'محاسب', pin: '1234' });
+  api.call('saveSettings', { guestOrders: '1', guestApproval: '0' });
+  const key = api.call('counterKey');
+  const server = createServer({ api, dist: __dirname, printKitchen: async () => {} });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const ask = async (name, args) => (await fetch(`http://127.0.0.1:${server.address().port}/api/public`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, args }) })).json();
+  const items = [{ productId: 1, qty: 1 }];
+  assert.match((await ask('guestMenu', { table: 0, key: api.call('tableKeys')[0].key })).error, /الكود/);
+  assert.equal((await ask('guestMenu', { table: 0, key, lang: 'en' })).data.table, 0);
+  assert.ok((await ask('callWaiter', { table: 0, key })).error);
+  // حتى لو موافقة الترابيزات مقفولة
+  const ids = [];
+  for (let i = 0; i < 3; i += 1) ids.push((await ask('guestOrder', { table: 0, key, items, lang: 'en' })).data.waiting);
+  assert.ok(ids.every(Boolean));
+  assert.equal(api.call('openOrders').length, 0);
+  // زبون تاني بيصوّر نفس الكود ميشوفش طلبات غيره
+  assert.deepEqual((await ask('guestMenu', { table: 0, key })).data.waiting, []);
+  const orders = ids.slice(0, 2).map((id) => api.call('decideGuest', { id, ok: true }).order);
+  assert.notEqual(orders[0].id, orders[1].id);
+  assert.ok(orders.every((o) => o.type === 'تيك أواي' && o.table_no === null && o.lang === 'en'));
+  api.call('decideGuest', { id: ids[2], ok: false, reason: 'خلص' });
+  assert.deepEqual((await ask('guestStatus', { table: 0, key, id: ids[0] })).data, { status: 'approved', reason: '', order: orders[0].id });
+  assert.equal((await ask('guestStatus', { table: 0, key, id: ids[2] })).data.reason, 'خلص');
+});

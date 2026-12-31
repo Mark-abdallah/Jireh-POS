@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { call, useUi } from '../ui';
 import { RINGS, playRing } from '../ring';
 
-const ROLES = ['accountant', 'hr', 'manager', 'cashier', 'waiter'];
+const ROLES = ['accountant', 'hr', 'manager', 'cashier', 'waiter', 'chef'];
 
 // إعدادات كل مجموعة: [المفتاح، الاسم، النوع، القيمة لو لسه متحددتش]
 const SETTINGS = {

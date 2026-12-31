@@ -157,7 +157,7 @@ function Stock() {
   );
 }
 
-const ROLE_NAMES = { programmer: 'مبرمج', owner: 'صاحب البيزنس', accountant: 'محاسب', manager: 'مدير', cashier: 'كاشير', waiter: 'ويتر', hr: 'شؤون العاملين' };
+const ROLE_NAMES = { programmer: 'مبرمج', owner: 'صاحب البيزنس', accountant: 'محاسب', manager: 'مدير', cashier: 'كاشير', waiter: 'ويتر', hr: 'شؤون العاملين', chef: 'شيف' };
 
 function WasteRules() {
   const { run, toast } = useUi();
@@ -212,7 +212,7 @@ function Users() {
       <label className="field"><span>الصلاحية</span>
         <select value={form.role} onChange={set('role')}>
           <option value="waiter">ويتر — طلبات من التابلت</option><option value="cashier">كاشير — بيع ومشتريات ودرج</option><option value="manager">مدير — مبيعات وإلغاء وخصم</option>
-          <option value="hr">شؤون العاملين — الموظفين والحضور والإجازات والمرتبات</option><option value="accountant">محاسب — كل الحسابات</option><option value="owner">صاحب البيزنس — كل حاجة ويحدد الصلاحيات</option><option value="programmer">مبرمج — كل الصلاحيات وكل التعديلات والإعدادات</option>
+          <option value="chef">شيف — الوصفات والتحضيرات والتغليف</option><option value="hr">شؤون العاملين — الموظفين والحضور والإجازات والمرتبات</option><option value="accountant">محاسب — كل الحسابات</option><option value="owner">صاحب البيزنس — كل حاجة ويحدد الصلاحيات</option><option value="programmer">مبرمج — كل الصلاحيات وكل التعديلات والإعدادات</option>
         </select>
       </label>
       <button className="primary" onClick={() => run(async () => { await call('saveUser', form); setForm({ name: '', pin: '', role: 'cashier' }); toast('اتحفظ'); load(); })}>حفظ</button>
@@ -305,6 +305,7 @@ function QrCodes() {
           </label>
           <div className="row">
             <button className="primary" onClick={() => run(() => call('printQr', { kind: 'tables' }))}>طباعة بادجات الترابيزات (A4)</button>
+            <button onClick={() => run(() => call('printQr', { kind: 'counter' }))}>طباعة كود التيك أواي (قدام الكاشير)</button>
             <button onClick={() => run(() => call('printQr', { kind: 'staff' }))}>طباعة كود دخول الفريق والحضور</button>
           </div>
           <p><small>{codes.online ? 'كود الفريق والحضور بيشتغل على واي فاي الكافيه بس.' : 'الموبايل لازم يكون على نفس الواي فاي (مش باقة الموبايل).'} لو العنوان <b dir="ltr">{codes.ip}</b> اتغير، اطبع الأكواد من جديد.</small></p>
@@ -315,7 +316,7 @@ function QrCodes() {
             {' '}<button onClick={load}>تحديث</button>
           </div>
           <div className="qr-grid">
-            {[...codes.staff, ...codes.tables].map((c) => <figure key={c.url}><img src={c.img} alt={c.title} /><figcaption>{c.title}<br /><button onClick={() => run(() => call('openQr', { url: c.url }))}>افتحه هنا للتجربة</button></figcaption></figure>)}
+            {[...codes.counter, ...codes.staff, ...codes.tables].map((c) => <figure key={c.url}><img src={c.img} alt={c.title} /><figcaption>{c.title}<br /><button onClick={() => run(() => call('openQr', { url: c.url }))}>افتحه هنا للتجربة</button></figcaption></figure>)}
           </div>
         </>
       )}

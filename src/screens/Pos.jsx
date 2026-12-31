@@ -240,6 +240,7 @@ export default function Pos() {
     setRequests(rows);
   };
   const [choosing, setChoosing] = useState(null); // { tableNo } أو { orderId }
+  const [seating, setSeating] = useState(null); // { waiter } قلب التيك أواي لترابيزة
   const [wasting, setWasting] = useState(null); // صنف من الأوردر
   const [discounting, setDiscounting] = useState(false);
   const [wasteForm, setWasteForm] = useState(false);
@@ -355,6 +356,14 @@ export default function Pos() {
   });
 
   const takeaway = (o) => o.type === 'تيك أواي';
+  // تيك أواي قعد: الأوردر كله بيبقى صالة، والمطبخ بياخد تيكت لو كان بدأ فيه
+  const toTable = (tableNo) => act(async () => {
+    const r = await call('toTable', { orderId: order.id, tableNo, waiter: seating.waiter });
+    setSeating(null);
+    setOrder(r.order);
+    toast(`الأوردر بقى على ترابيزة ${tableNo}`);
+    if (r.items.length) await call('print', { kind: 'kitchen', orderId: r.order.id, items: r.items });
+  });
   const cancel = async (id, away) => {
     const reason = await prompt(away ? `سبب إلغاء أوردر التيك أواي #${id}` : `سبب إلغاء الأوردر #${id}`);
     if (!reason) return;
@@ -434,6 +443,7 @@ export default function Pos() {
           <>
             <h2>#{order.id} — {order.table_no ? `ترابيزة ${order.table_no}` : 'تيك أواي'}</h2>
             {!!order.guest && <div className="notice">طلب من الزبون</div>}
+            {takeaway(order) && !isWaiter && <button onClick={() => setSeating({ waiter: order.waiter || '' })}>قلبه ترابيزة</button>}
             {waiters.length > 0 && !isWaiter && <button onClick={() => setChoosing({ orderId: order.id })}>الويتر: {order.waiter || 'اختار'}</button>}
             <ul>
               {order.items.map((i) => (
@@ -479,6 +489,18 @@ export default function Pos() {
       {choosing && (
         <Modal title={choosing.tableNo ? `ترابيزة ${choosing.tableNo} — مين الويتر؟` : 'مين الويتر؟'} onClose={() => setChoosing(null)}>
           <div className="chips">{waiters.map((w) => <button className="big" key={w} onClick={() => chooseWaiter(w)}>{w}</button>)}</div>
+        </Modal>
+      )}
+      {seating && order && (
+        <Modal title={`أوردر #${order.id} يقعد على ترابيزة`} onClose={() => setSeating(null)}>
+          {waiters.length > 0 && <><h3>الويتر</h3><div className="chips">{waiters.map((w) => <button key={w} className={seating.waiter === w ? 'on' : ''} onClick={() => setSeating({ waiter: w })}>{w}</button>)}</div></>}
+          <h3>الترابيزة</h3>
+          <div className="tables seat">
+            {Array.from({ length: tableCount }, (_, i) => i + 1).map((t) => { const taken = openByTable[t] ? 'عليها أوردر' : bookingOf(t)?.now ? 'محجوزة' : ''; return (
+              <button key={t} className={taken ? 'busy' : ''} disabled={!!taken || (waiters.length > 0 && !seating.waiter)} onClick={() => toTable(t)}><b>{t}</b><small>{taken || 'فاضية'}</small></button>
+            ); })}
+          </div>
+          <p className="muted-line">الأوردر بيتحسب صالة: كوباية وطبق داخليين من غير تغليف التيك أواي، والخدمة لو متفعلة للصالة.</p>
         </Modal>
       )}
       {picking && <OptionsModal product={picking} menu={menu} onClose={() => setPicking(null)} onAdd={(o) => add(picking.id, o)} />}

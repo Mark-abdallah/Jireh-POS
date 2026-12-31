@@ -3,10 +3,11 @@ import { Loader } from '../Logo';
 import Pricing from './Pricing';
 import { UNITS } from '../UnitChange';
 import BulkIngredient from '../BulkIngredient';
+import { PackingSetup } from '../Packing';
 import { Sections, SectionNames, useSection } from '../Sections';
 import { Count, Prices, WasteErrors, WasteExpiry } from './Inventory';
 import { useEffect, useState } from 'react';
-import { Field, Modal, call, fmt, fmtQty, useUi, matches, simple } from '../ui';
+import { Field, Modal, call, can, fmt, fmtQty, useUi, matches, simple } from '../ui';
 
 // محرر مكونات مشترك بين وصفة المنتج وتحضير الصنف. "خامة جديدة" بتتكتب باسمها في نفس السطر وبتتضاف للمخزن مع الحفظ
 function Lines({ rows, setRows, ingredients }) {
@@ -70,15 +71,15 @@ function ServedAs({ id, rows, data, pack }) {
       <div className="row"><h3>الأوردر بياخد إيه</h3><div className="chips"><button type="button" className={away ? 'on' : ''} onClick={() => setAway(true)}>تيك أواي</button><button type="button" className={away ? '' : 'on'} onClick={() => setAway(false)}>ترابيزة</button></div></div>
       <p><b>المكونات:</b> {list.filter((r) => !r.pack).map((r) => `${r.name} ${fmtQty(r.qty)} ${r.unit}`).join('، ') || '—'}</p>
       <p><b>التغليف:</b> {packs.map((r) => `${r.name} × ${fmtQty(r.qty)}${r.once ? ' (مرة للأوردر)' : ''}`).join('، ') || 'من غير تغليف'}</p>
-      <p><b>التكلفة: {fmt(list.reduce((s, r) => s + r.cost, 0))} ج</b> <small>التغليف بيتعدل من الإعدادات ← التغليف</small></p>
+      <p><b>التكلفة: {fmt(list.reduce((s, r) => s + r.cost, 0))} ج</b> <small>التغليف بيتعدل من الوصفات ← التغليف</small></p>
     </div>
   );
 }
 
-export const SUBS = ['الوصفات', 'التحضيرات', 'سجل الطبخات', 'الأسعار والمكسب', 'أسعار الخامات', 'الجرد', 'هالك أخطاء', 'هالك وتواريخ صلاحية'];
+export const SUBS = ['الوصفات', 'التحضيرات', 'سجل الطبخات', 'التغليف', 'الأسعار والمكسب', 'أسعار الخامات', 'الجرد', 'هالك أخطاء', 'هالك وتواريخ صلاحية'];
 
 export default function Recipes({ sub }) {
-  const { run, toast, prompt } = useUi();
+  const { run, toast, prompt, user } = useUi();
   const [data, setData] = useState(null);
   const [pack, setPack] = useState(null);
   const tab = sub || SUBS[0];
@@ -89,7 +90,7 @@ export default function Recipes({ sub }) {
   const [bulk, setBulk] = useState(false);
   const { section, inSection } = useSection(data?.products);
   const load = () => run(async () => { setPack(await call('packingRecipes')); setData(await call('kitchenData')); });
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, [tab === 'التغليف']);
   useEffect(() => { setSearch(''); }, [tab]);
   if (!data) return <Loader />;
 
@@ -113,7 +114,7 @@ export default function Recipes({ sub }) {
         <div className="card">
           <div className="row">
             <input placeholder="بحث عن منتج" value={search} onChange={(e) => setSearch(e.target.value)} />
-            <button className="primary" onClick={openNew}>+ وصفة جديدة</button>
+            {can(user, 'recipes') && <button className="primary" onClick={openNew}>+ وصفة جديدة</button>}
             <button onClick={() => setIngredient({ name: '', unit: 'جرام', unitCost: '' })}>+ خامة جديدة</button>
             <button onClick={() => setBulk(true)}>+ خامة لقسم أو كذا منتج</button>
           </div>
@@ -153,6 +154,7 @@ export default function Recipes({ sub }) {
         </div>
       )}
 
+      {tab === 'التغليف' && <PackingSetup />}
       {tab === 'الأسعار والمكسب' && <Pricing />}
       {tab === 'أسعار الخامات' && <Prices />}
       {tab === 'الجرد' && <Count />}

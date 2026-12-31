@@ -7,7 +7,7 @@ const BASE_SUGAR = 'سكر بني';
 // الأدوار مترتبة: كل دور فيه صلاحيات اللي تحته، وصاحب البيزنس فوق الكل
 const ROLES = ['waiter', 'cashier', 'manager', 'accountant', 'owner', 'programmer'];
 // شؤون العاملين دور جانبي: الموظفين والحضور والإجازات والمرتبات بس
-const SIDE_ROLES = ['hr'];
+const SIDE_ROLES = ['hr', 'chef'];
 const METHODS = ['كاش', 'فيزا', 'إنستاباي', 'فودافون كاش'];
 // المحافظ لازم صورة الريسيت (لو إعداد الصور شغال)
 
@@ -596,7 +596,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       log('دخول');
       return withFeatures(user);
     }],
-    logout: [['waiter', 'hr'], () => { log('خروج'); user = null; }],
+    logout: [['waiter', 'hr', 'chef'], () => { log('خروج'); user = null; }],
 
     menu: ['waiter', () => ({ ...extras.menuData(), methods: METHODS, rates: rates() })],
     openOrders: ['waiter', () => all("SELECT id FROM orders WHERE status='open' ORDER BY id").map((o) => orderFull(o.id))],
@@ -623,6 +623,23 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       if (booked) events.link(id, booked.id);
       log('فتح أوردر', `أوردر ${id}: ${dineIn ? `ترابيزة ${tableNo}` : 'تيك أواي'}${waiter ? ` — ${waiter}` : ''}${booked ? ` — حجز #${booked.id} ${booked.customer}` : ''}`);
       return orderFull(id);
+    })],
+    // زبون التيك أواي قرر يقعد: نفس الأوردر بيبقى صالة، وبيتحسب بكوباية وطبق داخليين
+    toTable: ['cashier', ({ orderId, tableNo, waiter }) => tx(db, () => {
+      const o = openOrder(orderId);
+      const table = Number(tableNo);
+      if (o.type !== 'تيك أواي') fail('الأوردر ده مش تيك أواي');
+      if (!Number.isInteger(table) || table < 1 || table > tableCount()) fail('اختار الترابيزة');
+      if (get("SELECT 1 FROM orders WHERE status='open' AND table_no=?", table)) fail(`ترابيزة ${table} عليها أوردر مفتوح — اختار ترابيزة فاضية`);
+      const booked = events.reservedNow(table);
+      if (booked) fail(`ترابيزة ${table} محجوزة لـ ${booked.customer} — اختار ترابيزة فاضية`);
+      const who = waiter || o.waiter || null;
+      if (!who && get('SELECT 1 FROM waiters WHERE active=1')) fail('اختار الويتر');
+      checkWaiter(who);
+      run("UPDATE orders SET type='صالة', table_no=?, waiter=? WHERE id=?", table, who, orderId);
+      log('قلب تيك أواي لترابيزة', `أوردر ${orderId}: ترابيزة ${table}${who ? ` — ${who}` : ''}`);
+      const sent = all('SELECT name, qty, options, note FROM order_items WHERE order_id=? AND sent=1 AND pack_id IS NULL ORDER BY id', orderId);
+      return { order: orderFull(orderId), items: sent.length ? [{ name: 'اتقلب ترابيزة: يتقدم في كوبايات وأطباق داخلية', pack_id: -1 }, ...sent.map((i) => ({ ...i, pack_id: -1 }))] : [] };
     })],
     // زبون فتح ترابيزة ومطلبش حاجة: بتتقفل من غير أي أثر في الحسابات
     closeEmptyOrder: ['waiter', ({ orderId }) => tx(db, () => {
@@ -1105,8 +1122,8 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       run('UPDATE expenses SET voided=1 WHERE id=?', id);
       log('إلغاء من الدرج', `${e.category}: ${e.amount}`);
     })],
-    alerts: [['cashier', 'hr'], () => alertList()],
-    clearAlert: [['cashier', 'hr'], ({ key }) => { const i = flags.findIndex((f) => f.key === key); if (i >= 0) flags.splice(i, 1); }],
+    alerts: [['cashier', 'hr', 'chef'], () => alertList()],
+    clearAlert: [['cashier', 'hr', 'chef'], ({ key }) => { const i = flags.findIndex((f) => f.key === key); if (i >= 0) flags.splice(i, 1); }],
     markBilled: ['cashier', ({ orderId }) => { openOrder(orderId); const { due } = orderFull(orderId); run('UPDATE orders SET billed=?, billed_total=? WHERE id=?', stamp(), due, orderId); log('طباعة الحساب', `أوردر ${orderId}: ${due}`); }],
     dayReport: ['cashier', ({ shiftId }) => {
       const s = shiftSummary(shiftId);
@@ -1382,7 +1399,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   const hr = require('./hr')({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, hashPin, photos, user: () => user, policy });
   Object.assign(handlers, hr.handlers);
   // مفتاح الكيو آر ميطلعش لأي حد
-  handlers.settings = [['waiter', 'hr'], () => {
+  handlers.settings = [['waiter', 'hr', 'chef'], () => {
     const { qrSecret, ...rest } = settingsObject();
     return rest;
   }];
@@ -1413,6 +1430,8 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     if (role !== 'public' && !user) fail('سجّل الدخول الأول');
     const feature = perms.FEATURE_OF[name];
     if (feature) {
+      // الشيف بيعمل شغل الوصفات بصلاحيته هو، من غير باقي شاشة الوصفات والأسعار
+      if (perms.CHEF.has(name) && on('chef')) return tracked(name, fn, args);
       if (!perms.isOpen(feature) && !perms.SHARED.has(name)) fail(closedText(feature));
       if (!can(feature)) denied(name, `مش مسموح لك بـ "${perms.label(feature)}" — صاحب البيزنس يقدر يفتحها من الصلاحيات`);
       return tracked(name, fn, args);
@@ -1495,6 +1514,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   };
   function callWaiter(a) {
     extras.checkTable(a.table, a.key);
+    if (!a.table) fail('اسأل الكاشير');
     const now = liveCalls().find((c) => c.table === a.table);
     // نفس الترابيزة بتنادي تاني: بيرن من جديد بعد دقيقة، من غير ما يتكرر في القايمة
     if (now && Date.now() - now.rangAt < 60000) return { waiting: true };

@@ -186,3 +186,43 @@ test('an item set to once per order is packed once, and removing all packaging l
   assert.equal(api.call('packing', { orderId: id }).lines[0].left, 1);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM order_items WHERE order_id=?').get(id).n, 1);
 });
+
+test('a takeaway order moves to a free table and stops using takeaway packaging', () => {
+  const { api, stock, open, pay } = setup();
+  const id = open('تيك أواي');
+  api.call('sendKitchen', { orderId: id });
+  const busy = open('صالة', 1);
+  assert.throws(() => api.call('toTable', { orderId: id, tableNo: 1 }), /أوردر مفتوح/);
+  assert.throws(() => api.call('toTable', { orderId: id, tableNo: 0 }), /اختار الترابيزة/);
+  assert.throws(() => api.call('toTable', { orderId: busy, tableNo: 2 }), /مش تيك/);
+  const r = api.call('toTable', { orderId: id, tableNo: 2 });
+  assert.deepEqual([r.order.type, r.order.table_no, r.order.auto_pack], ['صالة', 2, []]);
+  assert.match(receipts.kitchen(r.order, api.withIngredients(r.items), {}), /ترابيزة 2[\s\S]*اتقلب ترابيزة[\s\S]*لاتيه/);
+  assert.equal(api.call('openOrders').length, 2);
+  assert.equal(pay(id).cost, 10);
+  assert.equal(stock(2), 100);
+});
+
+test('the chef edits recipes, batches and packaging, and nothing about prices or sales', () => {
+  const { db, api } = setup();
+  api.call('saveUser', { name: 'شيف', pin: '1234', role: 'chef' });
+  const chef = api.createSession();
+  assert.deepEqual(chef.call('login', { name: 'شيف', pin: '1234' }).features, ['chef']);
+  assert.ok(chef.call('kitchenData').recipes.length);
+  chef.call('saveRecipe', { productId: 1, rows: [{ ingredientId: 1, qty: 12 }, { ingredientId: 2, qty: 1 }] });
+  assert.equal(db.prepare('SELECT qty FROM recipes WHERE product_id=1 AND ingredient_id=1').get().qty, 12);
+  chef.call('savePrep', { id: 3, yieldQty: 5, rows: [{ ingredientId: 1, qty: 2 }] });
+  chef.call('makeBatch', { id: 3, count: 1 });
+  const { groups } = chef.call('packingSetup');
+  chef.call('savePackRules', { groups, products: {} });
+  assert.ok(chef.call('packingRecipes').ids.length);
+  chef.call('alerts'); chef.call('settings');
+  for (const [name, args] of [['openOrders'], ['setProductPrice', { id: 1, price: 1 }], ['pricingData'], ['saveProduct', {}], ['createRecipe', {}], ['payroll'], ['report', {}], ['drawer'], ['users'], ['saveSettings', {}]]) assert.throws(() => chef.call(name, args), undefined, name);
+  chef.call('logout');
+  // صاحب البيزنس يقفلها من الصلاحيات
+  api.call('saveUser', { name: 'المالك', pin: '1234', role: 'owner' });
+  api.call('login', { name: 'المالك', pin: '1234' });
+  api.call('savePermissions', { closed: ['chef'] });
+  chef.call('login', { name: 'شيف', pin: '1234' });
+  assert.throws(() => chef.call('kitchenData'), /مسموح|مقفولة/);
+});

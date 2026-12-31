@@ -29,11 +29,12 @@ function createGate({ api, printKitchen, printTicket }) {
   // الزبون والحضور: من غير دخول، وكل عملية بتتحقق من كود الترابيزة أو رقم الموظف
   async function handlePublic(ip, name, args) {
     if (!Object.hasOwn(api.public, name)) throw { userMessage: 'عملية غير معروفة' };
-    if (name === 'guestOrder') limit(`order:${ip}`, 4, 'استنى دقيقة قبل ما تطلب تاني');
+    if (name === 'guestOrder') limit(`order:${ip}`, args?.table === 0 ? 15 : 4, 'استنى دقيقة قبل ما تطلب تاني');
     if (name === 'callWaiter') limit(`call:${ip}`, 4, 'النداء وصل — استنى دقيقة قبل ما تنادي تاني');
     if (LIMITED.has(name)) limit(`pin:${ip}`, 20, 'محاولات كتير — استنى دقيقة');
-    // أي طلب من موبايل زبون (واي فاي أو باقة) بيستنى الكاشير، إلا لو الموافقة مقفولة من الإعدادات
-    if (name === 'guestOrder' && api.guestApproval()) return { data: api.public.guestRequest(args) };
+    // أي طلب من موبايل زبون (واي فاي أو باقة) بيستنى الكاشير، إلا لو الموافقة مقفولة من الإعدادات.
+    // التيك أواي (صفر) دايماً بموافقة، لأن الكود واحد لكل الناس
+    if (name === 'guestOrder' && (api.guestApproval() || args?.table === 0)) return { data: api.public.guestRequest(args) };
     const data = api.public[name](args);
     if (name !== 'guestOrder') return { data };
     try {

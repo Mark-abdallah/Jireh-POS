@@ -46,8 +46,12 @@ export default function Guest({ table, tableKey }) {
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
   const [waiting, setWaiting] = useState([]); // طلبات مستنية موافقة الكاشير
+  // كود التيك أواي (رقم صفر) واحد لكل الزباين، فالموبايل نفسه بيفتكر طلباته
+  const away = table === 0;
+  const mine = () => { try { return JSON.parse(sessionStorage.getItem('away-waiting') || '[]'); } catch { return []; } };
+  const keep = (ids) => { try { sessionStorage.setItem('away-waiting', JSON.stringify(ids)); } catch { /* من غير حفظ */ } setWaiting(ids); };
 
-  const load = () => ask('guestMenu', { table, key: tableKey, lang }).then((m) => { setMenu(m); setWaiting(m.waiting || []); }).catch((e) => setMessage(e.message));
+  const load = () => ask('guestMenu', { table, key: tableKey, lang }).then((m) => { setMenu(m); if (away) setWaiting((now) => (now.length ? now : mine())); else setWaiting(m.waiting || []); }).catch((e) => setMessage(e.message));
   useEffect(() => { load(); }, []);
   // الترابيزة محجوزة: الصفحة بتجرب لوحدها، ولو الفريق فتحها لصاحب الحجز المنيو بيظهر
   const held = menu?.held;
@@ -65,6 +69,13 @@ export default function Guest({ table, tableKey }) {
       try {
         const r = await ask('guestStatus', { table, key: tableKey, id: first });
         if (r.status === 'pending') return;
+        if (away) {
+          setMessage(r.status === 'approved' ? `الكاشير وافق على طلبك ✔ أوردر رقم ${r.order} / Accepted, order no. ${r.order}`
+            : r.status === 'expired' ? 'محدش رد على طلبك — اسأل الكاشير / No reply yet, please ask the cashier'
+            : `الكاشير موافقش على الطلب${r.reason ? `: ${r.reason}` : ''} — اسأل الكاشير / Not accepted, please ask the cashier`);
+          keep(mine().filter((id) => id !== first));
+          return;
+        }
         setMessage(r.status === 'approved' ? 'الكاشير وافق على طلبك ✔ وبيتحضّر دلوقتي / Accepted, being prepared'
           : r.status === 'expired' ? 'محدش رد على طلبك — نادي الويتر / No reply yet, please call our staff'
           : `الكاشير موافقش على الطلب${r.reason ? `: ${r.reason}` : ''} — نادي الويتر / Not accepted, please call our staff`);
@@ -130,6 +141,7 @@ export default function Guest({ table, tableKey }) {
       const sent = await ask('guestOrder', { table, key: tableKey, items: cart, lang });
       setCart([]);
       setCheckout(false);
+      if (away && sent.waiting) keep([...mine(), sent.waiting]);
       setMessage(sent.waiting ? '' : 'طلبك وصل ✔ وبيتحضّر دلوقتي / Order received, being prepared');
       await load();
     } catch (e) {
@@ -142,10 +154,11 @@ export default function Guest({ table, tableKey }) {
 
   return (
     <div className="public">
-      <header><h1>Jireh</h1><b>ترابيزة / Table {table}</b></header>
-      <CallWaiter table={table} tableKey={tableKey} />
+      <header><h1>Jireh</h1>{away ? <b>تيك أواي / Takeaway</b> : <b>ترابيزة / Table {table}</b>}</header>
+      {!away && <CallWaiter table={table} tableKey={tableKey} />}
       {message && <div className="notice">{message}</div>}
-      {first && <div className="notice" role="status">⏳ طلبك مستني موافقة الكاشير — سيب الصفحة مفتوحة / Waiting for the cashier to accept your order</div>}
+      {!!first && away && <div className="notice" role="status">{`⏳ طلبك رقم ${first} مستني موافقة الكاشير — سيب الصفحة مفتوحة / Order request no. ${first} is waiting for the cashier`}</div>}
+      {!!first && !away && <div className="notice" role="status">⏳ طلبك مستني موافقة الكاشير — سيب الصفحة مفتوحة / Waiting for the cashier to accept your order</div>}
       <input className="guest-search" type="search" placeholder="ابحث / Search" value={search} onChange={(e) => setSearch(e.target.value)} />
       {!q && <div className="chips">{categories.map((c) => <button key={c} className={c === current ? 'on' : ''} onClick={() => setCategory(c)}><Bi ar={c} en={menu.categoryEn[c]} /></button>)}</div>}
       {menu.notice && <p className="notice-line">الأسعار غير شاملة الضريبة والخدمة / Prices exclude tax &amp; service</p>}
