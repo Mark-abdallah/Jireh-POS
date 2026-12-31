@@ -594,6 +594,9 @@ async function begin(next, { file, pass, quiet = false } = {}) {
 
 async function beginMain() {
   restore.apply(app.getPath('userData'));
+  // أول تشغيل على جهاز جديد: المنيو والوصفات والبيانات الأساسية اللي نزلت مع النسخة، من غير حسابات ولا عمليات
+  const starter = path.join(__dirname, '..', 'seed', 'start.db');
+  if (!hasLocal() && fs.existsSync(starter)) fs.writeFileSync(path.join(app.getPath('userData'), 'jireh.db'), fs.readFileSync(starter));
   db = openDb(path.join(app.getPath('userData'), 'jireh.db'));
   const userRoot = app.getPath('userData');
   const photoDir = path.join(userRoot, 'attendance');

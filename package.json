@@ -11,6 +11,7 @@
     "guest": "vite build --config guest/vite.config.mjs",
     "test": "node --test test/*.test.js",
     "dist": "vite build && electron-builder --win nsis",
+    "start-data": "node scripts/start-data.js",
     "license": "node tools/license.js",
     "codes": "electron tools/codes.js"
   },
@@ -21,6 +22,7 @@
       "electron/**",
       "dist/**",
       "seed/data.xlsx",
+      "seed/start.db",
       "package.json"
     ],
     "directories": {

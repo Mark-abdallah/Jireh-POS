@@ -7,7 +7,8 @@ const { DatabaseSync } = require('node:sqlite');
 
 const OPERATIONS = ['order_items', 'payments', 'orders', 'shifts', 'stock_moves', 'expenses', 'purchase_lines', 'purchases', 'supplier_txns',
   'adjustments', 'salaries', 'rents', 'attendance', 'leaves', 'audit_log', 'owner_draws', 'waste', 'expiry_lots', 'payout_requests',
-  'stock_counts', 'price_history', 'batches', 'events', 'event_deposits'];
+  'stock_counts', 'price_history', 'batches', 'events', 'event_deposits',
+  'guest_requests', 'reviews', 'review_scores', 'supply_lines', 'supply_orders'];
 
 // "المنيو بس": بيمسح كمان المستخدمين والموظفين والموردين والويترز وأنواع المصروفات والإعدادات،
 // ويفضل المنيو والوصفات والتحضيرات والخامات اللي الوصفات مبنية عليها. البرنامج بيفتح على شاشة أول تشغيل
@@ -19,9 +20,11 @@ function freshStart(dir, stamp = new Date().toISOString().slice(0, 19).replace(/
   const keep = path.join(dir, 'backups', `before-launch-${stamp}`);
   fs.mkdirSync(keep, { recursive: true });
   // VACUUM INTO بياخد نسخة كاملة حتى لو في تعديلات لسه في ملف الـ WAL
-  new DatabaseSync(file).exec(`VACUUM INTO '${path.join(keep, 'jireh.db').replace(/'/g, "''")}'`);
+  const before = new DatabaseSync(file);
+  before.exec(`VACUUM INTO '${path.join(keep, 'jireh.db').replace(/'/g, "''")}'`);
+  before.close();
   // صور الحضور وإثباتات الدفع القديمة بتتنقل للنسخة الاحتياطي
-  for (const folder of ['attendance', 'proofs']) {
+  for (const folder of ['attendance', 'proofs', 'problems.log']) {
     const from = path.join(dir, folder);
     if (fs.existsSync(from)) fs.renameSync(from, path.join(keep, folder));
   }

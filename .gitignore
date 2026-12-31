@@ -4,6 +4,7 @@ release/
 *.log
 .env
 license-keys/
+seed/start.db
 *.private.pem
 relay/site/
 relay/.wrangler/

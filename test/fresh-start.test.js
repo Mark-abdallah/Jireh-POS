@@ -87,3 +87,30 @@ test('fresh start menu-only: only menu, recipes, preps and ingredients stay; the
   assert.equal(rep.profit, rep.net - rep.cost);
   db.close();
 });
+
+test('starter data for a customer copy: master data only, no accounts, PINs, keys or traces of sales, source untouched', () => {
+  const { startData } = require('../scripts/start-data');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jireh-source-'));
+  const file = path.join(dir, 'jireh.db');
+  let db = openDb(file);
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')").run();
+  db.exec("INSERT INTO products (id, name, price) VALUES (1, 'لاتيه', 100); INSERT INTO ingredients (id, name, unit, unit_cost, stock) VALUES (1, 'لبن', 'مل', 0.05, 2000); INSERT INTO recipes (product_id, ingredient_id, qty) VALUES (1, 1, 200); INSERT INTO settings VALUES ('qrSecret','SECRET-KEY-123')");
+  db.exec("INSERT INTO assets (name, bought_on, cost, life_years) VALUES ('ماكينة', '2026-01-01', 1000, 5); INSERT INTO reviews (order_id, at, comment) VALUES (1, '2026-01-01', 'x')");
+  const api = createApi(db, { save: () => 'x.jpg', read: () => null });
+  api.call('setup', { name: 'SecretUser', pin: '1234' });
+  api.call('login', { name: 'SecretUser', pin: '1234' });
+  const o = api.call('newOrder', { type: 'تيك أواي' });
+  api.call('addItem', { orderId: o.id, productId: 1 });
+  db.close();
+  const out = path.join(dir, 'start.db');
+  startData(dir, out);
+  const raw = fs.readFileSync(out, 'latin1');
+  assert.ok(!raw.includes('SecretUser') && !raw.includes('SECRET-KEY-123'));
+  assert.equal(new (require('node:sqlite').DatabaseSync)(file).prepare('SELECT COUNT(*) c FROM orders').get().c, 1);
+  db = openDb(out);
+  const n = (t) => db.prepare(`SELECT COUNT(*) c FROM ${t}`).get().c;
+  assert.deepEqual(['users', 'orders', 'order_items', 'audit_log', 'reviews', 'assets', 'products', 'recipes'].map(n), [0, 0, 0, 0, 0, 1, 1, 1]);
+  const again = createApi(db, { save: () => 'x.jpg', read: () => null });
+  assert.deepEqual([again.call('status').needsSetup, again.call('status').needsOpening], [true, true]);
+  db.close();
+});
