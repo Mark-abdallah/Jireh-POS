@@ -20,8 +20,12 @@ export function sameNet(a, b) {
   return net(a) === net(b);
 }
 
+export { Activation } from './activation.mjs';
+
 export default {
   async fetch(request, env) {
+    // طلبات تفعيل الأجهزة الجديدة، وردود Telegram عليها
+    if (/^\/a\/(ask|telegram)$/.test(new URL(request.url).pathname)) return env.ACTIVATION.get(env.ACTIVATION.idFromName('all')).fetch(request);
     const [, kind, id] = new URL(request.url).pathname.match(/^\/(host|c|g)\/([a-f0-9]{32})$/) || [];
     // g: الزبون من كود الترابيزة، من غير كود اتصال. جهاز الكافيه بيتأكد من كود الترابيزة نفسه
     if (!kind || (kind !== 'g' && !/^[a-f0-9]{64}$/.test(bearer(request)))) return reply(404, { error: 'not found' });

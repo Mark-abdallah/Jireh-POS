@@ -34,4 +34,4 @@ function createStore(dir, safe) {
   }
   return { read, save, seal, open, host, setHost: (values) => { host(); save({ host: { ...read().host, ...values } }); } };
 }
-module.exports = { createStore };
+module.exports = { createStore, RELAY };

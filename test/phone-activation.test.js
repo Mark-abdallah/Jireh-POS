@@ -1,0 +1,123 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const license = require('../electron/license');
+const { askPhone } = require('../electron/phone-activation');
+const { setup, readKey } = require('../tools/phone-setup');
+
+const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+const pub = publicKey.export({ type: 'spki', format: 'pem' });
+const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
+const machine = 'AAAA-1111-BBBB-2222';
+const ids = { hw: 'AAAA1111', mg: 'BBBB2222' };
+
+// الوسيط الحقيقي، وTelegram متقلد
+async function start(t, extra = {}) {
+  const { default: worker, Activation } = await import('../relay/worker.mjs');
+  const data = new Map();
+  const storage = { get: async (k) => data.get(k), put: async (o) => { for (const [k, v] of Object.entries(o)) data.set(k, v); }, delete: async (k) => data.delete(k) };
+  const env = { BOT_TOKEN: 'T', OWNER_ID: '7', HOOK_SECRET: 'hook', LICENSE_KEY: pem, ...extra };
+  const room = new Activation({ storage }, env);
+  env.ACTIVATION = { idFromName: (n) => n, get: () => room };
+  const sent = [];
+  const phone = { down: false };
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, o) => {
+    if (phone.down) throw new Error('down');
+    sent.push({ method: String(url).split('/').at(-1), ...JSON.parse(o.body) });
+    return new Response('{"ok":true}');
+  };
+  t.after(() => { globalThis.fetch = real; });
+  let ip = '1.1.1.1';
+  const relayFetch = (url, o) => worker.fetch(new Request(url, { ...o, headers: { ...o.headers, 'CF-Connecting-IP': ip } }), env);
+  const ask = (name, m = machine) => askPhone({ relay: 'https://relay.test', machine: m, name, fetch: relayFetch });
+  const press = (choice, { from = 7, secret = 'hook', m = machine } = {}) => worker.fetch(new Request('https://relay.test/a/telegram', { method: 'POST', headers: { 'X-Telegram-Bot-Api-Secret-Token': secret }, body: JSON.stringify({ callback_query: { id: 'q', from: { id: from }, data: `${choice}:${m}`, message: { message_id: 3, chat: { id: 7 }, text: 'طلب' } } }) }), env);
+  return { ask, press, sent, phone, data, setIp: (v) => { ip = v; } };
+}
+
+test('phone: the request reaches the owner once, and approving it activates only that computer', async (t) => {
+  const { ask, press, sent } = await start(t);
+  assert.equal((await ask('')).state, 'none'); // فتح الشاشة لوحده مبيبعتش حاجة
+  assert.equal(sent.length, 0);
+  assert.equal((await ask(' كافيه\nجيره ')).state, 'waiting');
+  assert.equal((await ask('كافيه جيره')).state, 'waiting');
+  const messages = sent.filter((s) => s.method === 'sendMessage');
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].chat_id, '7');
+  assert.match(messages[0].text, /كافيه جيره[\s\S]*AAAA-1111-BBBB-2222/);
+  await press('y');
+  const { state, key } = await ask('');
+  assert.equal(state, 'approved');
+  const ok = license.verify(key, ids, { publicKey: pub });
+  assert.ok(ok.ok);
+  assert.equal(ok.shop, 'كافيه جيره');
+  assert.equal(ok.expires, null);
+  assert.ok(!license.verify(key, { hw: 'CCCC3333', mg: 'x' }, { publicKey: pub }).ok);
+  await press('n'); // زرار قديم مبيلغيش الموافقة
+  assert.equal((await ask('')).state, 'approved');
+});
+
+test('phone: nobody but the owner can approve', async (t) => {
+  const { ask, press } = await start(t);
+  await ask('x');
+  assert.equal((await press('y', { secret: 'wrong' })).status, 403);
+  await press('y', { from: 8 });
+  assert.equal((await ask('')).state, 'waiting');
+  await press('y', { m: 'CCCC-3333-DDDD-4444' }); // جهاز مطلبش
+  assert.equal((await ask('', 'CCCC-3333-DDDD-4444')).state, 'none');
+});
+
+test('phone: rejected, limits, Telegram down and a relay that is not set up', async (t) => {
+  const { ask, press, sent, phone, data, setIp } = await start(t);
+  phone.down = true;
+  await assert.rejects(ask('x'), /موصلش/);
+  phone.down = false;
+  assert.equal((await ask('')).state, 'none'); // ممكن يتبعت تاني
+  await ask('x');
+  await press('n');
+  assert.equal((await ask('x')).state, 'rejected');
+  data.get(`m:${machine}`).at -= 6 * 60000;
+  assert.equal((await ask('x')).state, 'waiting');
+  assert.equal(sent.filter((s) => s.method === 'sendMessage').length, 2);
+  for (const n of [1, 2]) await ask('x', `AAAA-1111-BBBB-000${n}`);
+  await assert.rejects(ask('x', 'AAAA-1111-BBBB-0009'), /طلبات كتير/);
+  setIp('2.2.2.2');
+  assert.equal((await ask('x', 'AAAA-1111-BBBB-0009')).state, 'waiting');
+  await assert.rejects(ask('x', '0000-0000-0000-0000'), /موصلش/);
+  const bare = await start(t, { LICENSE_KEY: '' });
+  await assert.rejects(bare.ask('x'), /موصلش/);
+  await assert.rejects(askPhone({ relay: 'https://relay.test', machine, fetch: async () => { throw new Error('net'); } }), /مفيش نت/);
+});
+
+test('phone setup: links only the person holding the code, then publishes, saves secrets and connects the bot', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'phone-'));
+  const file = path.join(dir, 'private.pem');
+  assert.throws(() => readKey(file, pub), /مش موجود/);
+  fs.writeFileSync(file, pem);
+  const licenseKey = readKey(file, pub);
+  assert.throws(() => readKey(file), /مش بتاع/); // مفتاح تاني غير بتاع البرنامج
+  const steps = [];
+  let link = '';
+  const fetch = async (url, o) => {
+    const method = url.split('/').at(-1);
+    const values = JSON.parse(o.body);
+    steps.push([method, values]);
+    const from = (id, text) => ({ update_id: id, message: { text, chat: { type: 'private' }, from: { id } } });
+    const result = method === 'getMe' ? { username: 'jireh_bot' } : method === 'getUpdates' ? [from(1, '/start'), from(2, '/start wrong'), from(9, `/start ${link.split('=')[1]}`)] : true;
+    return new Response(JSON.stringify({ ok: true, result }));
+  };
+  const secrets = {};
+  await setup({ token: 'T', licenseKey, relay: 'https://relay.test', fetch, say() {}, open: (l) => { link = l; }, publish: () => steps.push(['publish']), secret: (k, v) => { secrets[k] = v; } });
+  assert.equal(secrets.OWNER_ID, '9');
+  assert.equal(secrets.LICENSE_KEY, licenseKey);
+  const names = steps.map((s) => s[0]);
+  assert.ok(names.indexOf('publish') < names.indexOf('setWebhook'));
+  const hook = steps.find((s) => s[0] === 'setWebhook')[1];
+  assert.equal(hook.url, 'https://relay.test/a/telegram');
+  assert.equal(hook.secret_token, secrets.HOOK_SECRET);
+  const { signLicense } = await import('../relay/activation.mjs');
+  assert.ok(license.verify(await signLicense({ v: 1, shop: 'x', machine }, secrets.LICENSE_KEY), ids, { publicKey: pub }).ok);
+});

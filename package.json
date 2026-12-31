@@ -13,7 +13,8 @@
     "dist": "vite build && electron-builder --win nsis",
     "start-data": "node scripts/start-data.js",
     "license": "node tools/license.js",
-    "codes": "electron tools/codes.js"
+    "codes": "electron tools/codes.js",
+    "phone-setup": "node tools/phone-setup.js"
   },
   "build": {
     "appId": "com.jireh.pos",

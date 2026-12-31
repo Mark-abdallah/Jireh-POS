@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, Menu, shell, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell, safeStorage, net } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { openDb } = require('./db');
@@ -10,7 +10,8 @@ const os = require('node:os');
 const { createServer, createGate } = require('./server');
 const { openTunnel } = require('./tunnel');
 const { createRemote, makeCode, readCode } = require('./remote');
-const { createStore } = require('./connection');
+const { createStore, RELAY } = require('./connection');
+const { askPhone } = require('./phone-activation');
 const cloud = require('./cloud-copy');
 const restore = require('./restore');
 const { explain } = require('./errors');
@@ -571,15 +572,30 @@ const NATIVE_LOG = {
 // الشاشة وقفت شوية وكملت: بتبلغ عن نفسها
 ipcMain.on('slow', (_event, details) => problems?.write('الشاشة وقفت', details));
 
+// الكود المكتوب باليد والموافقة من الموبايل ممكن ييجوا مع بعض: واحد بس اللي بيفتح البرنامج
+let unlocking = false;
+async function unlock(key) {
+  if (unlocking) refuse('البرنامج بيتفعّل دلوقتي');
+  unlocking = true;
+  try {
+    licensed = await license.activate(app.getPath('userData'), key);
+    locked = null;
+    await launch();
+    setTimeout(showApp, 1500);
+  } finally { unlocking = false; }
+}
+
 ipcMain.handle('api', async (_event, name, args) => {
   try {
     if (locked) {
       if (name === 'licenseStatus') return { data: locked };
+      if (name === 'askPhone') {
+        const { state, key } = await askPhone({ relay: process.env.JIREH_RELAY || RELAY, machine: locked.machineCode, name: String(args?.name || ''), fetch: net.fetch });
+        if (state === 'approved' && locked) await unlock(key);
+        return { data: { state } };
+      }
       if (name !== 'activate') refuse('البرنامج محتاج تفعيل');
-      licensed = await license.activate(app.getPath('userData'), args?.key || '');
-      locked = null;
-      await launch();
-      setTimeout(showApp, 1500);
+      await unlock(args?.key || '');
       return { data: true };
     }
     if (Object.hasOwn(device, name)) return { data: await device[name](args || {}) };

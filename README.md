@@ -18,7 +18,7 @@ Everything the program needs is inside the installer, including Node.js. There i
 
 1. Download and open `JirehPOS-Setup.exe`. It installs by itself and adds a desktop shortcut.
 2. The installer is not code-signed yet, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**, only if you downloaded it from this page.
-3. The program shows a **machine code**. Send it to whoever gave you the program, and enter the activation code they send back. Each activation code works on one computer only.
+3. Write the shop's name and press **Send activation request**. The program opens by itself once whoever gave you the program approves. Without internet, send them the **machine code** on the screen and enter the activation code they send back. Each activation works on one computer only.
 4. Choose **This is the café's main PC**, then create the accountant password.
 
 Phones and tablets need no installation or code. They open from the QR codes the program prints.
@@ -35,7 +35,7 @@ Phones and tablets need no installation or code. They open from the QR codes the
 
 1. حمل ملف `JirehPOS-Setup.exe` وافتحه. هيتسطب لوحده ويحط ايقونة على سطح المكتب.
 2. ممكن ويندوز يظهر رسالة «Windows protected your PC» لان الملف لسه من غير توقيع رقمي. دوس **More info** وبعدها **Run anyway**، بس لو محمله من الصفحة دي.
-3. البرنامج هيعرض **كود الجهاز**. ابعته للي اداك البرنامج، واكتب كود التفعيل اللي هيبعتهولك. كل كود بيشتغل على جهاز واحد بس.
+3. اكتب اسم المحل ودوس **ابعت طلب التفعيل**. البرنامج هيفتح لوحده اول ما اللي اداك البرنامج يوافق. لو مفيش نت، ابعتله **كود الجهاز** اللي على الشاشة واكتب كود التفعيل اللي هيبعتهولك. كل تفعيل بيشتغل على جهاز واحد بس.
 4. اختار **ده جهاز الكافيه الاساسي**، واعمل باسورد المحاسب.
 
 الموبايل والتابلت مش محتاجين تسطيب ولا كود، بيفتحوا من اكواد QR اللي البرنامج بيطبعها.
