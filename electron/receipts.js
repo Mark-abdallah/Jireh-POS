@@ -134,13 +134,23 @@ ${s.note ? `<h2>ملاحظات</h2><div>${esc(s.note)}</div>` : ''}
 </body></html>`;
 }
 
-// بادجات الكيو آر على A4
+// بادجات الكيو آر على A4: اللوجو بألوانه، والاسم أبيض على شريط بلون اللوجو وبعرض الكود. من غير إطار علشان القص يبقى سهل
+const LOGO_COLOR = `data:image/png;base64,${fs.readFileSync(path.join(__dirname, 'logo-color.png')).toString('base64')}`;
 function qrSheet(cards, settings) {
-  const card = (c) => `<div class="card"><img class="logo" src="${LOGO}" alt=""><h2>${esc(c.title)}</h2><h3 dir="ltr" lang="en">${esc(c.titleEn)}</h3><img class="qr" src="${c.img}" alt=""><p>${esc(c.hint)}</p><p dir="ltr" lang="en">${esc(c.hintEn)}</p></div>`;
+  // الترابيزة: سطر واحد والرقم مرة واحدة في النص. الباقي: عربي وتحته إنجليزي
+  const name = (c) => (c.number ? `<div class="name table"><b>ترابيزة</b><strong>${esc(c.number)}</strong><b lang="en">Table</b></div>`
+    : `<div class="name"><b>${esc(c.title)}</b><small dir="ltr" lang="en">${esc(c.titleEn)}</small></div>`);
+  const card = (c) => `<div class="card"><div class="logo"></div>${name(c)}<img class="qr" src="${c.img}" alt=""><p>${esc(c.hint)}</p><p class="en" dir="ltr" lang="en">${esc(c.hintEn)}</p></div>`;
   return `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>
-@page{size:A4;margin:8mm}body{margin:0;font-family:Tahoma,Arial,sans-serif;display:grid;grid-template-columns:1fr 1fr;gap:5mm}
-.card{border:1.5px dashed #000;border-radius:4mm;text-align:center;padding:3mm;height:88mm;box-sizing:border-box;break-inside:avoid}
-.logo{height:13mm}.qr{width:45mm;height:45mm}h2{margin:.5mm 0 0;font-size:18px;line-height:1.2}h3{margin:0 0 1mm;font-size:16px;line-height:1.2}p{margin:.8mm 0;font-size:12.5px}
+@page{size:A4;margin:8mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#3a2a1f;display:grid;grid-template-columns:1fr 1fr;gap:5mm}
+.card{text-align:center;padding:1mm 3mm;height:90mm;break-inside:avoid;overflow:hidden}
+.logo{height:18.5mm;background:url(${LOGO_COLOR}) center/contain no-repeat}
+.name{width:42mm;height:10mm;margin:2.5mm auto 3mm;background:#a03a20;color:#fff;border-radius:2.5mm;display:flex;flex-direction:column;justify-content:center;align-items:center;line-height:1.15}
+.name b{font-size:14px;font-weight:600}.name small{font-size:10.5px;letter-spacing:.3px}
+.table{flex-direction:row;gap:3mm}.table b{font-size:15px;flex:1}.table b:first-child{text-align:end}.table b:last-child{text-align:start}.table strong{font-size:25px;font-weight:700;line-height:1}
+.qr{display:block;width:42mm;height:42mm;margin:0 auto 2.5mm}
+p{margin:0;font-size:12px;line-height:1.35}.en{font-size:11px;color:#7a6658}
 </style><body>${cards.map(card).join('')}</body></html>`;
 }
 

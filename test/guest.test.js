@@ -198,3 +198,14 @@ test('asking for the bill alerts the cashier and opens a review tied to that ord
   api.call('saveReviewTopics', { on: false, topics: [] });
   assert.match((await ask('sendReview', { ...review, comment: 'x' })).error, /مقفول/);
 });
+
+test('the table cards sheet: coloured logo once, table number once, no outer frame to cut around', () => {
+  const { qrSheet } = require('../electron/receipts');
+  const card = { number: 12, title: 'ترابيزة 12', titleEn: 'Table 12', hint: 'ا', hintEn: 'b', img: 'data:image/png;base64,x' };
+  const html = qrSheet([card, { ...card, number: undefined, title: 'اطلب تيك أواي', titleEn: 'Order takeaway' }], {});
+  assert.equal(html.match(/data:image\/png;base64,iVBOR/g).length, 1);
+  assert.equal(html.match(/>12</g).length, 1);
+  assert.match(html, /Order takeaway/);
+  assert.match(html, /print-color-adjust:exact/);
+  assert.doesNotMatch(html.match(/\.card\{[^}]*\}/)[0], /border/);
+});
