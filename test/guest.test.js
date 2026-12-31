@@ -202,7 +202,7 @@ test('asking for the bill alerts the cashier and opens a review tied to that ord
 test('coloured table codes scan the same as black ones, and the sheet carries the coloured logo once', async () => {
   const QRCode = require('qrcode');
   const { PNG } = require('pngjs');
-  const { qrSheet, qrColor } = require('../electron/receipts');
+  const { qrSheet, QR_COLOR } = require('../electron/receipts');
   const url = 'https://jireh-relay.jireh-pos.workers.dev/?t=12&k=440c273475c6&c=0123456789abcdef0123456789abcdef';
   // الموبايل بيقرا الكود رمادي: نحوله ونقارنه بالأسود
   const bits = async (dark) => {
@@ -210,7 +210,7 @@ test('coloured table codes scan the same as black ones, and the sheet carries th
     return Array.from({ length: data.length / 4 }, (_, i) => (0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2] < 100 ? 1 : 0)).join('');
   };
   const black = await bits('#000000');
-  for (let i = 0; i < 6; i++) assert.ok(await bits(qrColor(i).dark) === black, qrColor(i).dark);
+  assert.ok(await bits(QR_COLOR) === black);
   const card = { title: 'ترابيزة 1', titleEn: 'Table 1', hint: 'ا', hintEn: 'b', img: 'data:image/png;base64,x' };
   const html = qrSheet([card, card, card], {});
   assert.equal(html.match(/data:image\/png;base64,iVBOR/g).length, 1);

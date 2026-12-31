@@ -134,26 +134,22 @@ ${s.note ? `<h2>ملاحظات</h2><div>${esc(s.note)}</div>` : ''}
 </body></html>`;
 }
 
-// بادجات الكيو آر على A4: كل بادج بلون، ومربعات الكود غامقة على أبيض علشان أي موبايل يقراها
+// بادجات الكيو آر على A4: كلها بألوان اللوجو، ومربعات الكود غامقة على أبيض علشان أي موبايل يقراها
 const LOGO_COLOR = `data:image/png;base64,${fs.readFileSync(path.join(__dirname, 'logo-color.png')).toString('base64')}`;
-const QR_COLORS = [['#8f2f1c', '#fdeee6'], ['#2f5d1e', '#eef6e4'], ['#8a4300', '#fff3dc'], ['#0b5a63', '#e3f5f4'], ['#8a1f55', '#fdeaf3'], ['#24478f', '#e8effc']];
-const qrColor = (i) => { const [dark, soft] = QR_COLORS[i % QR_COLORS.length]; return { dark, soft }; };
+const QR_COLOR = '#a03a20'; // نفس لون كلمة Jireh في اللوجو
 function qrSheet(cards, settings) {
-  const card = (c, i) => {
-    const { dark, soft } = c.color || qrColor(i);
-    return `<div class="card" style="--c:${dark};--s:${soft}"><div class="logo"></div><div class="name"><h2>${esc(c.title)}</h2><h3 dir="ltr" lang="en">${esc(c.titleEn)}</h3></div><img class="qr" src="${c.img}" alt=""><p>${esc(c.hint)}</p><p dir="ltr" lang="en">${esc(c.hintEn)}</p><div class="dots"><i></i><i></i><i></i><i></i><i></i></div></div>`;
-  };
+  const card = (c) => `<div class="card"><div class="logo"></div><div class="name"><h2>${esc(c.title)}</h2><h3 dir="ltr" lang="en">${esc(c.titleEn)}</h3></div><img class="qr" src="${c.img}" alt=""><p>${esc(c.hint)}</p><p dir="ltr" lang="en">${esc(c.hintEn)}</p><div class="dots"><i></i><i></i><i></i><i></i><i></i></div></div>`;
   return `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>
 @page{size:A4;margin:8mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{margin:0;font-family:Tahoma,Arial,sans-serif;color:#3a2a1f;display:grid;grid-template-columns:1fr 1fr;gap:5mm}
-.card{border:1.2mm solid var(--c);border-radius:6mm;background:var(--s);text-align:center;padding:2mm 3mm;height:89mm;break-inside:avoid;overflow:hidden}
+.card{border:1.2mm solid ${QR_COLOR};border-radius:6mm;background:#fffdf8;text-align:center;padding:2mm 3mm;height:89mm;break-inside:avoid;overflow:hidden}
 .logo{height:17mm;background:url(${LOGO_COLOR}) center/contain no-repeat}
-.name{display:flex;justify-content:center;align-items:baseline;gap:3mm;background:var(--c);color:#fff;border-radius:5mm;padding:1mm 4mm;margin:1mm auto 1.5mm;width:max-content;max-width:100%}
-h2,h3{margin:0;line-height:1.25}h2{font-size:18px}h3{font-size:14px}
-.qr{display:block;width:43mm;height:43mm;margin:0 auto;background:#fff;border:.8mm solid var(--c);border-radius:3mm;padding:1mm}
+.name{display:flex;justify-content:center;align-items:baseline;gap:2mm;color:${QR_COLOR};margin:1mm auto 1.5mm;width:max-content;max-width:100%}
+h2,h3{margin:0;line-height:1.25}h2,h3{font-size:20px;font-weight:700}
+.qr{display:block;width:43mm;height:43mm;margin:0 auto;background:#fff;border:.5mm solid ${QR_COLOR};border-radius:3mm;padding:1mm}
 p{margin:.8mm 0 0;font-size:12px;line-height:1.25}
 .dots{display:flex;justify-content:center;gap:2mm;margin-top:1.2mm}.dots i{width:2.2mm;height:2.2mm;border-radius:50%;background:#e98a15}
-.dots i:nth-child(1),.dots i:nth-child(5){background:#5e7d32}.dots i:nth-child(3){background:#b14426}
+.dots i:nth-child(1),.dots i:nth-child(5){background:#5e7d32}.dots i:nth-child(3){background:${QR_COLOR}}
 </style><body>${cards.map(card).join('')}</body></html>`;
 }
 
@@ -254,4 +250,4 @@ ${doc.kpis?.length ? `<hr><table>${doc.kpis.map(([l, v]) => line(esc(l), v)).joi
 ${doc.tables.map(table).join('')}<hr>`, settings, dir);
 }
 
-module.exports = { reportA4, reportSlip, daySlip, kitchen, customer, booking, shift, salary, rent, daily, qrSheet, qrColor };
+module.exports = { reportA4, reportSlip, daySlip, kitchen, customer, booking, shift, salary, rent, daily, qrSheet, QR_COLOR };
