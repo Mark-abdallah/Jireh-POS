@@ -48,6 +48,8 @@ function OptionsModal({ product, menu, onAdd, onClose }) {
   const none = menu.levels?.find((l) => l.id === level)?.none;
   const sweet = none ? null : sweetenerId; // السادة ملهاش نوع ولا فرق سعر
   const [note, setNote] = useState('');
+  // اللبن أو التحلية اللي اختارهم بيتبدلوا في المكونات
+  const parts = [...new Set((product.parts || []).filter((id) => !(none && id === product.sweet?.id)).map((id) => (milkId && id === menu.milkBase ? milkId : sweet && id === product.sweet?.id ? sweet : id)))].map((id) => menu.parts[id]).filter(Boolean);
   const chips = (label, list, value, set) => (
     <div>
       <h3>{label}</h3>
@@ -58,6 +60,7 @@ function OptionsModal({ product, menu, onAdd, onClose }) {
   );
   return (
     <Modal title={product.name} onClose={onClose}>
+      <div className="parts-box"><h3>المكونات</h3><p>{parts.length ? parts.map((x) => (lang === 'en' && x.nameEn) || x.name).join(lang === 'en' ? ', ' : '، ') : 'لسه مفيش مكونات مكتوبة في وصفته'}</p></div>
       {product.hasMilk && chips('اللبن', [{ id: null, name: 'كامل الدسم' }, ...menu.milks.filter((m) => m.name !== 'لبن كامل الدسم')], milkId, setMilk)}
       {product.sweet && !!menu.levels?.length && (
         <div>
@@ -67,7 +70,7 @@ function OptionsModal({ product, menu, onAdd, onClose }) {
       )}
       {product.sweet && !none && menu.sweeteners.length > 1 && chips('نوع التحلية', [{ id: null, name: product.sweet.name }, ...menu.sweeteners.filter((s) => s.id !== product.sweet.id)], sweetenerId, setSweetener)}
       <Field label="ملاحظة للمطبخ" value={note} onChange={(e) => setNote(e.target.value)} />
-      <button className="primary" onClick={() => onAdd({ milkId, sweetenerId: sweet, sweetLevel: level, note: note.trim() || null })}>إضافة — {fmt(priceOf(milkId, sweet))} ج</button>
+      <button className="primary big" autoFocus onClick={() => onAdd({ milkId, sweetenerId: sweet, sweetLevel: level, note: note.trim() || null })}>{`اطلب — ${fmt(priceOf(milkId, sweet))} ج`}</button>
     </Modal>
   );
 }
@@ -300,7 +303,7 @@ export default function Pos() {
     setOrder(await call('addItem', { orderId: order.id, productId, ...options }));
     setPicking(null);
   });
-  const pick = (p) => (p.hasMilk || p.sweet ? setPicking(p) : add(p.id, {}));
+  const pick = (p) => (menu.showParts || p.hasMilk || p.sweet ? setPicking(p) : add(p.id, {}));
 
   const changeQty = async (item, qty) => {
     let reason;

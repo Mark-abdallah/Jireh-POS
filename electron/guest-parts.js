@@ -12,13 +12,14 @@ module.exports = ({ db, all, get, run, log, fail, tx, names, BASE_MILK }) => {
   };
 
   // parts: الأسماء بالرقم، وof: أرقام مكونات كل منتج بترتيب وصفته
-  const forGuest = (products) => {
-    if (!on()) return { parts: {}, of: () => [], milkBase: null };
-    const shown = new Map(list().filter((i) => i.show).map((i) => [i.id, { name: i.guestName || i.name, nameEn: i.guestNameEn || i.autoEn }]));
+  // staff: للكاشير — باسم الخامة الأصلي، وبتظهر حتى لو مقفولة عند الزبون
+  const forGuest = (products, staff = false) => {
+    if (!staff && !on()) return { parts: {}, of: () => [], milkBase: null };
+    const shown = new Map(list().filter((i) => i.show).map((i) => [i.id, { name: (!staff && i.guestName) || i.name, nameEn: i.guestNameEn || i.autoEn }]));
     const lines = new Map();
     for (const r of all('SELECT product_id, ingredient_id FROM recipes ORDER BY rowid')) if (shown.has(r.ingredient_id)) lines.set(r.product_id, [...new Set([...(lines.get(r.product_id) || []), r.ingredient_id])]);
     // «بان كيك: بان كيك» مش معلومة
-    for (const p of products) { const ids = lines.get(p.id); if (ids?.length === 1 && flat(shown.get(ids[0]).name) === flat(p.name)) lines.delete(p.id); }
+    if (!staff) for (const p of products) { const ids = lines.get(p.id); if (ids?.length === 1 && flat(shown.get(ids[0]).name) === flat(p.name)) lines.delete(p.id); }
     return { parts: Object.fromEntries(shown), of: (id) => lines.get(id) || [], milkBase: get('SELECT id FROM ingredients WHERE name=?', BASE_MILK)?.id ?? null };
   };
 

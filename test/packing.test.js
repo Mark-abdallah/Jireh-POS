@@ -226,3 +226,12 @@ test('the chef edits recipes, batches and packaging, and nothing about prices or
   chef.call('login', { name: 'شيف', pin: '1234' });
   assert.throws(() => chef.call('kitchenData'), /مسموح|مقفولة/);
 });
+
+test('the cashier sees each product ingredients before adding it, without cups, and it can be turned off', () => {
+  const { api } = setup();
+  const menu = api.call('menu');
+  assert.equal(menu.showParts, true);
+  assert.deepEqual(menu.products.find((p) => p.id === 1).parts.map((id) => menu.parts[id].name), ['بن']);
+  api.call('saveSettings', { posParts: '0' });
+  assert.equal(api.call('menu').showParts, false);
+});

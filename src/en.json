@@ -2702,5 +2702,9 @@
   "اسأل الكاشير": "Please ask the cashier",
   "شيف": "Chef",
   "شيف — الوصفات والتحضيرات والتغليف": "Chef: recipes, preparations and packaging",
-  "شغل الشيف: الوصفات والتحضيرات والطبخات والتغليف، من غير أسعار البيع": "Chef's work: recipes, preparations, batches and packaging, without selling prices"
+  "شغل الشيف: الوصفات والتحضيرات والطبخات والتغليف، من غير أسعار البيع": "Chef's work: recipes, preparations, batches and packaging, without selling prices",
+  "اطلب — {0} ج": "Order — {0} EGP",
+  "لسه مفيش مكونات مكتوبة في وصفته": "No ingredients in its recipe yet",
+  "المكونات تظهر للكاشير قبل ما يضيف أي منتج": "Show ingredients to the cashier before adding any product",
+  "المكونات تظهر للكاشير قبل الإضافة": "Ingredients shown to the cashier before adding"
 }

@@ -315,6 +315,11 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     pickSugar,
     sweet,
     partsHandlers: guestParts.handlers,
+    staffMenu: () => {
+      const menu = menuData();
+      const { parts, of, milkBase } = guestParts.forGuest(menu.products, true);
+      return { ...menu, parts, milkBase, products: menu.products.map((p) => ({ ...p, parts: of(p.id) })) };
+    },
     names,
     menuData,
     pending,
