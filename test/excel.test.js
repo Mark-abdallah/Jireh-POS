@@ -1,10 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const ExcelJS = require('exceljs');
 const { openDb } = require('../electron/db');
-const { importWorkbook } = require('../electron/excel');
+const { importWorkbook, importPreps } = require('../electron/excel');
 
 test('imports the sheet layout (title rows above headers, formula cells)', async () => {
   const wb = new ExcelJS.Workbook();
@@ -22,6 +23,30 @@ test('imports the sheet layout (title rows above headers, formula cells)', async
   assert.deepEqual(result, { products: 1, ingredients: 1, recipeLines: 1, missing: ['مش موجودة'] });
   assert.equal(db.prepare('SELECT price FROM products').get().price, 100);
   assert.equal(db.prepare('SELECT unit_cost FROM ingredients').get().unit_cost, 0.035);
+});
+
+test('a new computer has its packaging on the first opening, and the second opening changes nothing', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'first-'));
+  const file = path.join(dir, 'a.db');
+  const menu = path.join(__dirname, '..', 'seed', 'data.xlsx');
+  let db = openDb(file);
+  t.after(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const groups = () => db.prepare('SELECT g.name AS grp, i.name, p.qty, p.once, p.dine FROM pack_group_items p JOIN pack_groups g ON g.id=p.group_id JOIN ingredients i ON i.id=p.ingredient_id ORDER BY p.rowid').all().map((r) => [r.grp, r.name, r.qty, r.once, r.dine]);
+  const state = () => ['ingredients', 'products', 'settings', 'pack_groups', 'pack_group_items'].map((name) => JSON.stringify(db.prepare(`SELECT * FROM ${name}`).all()));
+  assert.deepEqual(groups(), []);
+  await importWorkbook(db, menu);
+  await importPreps(db, menu);
+  // كيس واحد لكل مشروبات الأوردر، وكيس لكل قطعة حلويات، والكفر بس اللي للصالة
+  assert.deepEqual(groups(), [['المشروبات', 'كب هولدر', 1, 0, 0], ['المشروبات', 'كيس تغليف', 1, 1, 0], ['الحلويات', 'طبق تغليف', 1, 0, 0], ['الحلويات', 'كفر', 1, 0, 1], ['الحلويات', 'كيس تغليف', 1, 0, 0]]);
+  assert.ok(db.prepare("SELECT COUNT(*) AS n FROM products WHERE pack_group=(SELECT id FROM pack_groups WHERE name='الحلويات')").get().n > 0);
+  const first = state();
+  db.close(); db = openDb(file);
+  assert.deepEqual(state(), first);
+  // اللي صاحب الكافيه مسحه مبيرجعش مع استيراد جديد
+  db.exec("DELETE FROM pack_group_items; DELETE FROM pack_groups; DELETE FROM ingredients WHERE name='كب هولدر'");
+  await importWorkbook(db, menu);
+  assert.deepEqual(groups(), []);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM ingredients WHERE name='كب هولدر'").get().n, 0);
 });
 
 test('stock count sheet: export, fill the actual column, read it back', async () => {

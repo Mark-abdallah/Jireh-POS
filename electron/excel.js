@@ -1,7 +1,7 @@
 // استيراد بيانات الشيت (xlsx) وتصدير التقارير
 // مكتبة الإكسيل تقيلة في الفتح، فبتتحمل أول ما حد يحتاجها بس
 const workbook = () => new (require('exceljs').Workbook)();
-const { tx } = require('./db');
+const { tx, readyPacking } = require('./db');
 
 const { simple } = require('./plain-text');
 // كل ملف بيطلع من البرنامج: نفس كلام الشاشة، من غير همزات
@@ -101,6 +101,7 @@ async function importWorkbook(db, file) {
       }
     }
 
+    readyPacking(db);
     return { products: products.length, ingredients: ingredients.length, recipeLines: lines, missing: [...missing] };
   });
 }

@@ -116,6 +116,9 @@ test('takeaway packs itself by product type, a table takes none of it, and packi
   const used = () => Object.fromEntries(db.prepare("SELECT name, 100-stock AS n FROM ingredients WHERE id<>1 AND stock<>100").all().map((r) => [r.name, r.n]));
   const make = (type, tableNo) => { const o = api.call('newOrder', { type, tableNo }); for (const p of [2, 1, 1, 1, 3, 4]) api.call('addItem', { orderId: o.id, productId: p }); return o.id; };
   const all = { 'كوب بارد مقاس 16': 1, 'كوب ساخن مقاس 8': 3, 'كب هولدر': 4, 'كيس تغليف': 6, 'طبق تغليف': 2, 'كفر': 2 };
+  // الجاهز: كيس واحد لكل المشروبات، وكيس لكل قطعة حلويات
+  assert.equal(api.call('order', { id: make('تيك أواي') }).auto_pack.find((p) => p.name === 'كيس تغليف').qty, 1 + 2);
+  db.exec('UPDATE pack_group_items SET once=0'); // باقي الاختبار: كافيه بيحط كيس لكل كوباية
   const away = make('تيك أواي');
   assert.deepEqual(Object.fromEntries(api.call('order', { id: away }).auto_pack.map((p) => [p.name, p.qty])), all);
   const ticket = api.call('sendKitchen', { orderId: away }).items;

@@ -76,6 +76,27 @@ const DEFAULT_EXPENSES = [
   ['مناديل وتغليف', 'متغير'], ['أخرى', 'متغير'],
 ];
 
+// خامات التغليف الناقصة بتتضاف مرة واحدة للكافيه اللي عنده خامات، ولو اتمسحت مبترجعش
+// بتتنادى مع فتح الداتا ومع استيراد المنيو، علشان الجهاز الجديد يبقى عنده التغليف من أول تشغيل
+function readyPacking(db) {
+  const packs = Number(db.prepare("SELECT value FROM settings WHERE key='packingReady'").get()?.value) || 0;
+  if (packs < 2 && db.prepare('SELECT 1 FROM ingredients LIMIT 1').get()) {
+    for (const name of [...(packs ? [] : ['طبق تغليف', 'كفر']), 'كب هولدر', 'كيس تغليف']) db.prepare("INSERT OR IGNORE INTO ingredients (name, unit) VALUES (?,'قطعة')").run(name);
+    // تغليف التيك أواي التلقائي: كل كوباية = كب هولدر، والأوردر كله كيس واحد، وكل حلويات = طبق وكفر وكيس. الصالة بطبق وكوباية داخلية، والكفر بس اللي بيتصرف فيها
+    if (!db.prepare('SELECT 1 FROM pack_groups LIMIT 1').get()) {
+      const group = (name, cups, items) => {
+        const id = Number(db.prepare('INSERT INTO pack_groups (name, cups) VALUES (?,?)').run(name, cups).lastInsertRowid);
+        for (const item of items) db.prepare('INSERT INTO pack_group_items (group_id, ingredient_id, qty, once, dine) SELECT ?, id, 1, ?, ? FROM ingredients WHERE name=?').run(id, cups && item === 'كيس تغليف' ? 1 : 0, item === 'كفر' ? 1 : 0, item);
+        return id;
+      };
+      group('المشروبات', 1, ['كب هولدر', 'كيس تغليف']);
+      const sweets = group('الحلويات', 0, ['طبق تغليف', 'كفر', 'كيس تغليف']);
+      for (const word of ['حلو', 'سينابون', 'وافل', 'كيك', 'دونات', 'كرواسون']) db.prepare('UPDATE products SET pack_group=? WHERE category LIKE ?').run(sweets, `%${word}%`);
+    }
+    db.exec("INSERT INTO settings VALUES ('packingReady','2') ON CONFLICT(key) DO UPDATE SET value='2'");
+  }
+}
+
 function openDb(file) {
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;');
@@ -106,23 +127,7 @@ function openDb(file) {
     const level = db.prepare('INSERT INTO sweet_levels (name, name_en, ratio, base, sort) VALUES (?,?,?,?,?)');
     for (const row of [['سادة', 'No sugar', 0, 0, 1], ['مظبوط', 'Medium', 1, 1, 2], ['زيادة', 'Sweet', 1.5, 0, 3], ['فوق الزيادة', 'Extra sweet', 2, 0, 4]]) level.run(...row);
   }
-  // خامات التغليف الناقصة بتتضاف مرة واحدة للكافيه اللي عنده خامات، ولو اتمسحت مبترجعش
-  const packs = Number(db.prepare("SELECT value FROM settings WHERE key='packingReady'").get()?.value) || 0;
-  if (packs < 2 && db.prepare('SELECT 1 FROM ingredients LIMIT 1').get()) {
-    for (const name of [...(packs ? [] : ['طبق تغليف', 'كفر']), 'كب هولدر', 'كيس تغليف']) db.prepare("INSERT OR IGNORE INTO ingredients (name, unit) VALUES (?,'قطعة')").run(name);
-    // تغليف التيك أواي التلقائي: كل كوباية = كب هولدر وكيس، وكل حلويات = طبق وكفر وكيس. الصالة بطبق وكوباية داخلية، والكفر بس اللي بيتصرف فيها
-    if (!db.prepare('SELECT 1 FROM pack_groups LIMIT 1').get()) {
-      const group = (name, cups, items) => {
-        const id = Number(db.prepare('INSERT INTO pack_groups (name, cups) VALUES (?,?)').run(name, cups).lastInsertRowid);
-        for (const item of items) db.prepare('INSERT INTO pack_group_items (group_id, ingredient_id, qty, dine) SELECT ?, id, 1, ? FROM ingredients WHERE name=?').run(id, item === 'كفر' ? 1 : 0, item);
-        return id;
-      };
-      group('المشروبات', 1, ['كب هولدر', 'كيس تغليف']);
-      const sweets = group('الحلويات', 0, ['طبق تغليف', 'كفر', 'كيس تغليف']);
-      for (const word of ['حلو', 'سينابون', 'وافل', 'كيك', 'دونات', 'كرواسون']) db.prepare('UPDATE products SET pack_group=? WHERE category LIKE ?').run(sweets, `%${word}%`);
-    }
-    db.exec("INSERT INTO settings VALUES ('packingReady','2') ON CONFLICT(key) DO UPDATE SET value='2'");
-  }
+  readyPacking(db);
   if (!db.prepare('SELECT 1 FROM expense_types LIMIT 1').get()) {
     const ins = db.prepare('INSERT INTO expense_types VALUES (?, ?)');
     for (const row of DEFAULT_EXPENSES) ins.run(...row);
@@ -151,4 +156,4 @@ function tx(db, fn) {
   }
 }
 
-module.exports = { openDb, tx };
+module.exports = { openDb, tx, readyPacking };
