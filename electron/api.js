@@ -1376,7 +1376,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   })];
   const pricing = require('./pricing')({ all, get, run, log, fail, money, extras });
   Object.assign(handlers, pricing.handlers);
-  Object.assign(handlers, menu.handlers);
+  Object.assign(handlers, menu.handlers, extras.partsHandlers);
   Object.assign(handlers, require('./units')({ db, all, get, run, log, fail, tx, MILK_WHERE: extras.MILK_WHERE }));
   const hr = require('./hr')({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, hashPin, photos, user: () => user, policy });
   Object.assign(handlers, hr.handlers);

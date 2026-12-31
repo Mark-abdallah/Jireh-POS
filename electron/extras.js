@@ -146,20 +146,24 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     return c && Date.now() - c.at < 30 * 60000 ? c.lang : null;
   }
 
+  const guestParts = require('./guest-parts')({ db, all, get, run, log, fail, tx, names, BASE_MILK });
   function guestMenu({ table, key, lang }) {
     checkTable(table, key);
     noteLang(table, lang);
     const { products, milks, sweeteners } = menuData();
     const en = names();
     const order = openTable(table);
+    const { parts, of, milkBase } = guestParts.forGuest(products);
     return {
       table,
+      parts,
+      milkBase,
       milks: milks.map((m) => ({ ...m, nameEn: en[m.name] || '' })),
       sweeteners: sweeteners.map((s) => ({ ...s, nameEn: en[s.name] || '' })),
       notice: ['serviceOn', 'taxOn'].some((k) => get('SELECT value FROM settings WHERE key=?', k)?.value === '1'),
       categoryEn: Object.fromEntries(products.map((p) => [p.category, en[p.category] || ''])),
       // الزبون يشوف الأسعار بس، من غير تكلفة ولا مكونات
-      products: products.filter((p) => p.price > 0).map(({ id, name, name_en, category, shown, hasMilk, hasSugar, sweet, prices }) => ({ id, name, nameEn: name_en, category, price: shown, hasMilk, hasSugar, sweet, prices })),
+      products: products.filter((p) => p.price > 0).map(({ id, name, name_en, category, shown, hasMilk, hasSugar, sweet, prices }) => ({ id, name, nameEn: name_en, category, price: shown, hasMilk, hasSugar, sweet, prices, parts: of(id) })),
       waiting: pending().filter((r) => r.table === table).map((r) => r.id),
       mine: order ? all('SELECT name, options, qty, price FROM order_items WHERE order_id=? AND special=0 ORDER BY id', order.id) : [],
     };
@@ -297,6 +301,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     risesNow,
     MILK_WHERE,
     pickSweet,
+    partsHandlers: guestParts.handlers,
     names,
     menuData,
     pending,

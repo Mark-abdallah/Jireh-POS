@@ -4,6 +4,7 @@ import { RINGS, playRing } from '../ring';
 import UnitChange from '../UnitChange';
 import MenuOrder from '../MenuOrder';
 import Sweeteners from '../Sweeteners';
+import GuestParts from '../GuestParts';
 import { Sections, SectionNames, useSection } from '../Sections';
 import { PasswordInput, Field, Modal, call, useUi, matches, simple } from '../ui';
 
@@ -81,6 +82,7 @@ function Products() {
   const [edit, setEdit] = useState(null);
   const [arrange, setArrange] = useState(false);
   const [sweet, setSweet] = useState(null);
+  const [parts, setParts] = useState(false);
   const { section, inSection } = useSection(list);
   const load = () => run(async () => setList((await call('menuLayout')).products));
   useEffect(() => { load(); }, []);
@@ -93,6 +95,7 @@ function Products() {
         <button className="primary" onClick={() => setEdit({ name: '', category: section, price: '', active: 1 })}>+ منتج جديد</button>
         <button onClick={() => setArrange(true)}>ترتيب المنيو والأقسام</button>
         <button onClick={() => run(async () => setSweet(await call('stock')))}>أنواع التحلية</button>
+        <button onClick={() => setParts(true)}>المكونات للزبون</button>
       </div>
       <Sections list={list} section={section} />
       <table>
@@ -103,6 +106,7 @@ function Products() {
           ))}
         </tbody>
       </table>
+      {parts && <GuestParts onClose={() => setParts(false)} />}
       {sweet && <Sweeteners list={sweet} onClose={() => setSweet(null)} onDone={() => { setSweet(null); load(); }} />}
       {edit && (
         <Modal title="المنتج" onClose={() => setEdit(null)}>
