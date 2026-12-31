@@ -14,6 +14,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # زرار التحديث بيقارن الرقمين، فلازم يكونوا واحد
+      - name: Tag must match package.json
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -ne "v$version") { throw "Tag $env:GITHUB_REF_NAME does not match package.json version $version" }
       - run: npm ci --no-audit --no-fund
       - run: npm run dist -- --publish never
       - name: Publish
@@ -22,4 +28,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $hash = (Get-FileHash release/JirehPOS-Setup.exe -Algorithm SHA256).Hash.ToLower()
-          gh release create $env:GITHUB_REF_NAME release/JirehPOS-Setup.exe --title "Jireh POS $env:GITHUB_REF_NAME" --notes "Windows installer (64-bit). SHA-256: $hash"
+          # latest.yml: الملف اللي زرار التحديث بيقراه
+          gh release create $env:GITHUB_REF_NAME release/JirehPOS-Setup.exe release/JirehPOS-Setup.exe.blockmap release/latest.yml --title "Jireh POS $env:GITHUB_REF_NAME" --notes "Windows installer (64-bit). SHA-256: $hash"

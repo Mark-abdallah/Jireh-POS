@@ -38,7 +38,7 @@ function writeCopy({ db, dir, pass, day, temp }) {
     const data = encrypt(fs.readFileSync(temp), pass);
     for (const name of [LAST, `jireh-${day}.jpc`]) {
       const part = path.join(dir, `${name}.tmp`);
-      fs.writeFileSync(part, data);
+      fs.writeFileSync(part, data, { flush: true });
       fs.renameSync(part, path.join(dir, name));
     }
   } finally {

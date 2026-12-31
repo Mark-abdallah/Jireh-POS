@@ -21,6 +21,10 @@ Windows 10 or 11, 64-bit
 
 Phones and tablets need no installation or code. They open from the QR codes the program prints.
 
+**Updates:** open **Settings → Program update** and press **Download and install**. The program closes for about a minute and opens again. Data and activation stay as they are. Version 1.0.0 has no update button, so install the new version over it once from the link above.
+
+**Backups:** every day at 12:00 noon (the time can be changed) a copy is saved beside the database, and an encrypted one in a Google Drive folder if you choose one in **Settings → Remote access**.
+
 <div dir="rtl">
 
 ## التسطيب
@@ -31,6 +35,10 @@ Phones and tablets need no installation or code. They open from the QR codes the
 4. اختار **ده جهاز الكافيه الاساسي**، واعمل باسورد المحاسب.
 
 الموبايل والتابلت مش محتاجين تسطيب ولا كود، بيفتحوا من اكواد QR اللي البرنامج بيطبعها.
+
+**التحديث:** افتح **الاعدادات ← تحديث البرنامج** ودوس **نزل وسطب التحديث**. البرنامج هيقفل حوالي دقيقة ويفتح لوحده، والداتا والتفعيل بيفضلوا زي ما هم. نسخة 1.0.0 مفيهاش الزرار، فسطب النسخة الجديدة فوقها مرة واحدة من اللينك اللي فوق.
+
+**النسخ الاحتياطي:** كل يوم الساعة 12 الضهر (الساعة بتتغير من الاعدادات) بتتحفظ نسخة جنب الداتا، ونسخة مشفرة في فولدر Google Drive لو اخترته من **الاعدادات ← الدخول من بعيد**.
 
 </div>
 

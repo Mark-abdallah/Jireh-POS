@@ -1,7 +1,7 @@
 {
   "name": "jireh-pos",
   "productName": "Jireh POS",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Jireh cafe point of sale",
   "author": "Jireh",
   "private": true,
@@ -28,6 +28,11 @@
     "directories": {
       "output": "release"
     },
+    "publish": {
+      "provider": "github",
+      "owner": "Mark-abdallah",
+      "repo": "Jireh-POS"
+    },
     "win": {
       "target": "nsis"
     },
@@ -48,6 +53,7 @@
     }
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "exceljs": "^4.4.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",

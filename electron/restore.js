@@ -27,7 +27,7 @@ function list(dir) {
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir).filter((f) => /\.db$/.test(f)).map((name) => {
     const s = fs.statSync(path.join(dir, name));
-    return { name, at: s.mtimeMs, size: s.size, kind: name.startsWith('before-restore') ? 'قبل استرجاع' : name.startsWith('before-import') ? 'قبل استيراد شيت' : 'يومية' };
+    return { name, at: s.mtimeMs, size: s.size, kind: name.startsWith('before-restore') ? 'قبل استرجاع' : name.startsWith('before-import') ? 'قبل استيراد شيت' : name.startsWith('before-update') ? 'قبل تحديث' : 'يومية' };
   }).sort((a, b) => b.at - a.at);
 }
 

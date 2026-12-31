@@ -169,6 +169,7 @@ const CAFE_ONLY = ['الموبايل والتابلت', 'أكواد QR', 'الد
 // صفحات جوه شاشة بتتبع صلاحية تانية غير صلاحية الشاشة
 const SUB_FEATURE = { payroll: { 'الإيجارات': 'payroll_pay' }, recipes: { 'الأسعار والمكسب': 'recipes', 'أسعار الخامات': 'inventory', 'الجرد': 'inventory', 'هالك أخطاء': 'waste', 'هالك وتواريخ صلاحية': 'waste' } };
 const subsOf = (tab, user, mode) => (tab.id === 'settings' && ['remote', 'copy'].includes(mode) ? tab.subs.filter((s) => !CAFE_ONLY.includes(s)) : tab.subs)
+  .filter((s) => s !== 'تحديث البرنامج' || mode !== 'tablet')
   .filter((s) => { const f = SUB_FEATURE[tab.id]?.[s]; return !f || can(user, f); }).filter((s) => !user?.hidden?.includes(`${tab.id}/${s}`));
 
 function AskModal({ ask, done }) {

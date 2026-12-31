@@ -9,6 +9,7 @@ import PayMethods from './PayMethods';
 import AddonSetup from './AddonSetup';
 import SizesModal from '../Sizes';
 import Restore from './Restore';
+import Update from '../Update';
 import { PackingSetup } from '../Packing';
 import GuestParts from '../GuestParts';
 import { Sections, SectionNames, useSection } from '../Sections';
@@ -251,6 +252,29 @@ function License() {
   );
 }
 
+// نسخة كل يوم في ساعة محددة جنب ملف الداتا، والجديدة بتاخد مكان القديمة
+function DailyCopy() {
+  const { run, toast } = useUi();
+  const [info, setInfo] = useState(null);
+  const [at, setAt] = useState('');
+  const load = async () => { const i = await call('dailyCopyInfo'); setInfo(i); setAt(i.at); };
+  useEffect(() => { load().catch(() => {}); }, []);
+  if (!info) return null;
+  return (
+    <>
+      <p>وكل يوم في الساعة دي بتتحفظ نسخة جنب ملف الداتا نفسه، والجديدة بتاخد مكان القديمة. لو البرنامج مقفول وقتها بتتاخد أول ما يفتح.</p>
+      <form className="row" onSubmit={(e) => { e.preventDefault(); run(async () => { await call('saveSettings', { backupAt: at }); await load(); toast('اتحفظ'); }); }}>
+        <label>ساعة النسخة اليومية <input type="time" required value={at} onChange={(e) => setAt(e.target.value)} /></label>
+        <button disabled={!at || at === info.at}>حفظ</button>
+      </form>
+      <p><small>{info.last ? `آخر نسخة: ${new Date(info.last).toLocaleString('sv-SE').slice(0, 16)}` : 'لسه مفيش نسخة'} — <span dir="ltr" data-keep="1" style={{ overflowWrap: 'anywhere' }}>{info.file}</span></small></p>
+      {info.drive.dir ? (
+        <p><small>{info.drive.error ? <span className="warn">{`نسخة Google Drive واقفة: ${info.drive.error}`}</span> : info.drive.at ? `آخر نسخة في فولدر Google Drive: ${new Date(info.drive.at).toLocaleString('sv-SE').slice(0, 16)}` : 'نسخة Google Drive شغالة'} — <span dir="ltr" data-keep="1" style={{ overflowWrap: 'anywhere' }}>{info.drive.dir}</span></small></p>
+      ) : <p className="warn-line">النسخة لسه مش بتترفع على Google Drive. شغلها مرة واحدة من الإعدادات ← «الدخول من بعيد» ← «نسخة مشفرة على Google Drive».</p>}
+    </>
+  );
+}
+
 function Data() {
   const { run, toast } = useUi();
   const [result, setResult] = useState(null);
@@ -264,6 +288,7 @@ function Data() {
       <h3>النسخ الاحتياطي</h3>
       <p>فيه نسخة تلقائية كل يوم. احفظ نسخة على فلاشة من وقت للتاني.</p>
       <button onClick={() => run(async () => { if (await call('backup')) toast('اتحفظت النسخة'); })}>حفظ نسخة الآن</button>
+      <DailyCopy />
       <Restore />
     </div>
   );
@@ -357,9 +382,9 @@ function QrCodes() {
   );
 }
 
-const SECTIONS = { 'الدخول من بعيد': RemoteSettings, 'الهالك': WasteRules, 'الضريبة والخدمة': Taxes, 'أكواد QR': QrCodes, 'الموبايل والتابلت': Tablets, 'الإيصال والطابعات': General, 'المنتجات': Products, 'الإضافات': AddonSetup, 'أنواع اللبن': MilkTypes, 'طرق الدفع': PayMethods, 'التحلية': Sweetness, 'التغليف': PackingSetup, 'المخزن': Stock, 'المستخدمين': Users, 'البيانات': Data };
+const SECTIONS = { 'تحديث البرنامج': Update, 'الدخول من بعيد': RemoteSettings, 'الهالك': WasteRules, 'الضريبة والخدمة': Taxes, 'أكواد QR': QrCodes, 'الموبايل والتابلت': Tablets, 'الإيصال والطابعات': General, 'المنتجات': Products, 'الإضافات': AddonSetup, 'أنواع اللبن': MilkTypes, 'طرق الدفع': PayMethods, 'التحلية': Sweetness, 'التغليف': PackingSetup, 'المخزن': Stock, 'المستخدمين': Users, 'البيانات': Data };
 
-export const SUBS = ['الإيصال والطابعات', 'طرق الدفع', 'الضريبة والخدمة', 'الهالك', 'المنتجات', 'الإضافات', 'أنواع اللبن', 'التحلية', 'التغليف', 'المخزن', 'المستخدمين', 'الموبايل والتابلت', 'أكواد QR', 'الدخول من بعيد', 'البيانات'];
+export const SUBS = ['الإيصال والطابعات', 'طرق الدفع', 'الضريبة والخدمة', 'الهالك', 'المنتجات', 'الإضافات', 'أنواع اللبن', 'التحلية', 'التغليف', 'المخزن', 'المستخدمين', 'الموبايل والتابلت', 'أكواد QR', 'الدخول من بعيد', 'البيانات', 'تحديث البرنامج'];
 
 export default function Settings({ sub }) {
   const section = sub || SUBS[0];

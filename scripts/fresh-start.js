@@ -24,7 +24,7 @@ function freshStart(dir, stamp = new Date().toISOString().slice(0, 19).replace(/
   before.exec(`VACUUM INTO '${path.join(keep, 'jireh.db').replace(/'/g, "''")}'`);
   before.close();
   // صور الحضور وإثباتات الدفع القديمة بتتنقل للنسخة الاحتياطي
-  for (const folder of ['attendance', 'proofs', 'problems.log']) {
+  for (const folder of ['attendance', 'proofs', 'problems.log', 'jireh-backup.db']) {
     const from = path.join(dir, folder);
     if (fs.existsSync(from)) fs.renameSync(from, path.join(keep, folder));
   }

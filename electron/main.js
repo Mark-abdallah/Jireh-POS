@@ -18,6 +18,9 @@ const { labelOf } = require('./audit');
 const { simple } = require('./plain-text');
 const createProblems = require('./problems');
 const license = require('./license');
+const createUpdate = require('./update');
+const daily = require('./daily-copy');
+const backups = require('./backup-job');
 
 let win;
 let db;
@@ -36,13 +39,32 @@ app.setPath('userData', process.env.JIREH_DATA_DIR || path.join(app.getPath('app
 if (!app.requestSingleInstanceLock()) app.exit(0);
 app.on('second-instance', () => { if (win) { win.restore(); win.focus(); } });
 
+// النسخة اليومية: واحدة جنب الداتا وواحدة مشفرة لفولدر Google Drive، كل واحدة مرة في اليوم.
+// بنبص كل دقيقة لو الميعاد جه. اللي متاخدتش بتتجرب تاني كل 10 دقايق لحد ما تتاخد
+const liveFile = () => path.join(app.getPath('userData'), 'jireh.db');
+const tried = {};
+const running = new Set();
+function dailyCopy() {
+  if (mode !== 'main' || !db) return;
+  const dir = app.getPath('userData');
+  const at = db.prepare("SELECT value FROM settings WHERE key='backupAt'").get()?.value;
+  const cloudSet = store.read().copy;
+  const turn = async (name, taken, job) => {
+    if (running.has(name) || Date.now() - (tried[name] || 0) < 10 * 60 * 1000 || !daily.due(new Date(), at, taken)) return;
+    running.add(name);
+    try { await job(); tried[name] = 0; } catch (e) {
+      tried[name] = Date.now();
+      problems?.write(`${name} متاخدتش`, e.userMessage || e.message);
+    } finally { running.delete(name); }
+  };
+  turn('النسخة اليومية', daily.last(dir), () => backups.toFile(liveFile(), path.join(dir, daily.FILE)));
+  if (cloudSet?.dir) turn('نسخة Google Drive', Date.parse(cloudSet.at) || 0, cloudCopy);
+}
+
+// نسخة بتاريخ كل يوم في فولدر backups، آخر 30
 function dailyBackup() {
-  const dir = path.join(app.getPath('userData'), 'backups');
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, `jireh-${localDate()}.db`);
-  if (!fs.existsSync(file)) db.prepare('VACUUM INTO ?').run(file);
-  fs.readdirSync(dir).filter((f) => /^jireh-.*\.db$/.test(f)).sort().slice(0, -30)
-    .forEach((f) => fs.unlinkSync(path.join(dir, f)));
+  backups.toFile(liveFile(), path.join(app.getPath('userData'), 'backups', `jireh-${localDate()}.db`), { once: true, keep: { prefix: 'jireh-', count: 30 } })
+    .catch((e) => problems?.write('نسخة فولدر backups متاخدتش', e.message));
 }
 
 // طابعة واقفة أو مش متوصلة ممكن متردش خالص: بعد 20 ثانية بنقول إنها مطبعتش بدل ما الشاشة تستنى
@@ -191,27 +213,42 @@ function syncTunnel() {
   if (host.relay) tunnel = openTunnel({ ...host, gate, staff, guest });
 }
 
-// نسخة Google Drive كل ربع ساعة لو في جديد
-const copy = { at: null, error: '', seen: -1 };
-function cloudCopy(force) {
+// نسخة Google Drive. وقت آخر نسخة بيتحفظ على الجهاز، فلو البرنامج اتقفل بيعرف إنها فاتت
+const copy = { error: '', failing: 0 };
+async function cloudCopy() {
   const { dir, pass } = store.read().copy || {};
-  if (!dir || !pass || mode !== 'main') return;
-  const changes = db.prepare('SELECT total_changes() AS n').get().n;
-  if (!force && changes === copy.seen && !copy.error) return;
   try {
     const secret = store.open(pass);
     if (!secret) throw Object.assign(new Error(), { userMessage: 'كلمة سر النسخة محتاجة تتكتب تاني على الجهاز ده' });
-    cloud.writeCopy({ db, dir, pass: secret, day: localDate(), temp: path.join(app.getPath('userData'), 'copy.tmp.db') });
-    Object.assign(copy, { at: new Date().toISOString(), error: '', seen: changes });
+    await backups.toDrive(liveFile(), { dir, pass: secret, day: localDate(), temp: path.join(app.getPath('userData'), 'copy.tmp.db') });
+    // ممكن تكون اتقفلت أو اتغيرت والنسخة بتتعمل
+    const now = store.read().copy;
+    if (now?.dir === dir && now.pass === pass) store.save({ copy: { ...now, at: new Date().toISOString() } });
+    Object.assign(copy, { error: '', failing: 0 });
   } catch (e) {
     copy.error = explain(e);
-    if (force) throw e;
+    copy.failing ||= Date.now();
+    throw e;
   }
 }
 
 const refuse = (message) => { throw Object.assign(new Error(message), { userMessage: message }); };
+// قبل التحديث: نسخة من الداتا بتاعة الجهاز ده، وبنسيب آخر 5
+const update = createUpdate({
+  version: app.getVersion(),
+  installed: app.isPackaged,
+  refuse,
+  async prepare(from, to) {
+    if (mode === 'main') await backups.toFile(liveFile(), path.join(app.getPath('userData'), 'backups', `before-update-${from}-to-${to}.db`), { keep: { prefix: 'before-update-', count: 5 } });
+    if (mode !== 'copy') api.log('تحديث البرنامج', `${from} ← ${to}`);
+  },
+});
+
 // عمليات الجهاز نفسه: شغال إزاي ومتوصل بإيه. شغالة في كل الأوضاع
 const device = {
+  updateInfo() { requireUser('settings'); return update.info(); },
+  checkUpdate() { requireUser('settings'); return update.check(); },
+  installUpdate() { requireUser('settings'); return update.install(); },
   // الترخيص للجهاز اللي قدامك، سواء جهاز الكافيه أو جهاز متوصل بيه من بعيد
   licenseInfo() {
     requireUser('settings');
@@ -259,8 +296,8 @@ const device = {
   remoteAccess() {
     needRemote();
     const h = store.host();
-    const { dir } = store.read().copy || {};
-    return { on: h.on, relay: h.relay, code: h.relay ? makeCode(h) : '', ...(tunnel?.status() || { connected: false, error: '' }), on: h.on, online: gate.online(), copy: { dir: dir || '', at: copy.at, error: copy.error } };
+    const { dir, at } = store.read().copy || {};
+    return { on: h.on, relay: h.relay, code: h.relay ? makeCode(h) : '', ...(tunnel?.status() || { connected: false, error: '' }), on: h.on, online: gate.online(), copy: { dir: dir || '', at: at || null, error: copy.error } };
   },
   saveRemoteAccess({ on, relay, fresh }) {
     needRemote();
@@ -279,16 +316,16 @@ const device = {
     const picked = await dialog.showOpenDialog(win, { title: 'فولدر Google Drive', properties: ['openDirectory'] });
     return picked.canceled ? null : picked.filePaths[0];
   },
-  saveCopy({ dir, pass, off }) {
+  async saveCopy({ dir, pass, off }) {
     needRemote();
-    if (off) { store.save({ copy: null }); Object.assign(copy, { at: null, error: '', seen: -1 }); api.log('نسخة Google Drive', 'اتقفلت'); return; }
+    if (off) { store.save({ copy: null }); Object.assign(copy, { error: '', failing: 0 }); api.log('نسخة Google Drive', 'اتقفلت'); return; }
     if (!dir) refuse('اختار فولدر Google Drive الأول');
     if (path.resolve(dir).startsWith(path.resolve(app.getPath('userData')))) refuse('ده فولدر البرنامج نفسه — اختار فولدر جوه Google Drive');
     const old = store.read().copy?.pass;
     if (!pass && !old) refuse('اكتب كلمة سر للنسخة');
     if (pass && String(pass).length < 8) refuse('كلمة سر النسخة 8 حروف على الأقل');
     store.save({ copy: { dir, pass: pass ? store.seal(pass) : old } });
-    cloudCopy(true);
+    await cloudCopy();
     api.log('نسخة Google Drive', dir);
   },
 };
@@ -296,7 +333,7 @@ const needRemote = () => { if (mode !== 'main') refuse('الشاشة دي من �
 const makeSure = (url) => readCode(makeCode({ relay: url, id: '0'.repeat(32), secret: '0'.repeat(64) }));
 const hasLocal = () => fs.existsSync(path.join(app.getPath('userData'), 'jireh.db'));
 // محتاجة جهاز الكافيه نفسه (ملف الداتا أو شبكته)
-const CAFE_ONLY = new Set(['network', 'photoQr', 'qrCodes', 'openQr', 'printQr', 'importSheet', 'backup', 'backups', 'checkBackup', 'dropBackup', 'restoreBackup']);
+const CAFE_ONLY = new Set(['network', 'photoQr', 'qrCodes', 'openQr', 'printQr', 'importSheet', 'backup', 'backups', 'dailyCopyInfo', 'checkBackup', 'dropBackup', 'restoreBackup']);
 const ON_CAFE_PRINTER = new Set(['kitchen', 'void', 'remake']);
 
 // الاسترجاع بيغيّر كل حاجة: لصاحب البيزنس أو المبرمج، أو المحاسب لو مفيش حد منهم
@@ -417,7 +454,7 @@ const native = {
     requireUser('settings');
     const picked = await dialog.showOpenDialog(win, { filters: [{ name: 'Excel', extensions: ['xlsx'] }], properties: ['openFile'] });
     if (picked.canceled) return null;
-    db.prepare('VACUUM INTO ?').run(path.join(app.getPath('userData'), 'backups', `before-import-${Date.now()}.db`));
+    await backups.toFile(liveFile(), path.join(app.getPath('userData'), 'backups', `before-import-${Date.now()}.db`));
     const result = await importWorkbook(db, picked.filePaths[0]);
     api.log('استيراد من الشيت', `${result.products} منتج`);
     return result;
@@ -473,7 +510,14 @@ const native = {
   backups() {
     requireUser('settings');
     if (!mayRestore()) return null;
-    return restore.list(path.join(app.getPath('userData'), 'backups'));
+    const root = app.getPath('userData');
+    const beside = daily.last(root);
+    return [...(beside ? [{ name: daily.FILE, at: beside, kind: 'اليومية جنب الداتا' }] : []), ...restore.list(path.join(root, 'backups'))].sort((a, b) => b.at - a.at);
+  },
+  dailyCopyInfo() {
+    requireUser('settings');
+    const root = app.getPath('userData');
+    return { at: api.call('settings').backupAt || daily.NOON, last: daily.last(root), file: path.join(root, daily.FILE), drive: { dir: store.read().copy?.dir || '', at: store.read().copy?.at || null, error: copy.error } };
   },
   async checkBackup({ name, pick, again, pass }) {
     canRestore();
@@ -482,7 +526,7 @@ const native = {
       const picked = await dialog.showOpenDialog(win, { filters: [{ name: 'Backup', extensions: ['db', 'jpc'] }], properties: ['openFile'] });
       if (picked.canceled) return null;
       chosen = picked.filePaths[0];
-    } else if (!again) chosen = path.join(root, 'backups', path.basename(String(name || '')));
+    } else if (!again) chosen = name === daily.FILE ? path.join(root, daily.FILE) : path.join(root, 'backups', path.basename(String(name || '')));
     if (!chosen) refuse('اختار النسخة من جديد');
     if (/\.jpc$/i.test(chosen) && !pass) return { locked: true, name: path.basename(chosen) };
     if (path.resolve(chosen) === path.resolve(root, 'jireh.db')) refuse('دي الداتا الشغالة نفسها مش نسخة');
@@ -508,8 +552,8 @@ const native = {
     requireUser('settings');
     const picked = await dialog.showSaveDialog(win, { defaultPath: `jireh-backup-${localDate()}.db`, filters: [{ name: 'Backup', extensions: ['db'] }] });
     if (picked.canceled) return null;
-    fs.rmSync(picked.filePath, { force: true });
-    db.prepare('VACUUM INTO ?').run(picked.filePath);
+    if (path.resolve(picked.filePath) === path.resolve(liveFile())) refuse('ده ملف الداتا الشغالة نفسه — اختار اسم أو مكان تاني للنسخة');
+    await backups.toFile(liveFile(), picked.filePath);
     api.log('نسخة احتياطية', picked.filePath);
     return picked.filePath;
   },
@@ -550,13 +594,22 @@ ipcMain.handle('api', async (_event, name, args) => {
     // الطباعة والتصدير بيتسجلوا في سجل العمليات زي أي عملية
     if (NATIVE_LOG[name] && (data || !NATIVE_LOG[name].file)) api.log(labelOf(name), NATIVE_LOG[name].text(args || {}, data));
     if (name === 'saveSettings' && mode === 'main') { syncServer(); if (guestOnline() !== before) syncTunnel(); }
-    if (name === 'alerts' && licensed?.expires && license.daysLeft(licensed.expires) <= 10 && api.can('settings')) return { data: [licenseAlert(), ...data] };
+    if (name === 'alerts') return { data: [...deviceAlerts(), ...data] };
     return { data };
   } catch (e) {
     console.error(e);
     return { error: explain(e, name) };
   }
 });
+
+// نسخة Google Drive واقفة بقالها أكتر من نص ساعة (أول الفتح Google Drive نفسه بيكون لسه بيفتح)
+function deviceAlerts() {
+  if (!api.can('settings')) return [];
+  const list = [];
+  if (licensed?.expires && license.daysLeft(licensed.expires) <= 10) list.push(licenseAlert());
+  if (mode === 'main' && copy.error && Date.now() - copy.failing > 30 * 60 * 1000) list.push({ key: `drive-${localDate()}`, text: `نسخة Google Drive واقفة: ${copy.error}`, go: ['settings', 'الدخول من بعيد'] });
+  return list;
+}
 
 function licenseAlert() {
   const left = license.daysLeft(licensed.expires);
@@ -576,6 +629,7 @@ async function begin(next, { file, pass, quiet = false } = {}) {
   db = null;
   api = null;
   copyAt = null;
+  await backups.idle(); // نسخة شغالة في الخلفية ماسكة الملف
   old?.close();
   if (next === 'main') await beginMain();
   if (next === 'remote') {
@@ -634,6 +688,7 @@ async function beginMain() {
     await importPreps(db, path.join(__dirname, '..', 'seed', 'data.xlsx')).catch((e) => console.error(e));
   }
   dailyBackup();
+  dailyCopy();
   gate = createGate({ api, printKitchen: printRemoteKitchen, printTicket: (order, items, kind) => printRemoteKitchen(order, items, kind === 'void' ? 'إلغاء' : kind === 'remake' ? 'هالك — اعمله تاني' : 'المطبخ') });
   syncServer();
   syncTunnel();
@@ -660,8 +715,7 @@ async function launch() {
   let first = saved.mode || (hasLocal() ? 'main' : 'new');
   if (first === 'remote' && !store.open(saved.code)) first = 'new';
   await begin(first, { quiet: true });
-  setInterval(() => cloudCopy(), 15 * 60 * 1000);
-  setTimeout(() => cloudCopy(), 60 * 1000);
+  setInterval(dailyCopy, 60 * 1000);
   setTimeout(confirmLicense, 45 * 1000);
 }
 const page = (search) => win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), search ? { search } : undefined);
