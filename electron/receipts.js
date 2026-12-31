@@ -145,12 +145,13 @@ function qrSheet(cards, settings) {
 @page{size:A4;margin:8mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{margin:0;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#3a2a1f;display:grid;grid-template-columns:1fr 1fr;gap:5mm}
 .card{text-align:center;padding:1mm 3mm;height:90mm;break-inside:avoid;overflow:hidden}
-.logo{height:18.5mm;background:url(${LOGO_COLOR}) center/contain no-repeat}
-.name{width:42mm;height:10mm;margin:2.5mm auto 3mm;background:#a03a20;color:#fff;border-radius:2.5mm;display:flex;flex-direction:column;justify-content:center;align-items:center;line-height:1.15}
+.logo{height:18mm;background:url(${LOGO_COLOR}) center/contain no-repeat}
+.name{width:42mm;height:11mm;margin:2.5mm auto 3mm;background:#a03a20;color:#fff;border-radius:2.5mm;display:flex;flex-direction:column;justify-content:center;align-items:center;line-height:1.15}
 .name b{font-size:14px;font-weight:600}.name small{font-size:10.5px;letter-spacing:.3px}
-.table{flex-direction:row;gap:3mm}.table b{font-size:15px;flex:1}.table b:first-child{text-align:end}.table b:last-child{text-align:start}.table strong{font-size:25px;font-weight:700;line-height:1}
+.table{flex-direction:row}.table b{font-size:15.5px;flex:1 1 0;text-align:center;line-height:1}
+.table strong{flex:none;width:8.6mm;height:8.6mm;border-radius:50%;background:#fff;color:#a03a20;font-size:21px;font-weight:700;line-height:8.2mm;text-align:center}
 .qr{display:block;width:42mm;height:42mm;margin:0 auto 2.5mm}
-p{margin:0;font-size:12px;line-height:1.35}.en{font-size:11px;color:#7a6658}
+p{margin:0;font-size:12.5px;font-weight:600;line-height:1.4}.en{font-size:11px;font-weight:400;color:#7a6658}
 </style><body>${cards.map(card).join('')}</body></html>`;
 }
 
