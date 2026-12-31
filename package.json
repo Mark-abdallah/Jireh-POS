@@ -38,7 +38,7 @@
       "target": "nsis"
     },
     "nsis": {
-      "artifactName": "JirehPOS-Setup.exe",
+      "artifactName": "JirehPOS-Setup-${version}.exe",
       "oneClick": true,
       "createDesktopShortcut": "always",
       "shortcutName": "Jireh POS",

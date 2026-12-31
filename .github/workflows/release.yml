@@ -50,6 +50,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $hash = (Get-FileHash release/JirehPOS-Setup.exe -Algorithm SHA256).Hash.ToLower()
+          $file = "release/JirehPOS-Setup-$($env:TAG.Substring(1)).exe"
+          # نفس الملف بالاسم القديم، علشان اللينكات اللي اتبعتت قبل كده تفضل تجيب آخر نسخة
+          Copy-Item $file release/JirehPOS-Setup.exe
+          $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
           # latest.yml: الملف اللي زرار التحديث بيقراه
-          gh release create $env:TAG release/JirehPOS-Setup.exe release/JirehPOS-Setup.exe.blockmap release/latest.yml --target $env:GITHUB_SHA --latest --title "Jireh POS $env:TAG" --notes "Windows installer (64-bit). SHA-256: $hash"
+          gh release create $env:TAG $file "$file.blockmap" release/JirehPOS-Setup.exe release/latest.yml --target $env:GITHUB_SHA --latest --title "Jireh POS $env:TAG" --notes "Windows installer (64-bit). SHA-256: $hash"
+  # زرار التحميل في الصفحة الرئيسية: رقم النسخة عليه وفي اسم الملف
+  page:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Update the download button
+        run: |
+          node scripts/readme-link.js "$(node -p "require('./package.json').version")"
+          git diff --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Download button points at the new version"
+          git push origin HEAD:main
