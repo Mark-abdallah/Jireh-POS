@@ -21,6 +21,11 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
+      - name: Check the admin account secrets
+        run: node scripts/admin-account.js --check
+        env:
+          ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
       - run: node tools/phone-setup.js
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -44,6 +49,12 @@ jobs:
           if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "v$version") { throw "Tag $env:GITHUB_REF_NAME does not match package.json version $version" }
           "TAG=v$version" >> $env:GITHUB_ENV
       - run: npm ci --no-audit --no-fund
+      # بصمة باسورد الأدمن بس هي اللي بتنزل مع البرنامج
+      - name: Admin account
+        run: node scripts/admin-account.js
+        env:
+          ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
       - run: npm run dist -- --publish never
       - name: Publish
         shell: pwsh

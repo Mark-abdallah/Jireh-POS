@@ -98,7 +98,8 @@ export default function Permissions({ screens = [], tabs = [], onGo, reload }) {
   const put = (part) => setForm({ ...form, ...part });
   const feature = (id) => data.features.find((f) => f.id === id);
   const isOpen = (id) => !closed.includes(id);
-  const people = data.users.filter((u) => !['owner', 'programmer'].includes(u.role));
+  const people = data.users.filter((u) => !(u.top ?? ['owner', 'programmer'].includes(u.role)));
+  const columns = data.owner_role ? ['owner', ...ROLES] : ROLES;
   const dirty = !same(form, start);
   const setGroup = (g, on) => {
     const ids = g.features.filter((id) => !feature(id).core);
@@ -175,13 +176,13 @@ export default function Permissions({ screens = [], tabs = [], onGo, reload }) {
                 {canClose && g.features.length > 1 && <div className="row"><button type="button" onClick={() => setGroup(g, true)}>افتح المجموعة كلها</button><button type="button" onClick={() => setGroup(g, false)}>اقفل المجموعة كلها</button></div>}
                 <div className="scroll-x">
                   <table className="data perms">
-                    <thead><tr><th>الميزة</th><th>في السيستم</th>{ROLES.map((r) => <th key={r}>{data.roles_labels[r]}</th>)}</tr></thead>
+                    <thead><tr><th>الميزة</th><th>في السيستم</th>{columns.map((r) => <th key={r}>{data.roles_labels[r]}</th>)}</tr></thead>
                     <tbody>
                       {g.features.map(feature).map((f) => (
                         <tr key={f.id} className={isOpen(f.id) ? '' : 'muted'}>
                           <td>{f.label}</td>
                           <td>{f.core ? <small>أساسي، مفتوح دايماً</small> : <Switch label={f.label} on={isOpen(f.id)} onChange={() => put({ closed: toggle(closed, f.id) })} />}</td>
-                          {ROLES.map((r) => (
+                          {columns.map((r) => (
                             <td key={r}><input type="checkbox" aria-label={`${f.label} — ${data.roles_labels[r]}`} disabled={!isOpen(f.id)} checked={(roles[r] || []).includes(f.id)} onChange={() => put({ roles: { ...roles, [r]: toggle(roles[r] || [], f.id) } })} /></td>
                           ))}
                         </tr>

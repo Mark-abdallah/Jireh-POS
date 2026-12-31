@@ -45,6 +45,7 @@ const CORE = ['pos', 'pay', 'drawer', 'settings'];
 const SHARED = new Set(['proofPhoto', 'saveAccount', 'mergeAccount', 'deleteAccount', 'voidExpense', 'recipe', 'stock', 'saveIngredient', 'renameIngredient', 'unitPlan', 'changeUnit', 'deleteIngredient', 'saveProduct', 'productSizes', 'saveSizes', 'addonSetup', 'saveAddon', 'addAddons', 'saveAddonTargets', 'removeAddon', 'deleteProduct', 'guestParts', 'saveGuestParts', 'milkTypes', 'saveMilkTypes', 'sweetness', 'saveSweetness', 'packingSetup', 'packingRecipes', 'savePacking', 'savePackRules', 'menuLayout', 'saveMenuOrder', 'saveSection', 'deleteSection', 'saveEventPolicy', 'saveEventPricing', 'saveWaiter', 'removeWaiter', 'disableEmployee']);
 // زي ما البرنامج كان شغال قبل الصلاحيات
 const DEFAULTS = {
+  owner: ALL,
   waiter: ['pos'],
   cashier: ['pos', 'pay', 'guest_orders', 'special', 'events', 'purchases', 'drawer', 'waste_add'],
   manager: ['pos', 'pay', 'guest_orders', 'special', 'discount', 'manage', 'events', 'sales', 'reviews', 'attendance', 'waste_add'],
@@ -57,12 +58,13 @@ const DEFAULTS = {
 const NEEDS = { pay: ['pos'], special: ['pos'], discount: ['pos'], manage: ['pos'], guest_orders: ['pos'], payroll_pay: ['payroll_view'], inventory: ['chef', 'recipes'] };
 // صلاحيات اتضافت بعد أول نسخة: لو الصلاحيات متسجلة من قبلها، بتاخد الوضع الافتراضي لحد ما تتحفظ تاني
 const ADDED = ['special', 'remote', 'guest_orders', 'orders', 'chef', 'reviews'];
-const ROLE_LABELS = { programmer: 'مبرمج', owner: 'صاحب البيزنس', accountant: 'محاسب', manager: 'مدير', cashier: 'كاشير', waiter: 'ويتر', hr: 'شؤون العاملين', chef: 'شيف', custom: 'صلاحيات خاصة' };
+const ROLE_LABELS = { programmer: 'أدمن', owner: 'صاحب البيزنس', accountant: 'محاسب', manager: 'مدير', cashier: 'كاشير', waiter: 'ويتر', hr: 'شؤون العاملين', chef: 'شيف', custom: 'صلاحيات خاصة' };
 // اللي الشيف يقدر يعمله من شاشة الوصفات
 const CHEF = new Set(['kitchenData', 'recipe', 'saveRecipe', 'addToRecipes', 'addIngredient', 'savePrep', 'makeBatch', 'deleteBatch', 'packingRecipes', 'packingSetup', 'savePacking', 'savePackRules']);
 const FEATURE_OF = Object.fromEntries(FEATURES.flatMap((f) => f.handlers.map((h) => [h, f.id])));
 
-module.exports = ({ get, run, fail }) => {
+// tops: اللي فوق الصلاحيات. لو فيه أدمن واحد، صاحب البيزنس بيبقى دور عادي بيتحدد من الشاشة
+module.exports = ({ get, run, fail, tops = ['owner', 'programmer'] }) => {
   const cleanClosed = (list) => clean(list).filter((f) => !CORE.includes(f));
   const cleanHidden = (list) => [...new Set((Array.isArray(list) ? list : []).filter((h) => typeof h === 'string' && h.length < 80 && GROUPS.some((g) => g.screens.includes(h.split('/')[0]))))].slice(0, 100);
   function read() {
@@ -78,7 +80,7 @@ module.exports = ({ get, run, fail }) => {
   // صلاحيات المستخدم: الخاصة بيه لو متحددة، وإلا بتاعة دوره. صاحب البيزنس كل حاجة دايماً
   const grantsOf = (u) => {
     if (!u) return [];
-    if (u.role === 'owner' || u.role === 'programmer') return ALL;
+    if (tops.includes(u.role)) return ALL;
     const p = read();
     return (p.users[u.name] || p.roles[u.role] || []).filter((f) => ALL.includes(f));
   };
@@ -90,7 +92,7 @@ module.exports = ({ get, run, fail }) => {
   function save({ roles = {}, users = {}, closed, hidden }) {
     const current = read();
     const next = { roles: { ...current.roles }, users: {}, known: ALL, closed: closed ? cleanClosed(closed) : current.closed, hidden: hidden ? cleanHidden(hidden) : current.hidden };
-    for (const [role, list] of Object.entries(roles)) if (!['owner', 'programmer'].includes(role) && ROLE_LABELS[role]) next.roles[role] = clean(list);
+    for (const [role, list] of Object.entries(roles)) if (!tops.includes(role) && ROLE_LABELS[role]) next.roles[role] = clean(list);
     for (const [name, list] of Object.entries(users)) if (list) next.users[name] = clean(list);
     // لازم حد غير صاحب البيزنس يقدر يدخل الإعدادات أو يفضل صاحب البيزنس موجود
     if (!get("SELECT 1 FROM users WHERE role IN ('owner','programmer') AND active=1")) fail('اعمل حساب صاحب البيزنس الأول');

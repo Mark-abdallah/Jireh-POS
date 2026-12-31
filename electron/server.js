@@ -78,7 +78,7 @@ function createGate({ api, printKitchen, printTicket }) {
       if (!fresh.session.can('remote')) {
         fresh.session.call('logout', {});
         sessions.delete(out.token);
-        throw { userMessage: 'الحساب ده مش مسموح له يدخل من بعيد — صاحب البيزنس يقدر يفتحها من الصلاحيات' };
+        throw { userMessage: 'الحساب ده مش مسموح له يدخل من بعيد — الأدمن يقدر يفتحها من الصلاحيات' };
       }
       fresh.name = out.data.name;
       return out;

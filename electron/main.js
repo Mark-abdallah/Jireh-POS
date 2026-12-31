@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { openDb } = require('./db');
 const { createApi, localDate } = require('./api');
+const { readAdmin } = require('./admin');
 const { importWorkbook, importPreps, exportReport, exportCount, readCount, exportSales, exportTables } = require('./excel');
 const receipts = require('./receipts');
 const crypto = require('node:crypto');
@@ -151,7 +152,7 @@ const lanAddresses = () => Object.entries(os.networkInterfaces())
 const requireUser = (...features) => {
   const user = api.currentUser();
   if (!user || (features.length && !features.some((f) => api.can(f)))) {
-    throw Object.assign(new Error(), { userMessage: 'مش مسموح لك بالعملية دي — صاحب البيزنس يقدر يفتحها من الصلاحيات' });
+    throw Object.assign(new Error(), { userMessage: 'مش مسموح لك بالعملية دي — الأدمن يقدر يفتحها من الصلاحيات' });
   }
 };
 
@@ -694,7 +695,7 @@ async function beginMain() {
       }
     },
   };
-  api = createApi(db, photos);
+  api = createApi(db, photos, { admin: readAdmin(path.join(__dirname, 'admin.json')) });
   // أول تشغيل: المنيو والوصفات والخامات جاهزين جوه البرنامج
   if (!db.prepare('SELECT 1 FROM products LIMIT 1').get()) {
     await importWorkbook(db, path.join(__dirname, '..', 'seed', 'data.xlsx'))

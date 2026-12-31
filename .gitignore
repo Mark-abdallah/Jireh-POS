@@ -5,6 +5,7 @@ release/
 .env
 license-keys/
 seed/start.db
+electron/admin.json
 *.private.pem
 relay/site/
 relay/.wrangler/

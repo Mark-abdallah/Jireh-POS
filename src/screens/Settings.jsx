@@ -167,7 +167,7 @@ function Stock() {
   );
 }
 
-const ROLE_NAMES = { programmer: 'مبرمج', owner: 'صاحب البيزنس', accountant: 'محاسب', manager: 'مدير', cashier: 'كاشير', waiter: 'ويتر', hr: 'شؤون العاملين', chef: 'شيف', custom: 'صلاحيات خاصة' };
+const ROLE_NAMES = { programmer: 'أدمن', owner: 'صاحب البيزنس', accountant: 'محاسب', manager: 'مدير', cashier: 'كاشير', waiter: 'ويتر', hr: 'شؤون العاملين', chef: 'شيف', custom: 'صلاحيات خاصة' };
 
 function WasteRules() {
   const { run, toast } = useUi();
@@ -201,6 +201,7 @@ function Users() {
   const [list, setList] = useState([]);
   const [form, setForm] = useState({ name: '', pin: '', role: 'cashier' });
   const load = () => run(async () => setList(await call('users')));
+  const oneAdmin = list.some((u) => u.fixed);
   useEffect(() => { load(); }, []);
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
   return (
@@ -212,7 +213,7 @@ function Users() {
           <tr key={u.id} className={u.active ? '' : 'muted'}>
             <td>{u.name}{!u.active && <small> (موقوف)</small>}</td><td>{ROLE_NAMES[u.role]}</td><td>{u.pw_changed_at || 'قديم'}</td><td>{u.pw_changed_by || '—'}</td>
             <td className={u.pw_strength === 'ضعيف' || !u.pw_strength ? 'neg' : ''}>{u.pw_strength || 'ضعيف (قديم) — غيّره'}</td><td>{u.last_login || '—'}</td>
-            <td>{u.active && <><button onClick={() => setForm({ name: u.name, pin: '', role: u.role })}>غيّر الباسورد</button> <button className="danger" onClick={async () => { if (await prompt(`إيقاف ${u.name}؟`, false)) run(async () => { await call('disableUser', { id: u.id }); load(); }); }}>إيقاف</button></>}</td>
+            <td>{u.fixed ? <small>ثابت</small> : !!u.active && <><button onClick={() => setForm({ name: u.name, pin: '', role: u.role })}>غيّر الباسورد</button> <button className="danger" onClick={async () => { if (await prompt(`إيقاف ${u.name}؟`, false)) run(async () => { await call('disableUser', { id: u.id }); load(); }); }}>إيقاف</button></>}</td>
           </tr>
         ))}
       </tbody></table>
@@ -222,7 +223,7 @@ function Users() {
       <label className="field"><span>الصلاحية</span>
         <select value={form.role} onChange={set('role')}>
           <option value="waiter">ويتر — طلبات من التابلت</option><option value="cashier">كاشير — بيع ومشتريات ودرج</option><option value="manager">مدير — مبيعات وإلغاء وخصم</option>
-          <option value="chef">شيف — الوصفات والتحضيرات والتغليف</option><option value="hr">شؤون العاملين — الموظفين والحضور والإجازات والمرتبات</option><option value="accountant">محاسب — كل الحسابات</option><option value="owner">صاحب البيزنس — كل حاجة ويحدد الصلاحيات</option>{form.role === 'custom' && <option value="custom">صلاحيات خاصة — بتتحدد من شاشة الصلاحيات</option>}<option value="programmer">مبرمج — كل الصلاحيات وكل التعديلات والإعدادات</option>
+          <option value="chef">شيف — الوصفات والتحضيرات والتغليف</option><option value="hr">شؤون العاملين — الموظفين والحضور والإجازات والمرتبات</option><option value="accountant">محاسب — كل الحسابات</option><option value="owner">{oneAdmin ? 'صاحب البيزنس — صلاحياته بتتحدد من شاشة الصلاحيات' : 'صاحب البيزنس — كل حاجة ويحدد الصلاحيات'}</option>{form.role === 'custom' && <option value="custom">صلاحيات خاصة — بتتحدد من شاشة الصلاحيات</option>}{!oneAdmin && <option value="programmer">مبرمج — كل الصلاحيات وكل التعديلات والإعدادات</option>}
         </select>
       </label>
       <button className="primary" onClick={() => run(async () => { await call('saveUser', form); setForm({ name: '', pin: '', role: 'cashier' }); toast('اتحفظ'); load(); })}>حفظ</button>

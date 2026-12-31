@@ -77,7 +77,7 @@ function createRemote({ code, printers = {}, savePrinters = () => {}, timeout = 
   return {
     call,
     currentUser: () => user,
-    can: (feature) => ['owner', 'programmer'].includes(user?.role) || !!user?.features?.includes(feature),
+    can: (feature) => user?.role === 'programmer' || !!user?.features?.includes(feature),
     log: (action, details) => send('remoteLog', { action, details }).catch(() => {}),
     state: () => ({ online, problem }),
   };

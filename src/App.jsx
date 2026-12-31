@@ -162,13 +162,13 @@ const TABS = [
   { id: 'settings', label: 'الإعدادات', Screen: Settings, subs: settingsSubs, feature: 'settings' },
   { id: 'permissions', label: 'الصلاحيات', Screen: Permissions, owner: true },
 ];
-const visible = (tab, user) => (tab.owner ? ['owner', 'programmer'].includes(user?.role) : can(user, tab.feature) || (!!tab.also && can(user, tab.also)));
+const visible = (tab, user) => (tab.owner ? (user?.admin ?? ['owner', 'programmer'].includes(user?.role)) : can(user, tab.feature) || (!!tab.also && can(user, tab.also)));
 // الإيجارات لمين يقدر يصرف بس
 // الجهاز البعيد مبيظهرش له اللي بيتعمل من جهاز الكافيه نفسه بس
 const CAFE_ONLY = ['الموبايل والتابلت', 'أكواد QR', 'الدخول من بعيد', 'البيانات'];
 // صفحات جوه شاشة بتتبع صلاحية تانية غير صلاحية الشاشة
 const SUB_FEATURE = { payroll: { 'الإيجارات': 'payroll_pay' }, recipes: { 'الأسعار والمكسب': 'recipes', 'أسعار الخامات': 'inventory', 'الجرد': 'inventory', 'هالك أخطاء': 'waste', 'هالك وتواريخ صلاحية': 'waste' } };
-// الترخيص والاستيراد واسترجاع النسخ: للمبرمج بس
+// الترخيص والاستيراد واسترجاع النسخ: للأدمن بس
 const hiddenSub = (tab, sub, user) => tab.id === 'settings' && sub === 'البيانات' && user?.role !== 'programmer';
 const subsOf = (tab, user, mode) => (tab.id === 'settings' && ['remote', 'copy'].includes(mode) ? tab.subs.filter((s) => !CAFE_ONLY.includes(s)) : tab.subs)
   .filter((s) => s !== 'تحديث البرنامج' || mode !== 'tablet')
