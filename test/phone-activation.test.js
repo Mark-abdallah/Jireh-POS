@@ -1,9 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('node:crypto');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
 const license = require('../electron/license');
 const { askPhone } = require('../electron/phone-activation');
 const { setup, readKey } = require('../tools/phone-setup');
@@ -93,12 +90,9 @@ test('phone: rejected, limits, Telegram down and a relay that is not set up', as
 });
 
 test('phone setup: links only the person holding the code, then publishes, saves secrets and connects the bot', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'phone-'));
-  const file = path.join(dir, 'private.pem');
-  assert.throws(() => readKey(file, pub), /مش موجود/);
-  fs.writeFileSync(file, pem);
-  const licenseKey = readKey(file, pub);
-  assert.throws(() => readKey(file), /مش بتاع/); // مفتاح تاني غير بتاع البرنامج
+  assert.throws(() => readKey('كلام', pub), /ناقص أو غلط/);
+  const licenseKey = readKey(pem, pub);
+  assert.throws(() => readKey(pem), /مش بتاع/); // مفتاح تاني غير بتاع البرنامج
   const steps = [];
   let link = '';
   const fetch = async (url, o) => {
@@ -120,4 +114,23 @@ test('phone setup: links only the person holding the code, then publishes, saves
   assert.equal(hook.secret_token, secrets.HOOK_SECRET);
   const { signLicense } = await import('../relay/activation.mjs');
   assert.ok(license.verify(await signLicense({ v: 1, shop: 'x', machine }, secrets.LICENSE_KEY), ids, { publicKey: pub }).ok);
+});
+
+test('phone setup from GitHub: a known owner needs no link, and nothing is published until they have pressed Start', async () => {
+  const run = async (started) => {
+    const steps = [];
+    const fetch = async (url) => {
+      const method = url.split('/').at(-1);
+      steps.push(method);
+      return new Response(JSON.stringify(method === 'getChat' && !started ? { ok: false, description: 'chat not found' } : { ok: true, result: {} }));
+    };
+    const done = setup({ token: 'T', owner: '7', licenseKey: 'K', relay: 'https://relay.test', fetch, say() {}, publish: () => steps.push('publish'), secret: (k, v) => steps.push(`${k}=${k === 'HOOK_SECRET' ? '' : v}`) });
+    return { steps, done };
+  };
+  const bad = await run(false);
+  await assert.rejects(bad.done, /Start/);
+  assert.ok(!bad.steps.includes('publish'));
+  const good = await run(true);
+  await good.done;
+  assert.deepEqual(good.steps, ['getMe', 'getChat', 'publish', 'BOT_TOKEN=T', 'OWNER_ID=7', 'HOOK_SECRET=', 'LICENSE_KEY=K', 'setWebhook', 'sendMessage']);
 });

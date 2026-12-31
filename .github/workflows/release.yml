@@ -6,7 +6,26 @@ on:
 permissions:
   contents: write
 jobs:
+  # التفعيل من الموبايل: بينشر الوسيط ويربطه ببوت Telegram من GitHub Secrets. لو ناقص سر، الإصدار بيقف قبل ما ينزل
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: node tools/phone-setup.js
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_OWNER_ID: ${{ secrets.TELEGRAM_OWNER_ID }}
+          LICENSE_PRIVATE_KEY: ${{ secrets.LICENSE_PRIVATE_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
   build:
+    needs: relay
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
