@@ -134,24 +134,29 @@ ${s.note ? `<h2>ملاحظات</h2><div>${esc(s.note)}</div>` : ''}
 </body></html>`;
 }
 
-// بادجات الكيو آر على A4: اللوجو بألوانه، والاسم أبيض على شريط بلون اللوجو وبعرض الكود. من غير إطار علشان القص يبقى سهل
+// بادجات الكيو آر على A4: اللوجو بألوانه، والاسم أبيض على شريط بلون اللوجو والاسم والكود والكتابة بنفس العرض. بين البادجات خط منقط للقص
 const LOGO_COLOR = `data:image/png;base64,${fs.readFileSync(path.join(__dirname, 'logo-color.png')).toString('base64')}`;
 function qrSheet(cards, settings) {
   // الترابيزة: سطر واحد والرقم مرة واحدة في النص. الباقي: عربي وتحته إنجليزي
   const name = (c) => (c.number ? `<div class="name table"><b>ترابيزة</b><strong>${esc(c.number)}</strong><b lang="en">Table</b></div>`
     : `<div class="name"><b>${esc(c.title)}</b><small dir="ltr" lang="en">${esc(c.titleEn)}</small></div>`);
-  const card = (c) => `<div class="card"><div class="logo"></div>${name(c)}<img class="qr" src="${c.img}" alt=""><p>${esc(c.hint)}</p><p class="en" dir="ltr" lang="en">${esc(c.hintEn)}</p></div>`;
+  // السطر بياخد عرض الكود بالظبط: الحجم على قد عدد الحروف، وtextLength بيظبط الباقي
+  const line = (text, wide, en) => {
+    const size = Math.min(40, 450 / (String(text).length * wide));
+    return `<svg class="line" viewBox="0 0 450 ${Math.round(size * 1.3)}"${en ? ' lang="en"' : ''}><text x="225" y="${Math.round(size)}" text-anchor="middle" direction="${en ? 'ltr' : 'rtl'}" font-size="${size.toFixed(1)}" textLength="450" lengthAdjust="spacingAndGlyphs">${esc(text)}</text></svg>`;
+  };
+  const card = (c) => `<div class="card"><div class="logo"></div>${name(c)}<img class="qr" src="${c.img}" alt="">${line(c.hint, 0.47)}${line(c.hintEn, 0.53, true)}</div>`;
   return `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>
 @page{size:A4;margin:8mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-body{margin:0;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#3a2a1f;display:grid;grid-template-columns:1fr 1fr;gap:5mm}
-.card{text-align:center;padding:1mm 3mm;height:90mm;break-inside:avoid;overflow:hidden}
-.logo{height:18mm;background:url(${LOGO_COLOR}) center/contain no-repeat}
-.name{width:42mm;height:11mm;margin:2.5mm auto 3mm;background:#a03a20;color:#fff;border-radius:2.5mm;display:flex;flex-direction:column;justify-content:center;align-items:center;line-height:1.15}
+body{margin:0;padding:.4mm;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#3a2a1f;display:grid;grid-template-columns:1fr 1fr}
+.card{text-align:center;padding:3mm 0 0;height:93.2mm;break-inside:avoid;border:.35mm dotted #8d7f75;margin:0 -.35mm -.35mm 0}
+.logo{height:16mm;background:url(${LOGO_COLOR}) center/contain no-repeat}
+.name{width:45mm;height:10.5mm;margin:2mm auto 3.5mm;background:#a03a20;color:#fff;border-radius:2.5mm;display:flex;flex-direction:column;justify-content:center;align-items:center;line-height:1.15}
 .name b{font-size:14.5px;font-weight:700}.name small{font-size:11px;font-weight:700}
 .table{flex-direction:row}.table b{font-size:15.5px;flex:1 1 0;text-align:center;line-height:1}
 .table strong{flex:none;width:8.6mm;height:8.6mm;border-radius:50%;background:#fff;color:#a03a20;font-size:21px;font-weight:700;line-height:8.2mm;text-align:center}
-.qr{display:block;width:42mm;height:42mm;margin:0 auto 2.5mm}
-p{margin:0;font-size:12.5px;font-weight:700;line-height:1.4}.en{font-size:11px}
+.qr{display:block;width:45mm;height:45mm;margin:0 auto 2.5mm}
+.line{display:block;width:45mm;margin:0 auto;font-weight:700;fill:#3a2a1f;overflow:visible}
 </style><body>${cards.map(card).join('')}</body></html>`;
 }
 

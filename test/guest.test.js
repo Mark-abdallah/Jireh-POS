@@ -199,7 +199,7 @@ test('asking for the bill alerts the cashier and opens a review tied to that ord
   assert.match((await ask('sendReview', { ...review, comment: 'x' })).error, /مقفول/);
 });
 
-test('the table cards sheet: coloured logo once, table number once, no outer frame to cut around', () => {
+test('the table cards sheet: coloured logo once, table number once, dotted cut lines, text as wide as the code', () => {
   const { qrSheet } = require('../electron/receipts');
   const card = { number: 12, title: 'ترابيزة 12', titleEn: 'Table 12', hint: 'ا', hintEn: 'b', img: 'data:image/png;base64,x' };
   const html = qrSheet([card, { ...card, number: undefined, title: 'اطلب تيك أواي', titleEn: 'Order takeaway' }], {});
@@ -207,5 +207,6 @@ test('the table cards sheet: coloured logo once, table number once, no outer fra
   assert.equal(html.match(/>12</g).length, 1);
   assert.match(html, /Order takeaway/);
   assert.match(html, /print-color-adjust:exact/);
-  assert.doesNotMatch(html.match(/\.card\{[^}]*\}/)[0], /border/);
+  assert.match(html.match(/\.card\{[^}]*\}/)[0], /dotted/);
+  assert.equal(html.match(/textLength="450"/g).length, 4);
 });

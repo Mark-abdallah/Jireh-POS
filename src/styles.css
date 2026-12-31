@@ -108,7 +108,7 @@ tr.click:hover td { background: var(--soft); }
 .photo { width: 100%; border-radius: 10px; }
 .qr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
 .qr-grid figure { text-align: center; }
-.qr-grid img { width: 100%; }
+.qr-grid img { width: 100%; padding: 10px; background: #fff; }
 
 /* طباعة التقارير على A4 بالعرض علشان الجداول */
 @media print {

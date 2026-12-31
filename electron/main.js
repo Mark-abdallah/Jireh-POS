@@ -343,7 +343,7 @@ const native = {
     const tableBase = online ? `${cafe.relay}/` : base;
     const room = online ? `&c=${cafe.id}` : '';
     // البادج عليه عربي وإنجليزي مع بعض، علشان المصري والأجنبي يعرفوا يستخدموه
-    const make = async (title, titleEn, hint, hintEn, url) => ({ title, titleEn, hint, hintEn, url, img: await QRCode.toDataURL(url, { margin: 1, width: 500 }) });
+    const make = async (title, titleEn, hint, hintEn, url) => ({ title, titleEn, hint, hintEn, url, img: await QRCode.toDataURL(url, { margin: 0, width: 500 }) });
     return {
       ips,
       ip,
@@ -351,13 +351,13 @@ const native = {
       online: online ? { connected: !!tunnel?.status().connected, error: tunnel?.status().error || '' } : null,
       lastPhone,
       tables: await Promise.all((await api.call('tableKeys')).map(async (t) => ({ number: t.table, ...await make(`ترابيزة ${t.table}`, `Table ${t.table}`,
-        online ? 'صوّر الكود بالموبايل، شوف المنيو واطلب' : 'اتصل بواي فاي المحل، وصوّر الكود، واطلب',
-        online ? 'Scan with your phone to see the menu and order' : 'Join our Wi-Fi, scan the code, then order', `${tableBase}?t=${t.table}&k=${t.key}${room}`) }))),
+        online ? 'صوّر الكود، شوف المنيو واطلب' : 'اتصل بواي فاي المحل وصوّر الكود',
+        online ? 'Scan to see the menu and order' : 'Join our Wi-Fi and scan the code', `${tableBase}?t=${t.table}&k=${t.key}${room}`) }))),
       counter: [await make('اطلب تيك أواي', 'Order takeaway',
-        online ? 'صوّر الكود، اختار طلبك، والكاشير هيأكده' : 'اتصل بواي فاي المحل، وصوّر الكود، واختار طلبك',
-        online ? 'Scan, choose your order, and the cashier confirms it' : 'Join our Wi-Fi, scan the code, then order', `${tableBase}?t=0&k=${await api.call('counterKey')}${room}`)],
-      staff: [await make('دخول الفريق', 'Staff login', 'اختار اسمك واكتب الرقم السري — من الموبايل أو التابلت', 'Choose your name and enter your PIN', base),
-        await make('الحضور والإجازات', 'Attendance & leave', 'سجّل دخولك وخروجك واطلب إجازتك', 'Check in, check out and request leave', `${base}?page=attendance`)],
+        online ? 'صوّر الكود واختار طلبك براحتك' : 'اتصل بواي فاي المحل وصوّر الكود',
+        online ? 'Scan and choose your takeaway' : 'Join our Wi-Fi and scan the code', `${tableBase}?t=0&k=${await api.call('counterKey')}${room}`)],
+      staff: [await make('دخول الفريق', 'Staff login', 'اختار اسمك واكتب الرقم السري', 'Choose your name, enter your PIN', base),
+        await make('الحضور والإجازات', 'Attendance & leave', 'سجّل حضورك واطلب إجازتك', 'Check in, out and request leave', `${base}?page=attendance`)],
     };
   },
   // تقرير الفترة: A4 (بالعرض لو الجدول عريض) أو على ورق الريسيت
