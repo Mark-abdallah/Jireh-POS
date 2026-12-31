@@ -766,6 +766,9 @@ app.whenReady().then(async () => {
   });
   win.maximize();
   win.show();
+  // السكرول يشتغل من أول ما البرنامج يفتح أو يرجع من تحديث، من غير ما حد يدوس عليه الأول
+  win.focus();
+  win.webContents.once('did-finish-load', () => { if (win.isFocused()) win.webContents.focus(); });
   // تحديث الشاشة بيقفل أي معاينة مفتوحة، علشان محدش يفضل مستنيها
   win.webContents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) closePreviews(); });
   win.on('unresponsive', () => problems.write('الشاشة مش بترد', win.getTitle()));

@@ -150,20 +150,24 @@ th { color: #6b5443; font-size: 14px; }
 
 .shell { display: grid; grid-template-columns: 260px 1fr; grid-template-rows: 100vh; flex-direction: unset; transition: grid-template-columns .2s; }
 .shell.small { grid-template-columns: 76px 1fr; }
-.side { background: var(--side); color: var(--side-ink); display: flex; flex-direction: column; min-height: 0; z-index: 8; }
+/* القايمة كلها بتتسكرول والماوس على أي حتة فيها، حتى اسم البرنامج فوق والمستخدم تحت (ثابتين مكانهم) */
+.side { background: var(--side); color: var(--side-ink); display: flex; flex-direction: column; min-height: 0; z-index: 8; overflow: hidden auto; overscroll-behavior: contain; }
+.side-head, .side-foot { position: sticky; z-index: 1; flex: none; background: var(--side); }
+.side-head { top: 0; }
+.side-foot { bottom: 0; }
 .side button { background: transparent; border: 0; color: inherit; box-shadow: none; width: 100%; text-align: start; }
 .side button:not(:disabled):hover { background: rgb(255 255 255 / .07); }
 .side-head { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid rgb(255 255 255 / .08); min-height: 72px; }
 .side-head .menu-toggle { width: 48px; flex: none; font-size: 22px; text-align: center; padding: 0; }
 .side-head .logo { height: 54px; width: auto; filter: brightness(1.9) saturate(.8); }
-.side-list { flex: 1; overflow: auto; padding: 10px 10px; display: flex; flex-direction: column; gap: 4px; }
+.side-list { flex: 1 0 auto; padding: 10px 10px; display: flex; flex-direction: column; gap: 4px; }
 .group .parent { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 10px 12px; font-weight: 600; }
 .group.active > .parent { background: var(--brand); color: #fff; box-shadow: 0 4px 12px rgb(0 0 0 / .25); }
 .icon { width: 24px; height: 24px; flex: none; }
 .caret { margin-inline-start: auto; transition: transform .2s; opacity: .7; }
 .group.open .caret { transform: rotate(180deg); }
 .children { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .22s ease; }
-.children > div { overflow: hidden; }
+.children > div { overflow: hidden; overflow: clip; min-height: 0; }
 .group.open .children { grid-template-rows: 1fr; }
 .side .child { min-height: 40px; padding: 8px 12px; padding-inline-start: 48px; font-size: 15px; opacity: .8; position: relative; }
 .side .child::before { content: ''; position: absolute; inset-inline-start: 23px; top: 50%; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .4; transform: translateY(-50%); }
@@ -187,7 +191,7 @@ th { color: #6b5443; font-size: 14px; }
   .side { position: fixed; inset-block: 0; inset-inline-start: 0; width: 270px; box-shadow: 0 0 40px rgb(0 0 0 / .4); }
   .shell.small .side { width: auto; inset-block-end: auto; background: transparent; box-shadow: none; }
   .shell.small .side-list, .shell.small .side-foot { display: none; }
-  .shell.small .side-head { border: 0; min-height: 64px; }
+  .shell.small .side-head { border: 0; min-height: 64px; background: transparent; }
   .shell.small .menu-toggle { background: var(--side); color: #fff; }
   .shell.small .topbar { padding-inline-start: 80px; }
   .side-shade { display: block; position: fixed; inset: 0; background: rgb(0 0 0 / .4); z-index: 7; }
@@ -518,7 +522,6 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 @media print { .print-waiting { display: none !important; } }
 
 /* أي منطقة بتتسكرول لازم يكون ليها خلفية خاصة بيها: من غيرها المتصفح بيعيد رسم المنطقة كلها مع كل حركة ماوس وتتقل */
-.side-list { background: var(--side); }
 main, .board { background: var(--bg); }
 .ticket ul, .table-wrap, .pick-list { background: var(--card); }
 
