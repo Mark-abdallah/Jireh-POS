@@ -30,7 +30,7 @@ module.exports = ({ all, get }) => {
   const TEXT = `(${['at', 'user', 'action', 'details', 'role', 'device'].map(col).join(" || ' ' || ")})`;
 
   function audit({ from, to, user, action, q, limit = 200, offset = 0 } = {}) {
-    const where = ['substr(at,1,10) BETWEEN ? AND ?'];
+    const where = ["at BETWEEN ? AND ? || '~'"];
     const args = [from || '2000-01-01', to || '2999-12-31'];
     if (user) { where.push("COALESCE(user,'')=?"); args.push(String(user)); }
     if (action) { where.push('action=?'); args.push(String(action)); }
@@ -44,8 +44,8 @@ module.exports = ({ all, get }) => {
       rows: all(`SELECT * FROM audit_log ${W} ORDER BY id DESC LIMIT ? OFFSET ?`, ...args, max, Math.max(0, Number(offset) || 0)),
       byUser: all(`SELECT COALESCE(NULLIF(user,''),'—') AS name, COUNT(*) AS count, MIN(at) AS first, MAX(at) AS last FROM audit_log ${W} GROUP BY 1 ORDER BY count DESC`, ...args),
       byAction: all(`SELECT action AS name, COUNT(*) AS count, MAX(at) AS last FROM audit_log ${W} GROUP BY 1 ORDER BY count DESC`, ...args),
-      users: all("SELECT DISTINCT user AS name FROM audit_log WHERE substr(at,1,10) BETWEEN ? AND ? AND COALESCE(user,'')<>'' ORDER BY 1", ...days).map((r) => r.name),
-      actions: all('SELECT DISTINCT action AS name FROM audit_log WHERE substr(at,1,10) BETWEEN ? AND ? ORDER BY 1', ...days).map((r) => r.name),
+      users: all("SELECT DISTINCT user AS name FROM audit_log WHERE at BETWEEN ? AND ? || '~' AND COALESCE(user,'')<>'' ORDER BY 1", ...days).map((r) => r.name),
+      actions: all("SELECT DISTINCT action AS name FROM audit_log WHERE at BETWEEN ? AND ? || '~' ORDER BY 1", ...days).map((r) => r.name),
     };
   }
   return { audit };

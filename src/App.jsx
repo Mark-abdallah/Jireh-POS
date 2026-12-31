@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PasswordInput, Ui, Modal, arabicError, call, can } from './ui';
+import { PasswordInput, Ui, Modal, arabicError, call, can, same } from './ui';
 import { isTablet } from './transport';
 import Purchases from './screens/Purchases';
 import Hr, { SUBS as hrSubs } from './screens/Hr';
@@ -16,7 +16,8 @@ import { WasteErrors } from './screens/Inventory';
 import Reports, { SUBS as reportSubs } from './screens/Reports';
 import Settings, { SUBS as settingsSubs } from './screens/Settings';
 import Sales, { SUBS as salesSubs } from './screens/Sales';
-import { Logo, Loader } from './Logo';
+import { Logo } from './Logo';
+import { opened } from './hello';
 import { lang, toggleLang } from './i18n';
 import Payroll, { SUBS as payrollSubs } from './screens/Payroll';
 import Recipes, { SUBS as recipeSubs } from './screens/Recipes';
@@ -66,7 +67,7 @@ function Alerts({ run, onGo, rings, toast }) {
       // طلب الزبون ليه رنته، فمبيرنش الجرس العادي معاها
       if (rows.some((r) => !seen.current.has(r.key) && !readRef.current.has(r.key) && !(ringOn.current && r.key.startsWith('guest-')))) beep();
       seen.current = new Set(rows.map((r) => r.key));
-      setList(rows);
+      setList(same(rows));
     } catch { /* هيحاول تاني */ }
   };
   // أوردر جديد من ترابيزة: رنة مختلفة في أي شاشة الكاشير واقف عليها
@@ -102,7 +103,7 @@ function Alerts({ run, onGo, rings, toast }) {
   }, []);
   return (
     <>
-      <button className={unread ? 'bell on' : 'bell'} onClick={() => { if (!open) markRead(list); setOpen(!open); }}>🔔{unread ? ` ${unread}` : ''}</button>
+      <button key={unread} className={unread ? 'bell on' : 'bell'} onClick={() => { if (!open) markRead(list); setOpen(!open); }}>🔔{unread ? ` ${unread}` : ''}</button>
       {open && list.length > 0 && (
         <div className="alerts">
           {list.map((a) => (
@@ -247,11 +248,6 @@ export default function App() {
   const prompt = useCallback((title, input = true) => new Promise((resolve) => setAsk({ title, input, resolve })), []);
   const ui = useMemo(() => ({ toast, run, prompt, user: status?.user, conn }), [toast, run, prompt, status, conn?.mode]);
 
-  const [intro, setIntro] = useState(true);
-  useEffect(() => {
-    const timer = setTimeout(() => setIntro(false), 1800);
-    return () => clearTimeout(timer);
-  }, []);
 
   // لو الشاشة وقفت أكتر من ثانيتين بتتسجل في سجل المشاكل باسم الصفحة
   useEffect(() => {
@@ -279,6 +275,8 @@ export default function App() {
     return () => clearInterval(timer);
   }, [conn?.mode]);
   const cut = conn?.mode === 'remote' && conn.online === false && !status;
+  const ready = !!status || cut || conn?.mode === 'new';
+  useEffect(() => { if (ready) opened(); }, [ready]);
 
   const tabs = TABS.filter((t) => visible(t, status?.user)).map((t) => (t.subs ? { ...t, subs: subsOf(t, status.user, conn?.mode) } : t)).filter((t) => !t.subs || t.subs.length);
   const current = tabs.find((t) => t.id === nav.tab) ?? tabs[0] ?? TABS[0];
@@ -380,7 +378,6 @@ export default function App() {
           {!collapsed && <div className="side-shade" onClick={toggleMenu} />}
         </div>
       ))}
-      {(intro || (!status && !cut && conn?.mode !== 'new')) && <div className="splash" onClick={() => setIntro(false)}><Loader full /></div>}
       {!isTablet && <PrintPreview toast={toast} />}
       {ask && <AskModal ask={ask} done={(v) => { ask.resolve(v); setAsk(null); }} />}
       {message && <div className={`toast${message.error ? ' error' : ''}`} onClick={() => setMessage(null)}>{message.text}</div>}

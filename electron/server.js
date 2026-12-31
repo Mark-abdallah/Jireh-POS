@@ -4,6 +4,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const zlib = require('node:zlib');
 const { explain } = require('./errors');
 
 // عمليات مينفعش تتعمل من برّه: أول تشغيل، والإعدادات (بتعيد تشغيل السيرفر نفسه)
@@ -161,13 +162,27 @@ function createGate({ api, printKitchen, printTicket }) {
 function createServer({ api, dist, printKitchen, gate = createGate({ api, printKitchen }) }) {
   const { handle, handlePublic } = gate;
 
+  const zipped = new Map();
   function serveFile(req, res) {
     const url = decodeURIComponent(req.url.split('?')[0]);
     const file = path.join(dist, url === '/' ? 'index.html' : url);
     if (!file.startsWith(path.join(dist, path.sep))) return res.writeHead(403).end();
+    const type = path.extname(file);
+    const headers = { 'Content-Type': TYPES[type] || 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-cache' };
+    // ملفات assets اسمها بيتغير مع كل نسخة، فالموبايل بيحفظها ومينزلهاش تاني
+    if (path.dirname(file) === path.join(dist, 'assets')) headers['Cache-Control'] = 'public, max-age=31536000, immutable';
+    // الكلام والأكواد بتتبعت مضغوطة (ربع الحجم)، وبتتضغط مرة واحدة بس
+    const zip = ['.html', '.js', '.css'].includes(type) && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    if (zip) Object.assign(headers, { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' });
+    if (zip && zipped.has(file)) return res.writeHead(200, headers).end(zipped.get(file));
     return fs.readFile(file, (error, content) => {
       if (error) return res.writeHead(404).end();
-      return res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'X-Content-Type-Options': 'nosniff' }).end(content);
+      if (!zip) return res.writeHead(200, headers).end(content);
+      return zlib.gzip(content, (bad, small) => {
+        if (bad) return res.writeHead(500).end();
+        zipped.set(file, small);
+        return res.writeHead(200, headers).end(small);
+      });
     });
   }
 

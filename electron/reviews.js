@@ -48,11 +48,11 @@ module.exports = ({ db, all, get, run, log, fail, tx, stamp, sign, isOpen, names
     return {
       on: on(),
       topics: topics(),
-      total: get('SELECT COUNT(*) AS n FROM reviews WHERE substr(at,1,10) BETWEEN ? AND ?', ...range).n,
+      total: get("SELECT COUNT(*) AS n FROM reviews WHERE at BETWEEN ? AND ? || '~'", ...range).n,
       happy: get(`SELECT ${rate} ${W} WHERE substr(r.at,1,10) BETWEEN ? AND ?`, ...range).happy,
       byTopic: all(`SELECT COALESCE(t.name, s.name) AS name, ${rate} ${W} LEFT JOIN review_topics t ON t.id=s.ref_id WHERE s.kind='topic' AND substr(r.at,1,10) BETWEEN ? AND ? GROUP BY s.ref_id ORDER BY happy, n DESC`, ...range),
       byItem: all(`SELECT COALESCE(p.name, s.name) AS name, ${rate} ${W} LEFT JOIN products p ON p.id=s.ref_id WHERE s.kind='item' AND substr(r.at,1,10) BETWEEN ? AND ? GROUP BY s.ref_id ORDER BY happy, n DESC`, ...range),
-      rows: all('SELECT id, order_id AS orderId, table_no AS tableNo, waiter, comment, at FROM reviews WHERE substr(at,1,10) BETWEEN ? AND ? ORDER BY id DESC LIMIT 300', ...range)
+      rows: all("SELECT id, order_id AS orderId, table_no AS tableNo, waiter, comment, at FROM reviews WHERE at BETWEEN ? AND ? || '~' ORDER BY id DESC LIMIT 300", ...range)
         .map((r) => ({ ...r, scores: all('SELECT kind, name, score, note FROM review_scores WHERE review_id=? ORDER BY rowid', r.id) })),
     };
   }

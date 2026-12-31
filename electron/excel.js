@@ -1,5 +1,6 @@
 // استيراد بيانات الشيت (xlsx) وتصدير التقارير
-const ExcelJS = require('exceljs');
+// مكتبة الإكسيل تقيلة في الفتح، فبتتحمل أول ما حد يحتاجها بس
+const workbook = () => new (require('exceljs').Workbook)();
 const { tx } = require('./db');
 
 const { simple } = require('./plain-text');
@@ -47,7 +48,7 @@ function table(wb, sheetName, firstHeader) {
 }
 
 async function importWorkbook(db, file) {
-  const wb = new ExcelJS.Workbook();
+  const wb = workbook();
   await wb.xlsx.readFile(file);
   const products = table(wb, 'المنتجات', 'المنتج');
   const ingredients = table(wb, 'الخامات', 'اسم الخامة');
@@ -106,7 +107,7 @@ async function importWorkbook(db, file) {
 
 // صفحة التحضيرات فيها جدولين جنب بعض: النواتج (A,B) والمكونات (H,I,J)
 async function importPreps(db, file) {
-  const wb = new ExcelJS.Workbook();
+  const wb = workbook();
   await wb.xlsx.readFile(file);
   const ws = wb.getWorksheet('التحضيرات');
   if (!ws) return 0;
@@ -136,7 +137,7 @@ async function importPreps(db, file) {
 }
 
 async function exportReport(report, file) {
-  const wb = new ExcelJS.Workbook();
+  const wb = workbook();
   const sheet = (name, headers, rows) => {
     const ws = wb.addWorksheet(name, { views: [{ rightToLeft: true }] });
     ws.addRow(headers).font = { bold: true };
@@ -163,7 +164,7 @@ async function exportReport(report, file) {
 
 // ورقة الجرد: بتطلع بالخامات ورصيد البرنامج، وبتتملى في عمود "الرصيد الفعلي" وترجع تاني
 async function exportCount(rows, file) {
-  const wb = new ExcelJS.Workbook();
+  const wb = workbook();
   const ws = wb.addWorksheet('الجرد', { views: [{ rightToLeft: true, state: 'frozen', ySplit: 1 }] });
   ws.addRow(['الكود', 'الخامة', 'الوحدة', 'رصيد البرنامج', 'الرصيد الفعلي', 'ملاحظة']).font = { bold: true };
   rows.forEach((r) => ws.addRow([r.id, r.name, r.unit || '', r.stock, r.actual ?? '', '']));
@@ -173,7 +174,7 @@ async function exportCount(rows, file) {
 }
 
 async function readCount(file) {
-  const wb = new ExcelJS.Workbook();
+  const wb = workbook();
   await wb.xlsx.readFile(file);
   const ws = wb.worksheets[0];
   if (!ws) throw Object.assign(new Error(), { userMessage: 'الملف فاضي' });
@@ -196,7 +197,7 @@ async function readCount(file) {
 
 // شيت المبيعات: كل أوردر في سطر، وعمود لكل طريقة دفع، وصورة الدفع جنبه. والمصروفات والمشتريات بصورها
 async function exportSales(data, file, readPhoto) {
-  const wb = new ExcelJS.Workbook();
+  const wb = workbook();
   const sheet = (name, headers, widths) => {
     const ws = wb.addWorksheet(name, { views: [{ rightToLeft: true, state: 'frozen', ySplit: 1 }] });
     const head = ws.addRow(headers);
@@ -270,7 +271,7 @@ async function exportSales(data, file, readPhoto) {
 
 // أي جدول (زي سجل العمليات) لملف Excel: ورقة لكل جدول
 async function exportTables(doc, file) {
-  const wb = new ExcelJS.Workbook();
+  const wb = workbook();
   for (const t of doc.tables) {
     const ws = wb.addWorksheet(String(t.title || 'تقرير').replace(/[\\/*?:[\]]/g, ' ').slice(0, 31), { views: [{ rightToLeft: true, state: 'frozen', ySplit: 1 }] });
     ws.addRow(t.headers).font = { bold: true };

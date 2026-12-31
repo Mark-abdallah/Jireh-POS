@@ -11,11 +11,11 @@ module.exports = ({ all, get, run, log, fail, money, amountOf, stamp, localDate,
     const from = new Date(`${localDate()}T12:00:00`);
     from.setDate(from.getDate() - 27);
     const start = from.toLocaleDateString('en-CA');
-    const W = 'FROM stock_moves WHERE purchase_id IS NULL AND invoice_id IS NULL AND substr(at,1,10) >= ?';
+    const W = 'FROM stock_moves WHERE purchase_id IS NULL AND invoice_id IS NULL AND at >= ?';
     const first = get(`SELECT MIN(substr(at,1,10)) AS d ${W}`, start).d;
     if (!first) return new Map();
     const days = Math.max(7, Math.round((Date.parse(localDate()) - Date.parse(first)) / 86400000) + 1);
-    return new Map(all(`SELECT ingredient_id AS id, -SUM(qty) AS used ${W} GROUP BY ingredient_id`, start).map((r) => [r.id, Math.max(0, r.used) / days]));
+    return new Map(all(`SELECT ingredient_id AS id, -SUM(qty) AS used ${W} GROUP BY +ingredient_id`, start).map((r) => [r.id, Math.max(0, r.used) / days]));
   }
 
   const openLines = () => all(`SELECT l.*, o.supplier_id, o.at, o.by FROM supply_lines l JOIN supply_orders o ON o.id=l.order_id WHERE o.cancelled=0 AND l.received IS NULL ORDER BY o.id, l.id`);

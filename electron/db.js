@@ -56,6 +56,20 @@ CREATE INDEX IF NOT EXISTS audit_at ON audit_log (at);
 CREATE TABLE IF NOT EXISTS leaves (id INTEGER PRIMARY KEY, employee_id INTEGER NOT NULL, type TEXT NOT NULL, from_day TEXT NOT NULL, to_day TEXT NOT NULL, days INTEGER NOT NULL, reason TEXT, attachment TEXT, status TEXT NOT NULL DEFAULT 'pending', requested_at TEXT NOT NULL, requested_by TEXT, decided_by TEXT, decided_at TEXT, decision_note TEXT);
 `;
 
+// فهارس: من غيرها كل تقرير كان بيقرا الجداول كلها لكل أوردر، فالبرنامج كان بيقف ثواني لما البيع يكتر
+const INDEXES = {
+  order_items: ['order_id', 'product_id'], payments: ['order_id'], orders: ['shift_id, status', 'paid_at', 'created_at', 'event_id', 'staff_id'],
+  stock_moves: ['order_id', 'ingredient_id, at', 'at'],
+  expenses: ['shift_id', 'at', 'purchase_ref'], purchases: ['shift_id', 'at', 'supplier_id'], purchase_lines: ['purchase_id', 'ingredient_id'], supplier_txns: ['supplier_id', 'purchase_id', 'expense_id'],
+  recipes: ['product_id', 'ingredient_id'], prep_items: ['prep_id'], batches: ['prep_id', 'at'], products: ['size_of'],
+  waste: ['shift_id', 'at', 'employee_id'], adjustments: ['employee_id, month', 'expense_id'], attendance: ['employee_id, day', 'day'], leaves: ['employee_id'], salaries: ['employee_id, month', 'expense_id'], rents: ['expense_id'],
+  price_history: ['ingredient_id'], stock_counts: ['at', 'ingredient_id'], expiry_lots: ['ingredient_id'], owner_draws: ['shift_id'], guest_requests: ['status', 'ms', 'order_id'], reviews: ['order_id', 'at'],
+  event_deposits: ['event_id', 'shift_id'], events: ['starts_at'], shifts: ['business_date', 'closed_at'], supply_lines: ['order_id', 'ingredient_id'],
+};
+// اللي مفتوح والمستني عدد صغير وسط كل الأوردرات والسجل، فليه فهرس لوحده
+const WAITING = ["orders_open ON orders (table_no) WHERE status='open'", "orders_hosp ON orders (hosp_status) WHERE status='hosp'", 'audit_unreviewed ON audit_log (action, user, reviewed_at) WHERE reviewed_at IS NULL',
+  ...['purchase_id', 'invoice_id', 'batch_id', 'waste_id'].map((c) => `stock_moves_${c} ON stock_moves (${c}) WHERE ${c} IS NOT NULL`)];
+
 const DEFAULT_EXPENSES = [
   ['إيجار', 'ثابت'], ['مرتبات', 'ثابت'], ['سلف', 'ثابت'], ['كهرباء', 'متغير'], ['مياه', 'متغير'], ['غاز', 'متغير'],
   ['إنترنت وتليفون', 'ثابت'], ['يوميات عمال', 'متغير'], ['صيانة', 'متغير'], ['نظافة ومنظفات', 'متغير'],
@@ -82,6 +96,8 @@ function openDb(file) {
     ['employees', 'manager_id', 'INTEGER'], ['employees', 'meal_allowance', 'REAL NOT NULL DEFAULT 0'], ['orders', 'staff_id', 'INTEGER'], ['employees', 'work_from', "TEXT NOT NULL DEFAULT '09:00'"], ['employees', 'work_to', "TEXT NOT NULL DEFAULT '17:00'"], ['assets', 'salvage', 'REAL NOT NULL DEFAULT 0'], ['assets', 'disposed_on', 'TEXT'], ['assets', 'disposed_value', 'REAL'], ['orders', 'discount_reason', 'TEXT'], ['orders', 'discount_pct', 'REAL'], ['orders', 'event_id', 'INTEGER'], ['orders', 'billed_total', 'REAL'], ['orders', 'lang', 'TEXT'], ['orders', 'event_main', 'INTEGER NOT NULL DEFAULT 0'], ['orders', 'event_fee', 'REAL NOT NULL DEFAULT 0'], ['audit_log', 'role', 'TEXT'], ['audit_log', 'device', 'TEXT']]) {
     if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   }
+  for (const [table, lists] of Object.entries(INDEXES)) for (const columns of lists) db.exec(`CREATE INDEX IF NOT EXISTS ${table}_by_${columns.replace(/\W+/g, '_')} ON ${table} (${columns})`);
+  for (const index of WAITING) db.exec(`CREATE INDEX IF NOT EXISTS ${index}`);
   if (!db.prepare("SELECT 1 FROM users WHERE role IN ('accountant','owner','programmer')").get()) {
     db.exec("UPDATE users SET role='accountant' WHERE id=(SELECT MIN(id) FROM users WHERE role='manager' AND active=1)");
   }

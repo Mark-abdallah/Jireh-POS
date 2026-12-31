@@ -1,8 +1,8 @@
 // منيو الزبون على موبايله بعد ما يصوّر كود الترابيزة
-import { Loader } from '../Logo';
 import { useEffect, useState } from 'react';
 import { Modal, fmt, matches } from '../ui';
 import { lang } from '../i18n';
+import { opened } from '../hello';
 import { ask } from './api';
 import Review from './Review';
 import { AddonPicker, addonsOf, addonsPrice, picked, short } from '../Addons';
@@ -72,6 +72,8 @@ export default function Guest({ table, tableKey }) {
 
   const load = () => ask('guestMenu', { table, key: tableKey, lang, v: 2 }).then((m) => { setMenu(m); if (away) setWaiting((now) => (now.length ? now : mine())); else setWaiting(m.waiting || []); }).catch((e) => setMessage(e.message));
   useEffect(() => { load(); }, []);
+  // اللوجو بيكمل رسمه الأول وبعدين المنيو يفتح
+  useEffect(() => { if (menu || message) opened(); }, [!!menu || !!message]);
   // الترابيزة محجوزة: الصفحة بتجرب لوحدها، ولو الفريق فتحها لصاحب الحجز المنيو بيظهر
   const held = menu?.held;
   useEffect(() => {
@@ -125,7 +127,7 @@ export default function Guest({ table, tableKey }) {
       </div>
     );
   }
-  if (!menu) return message ? <div className="public"><p>{message}</p></div> : <Loader full />;
+  if (!menu) return message ? <div className="public"><p>{message}</p><button className="primary" onClick={() => location.reload()}>جرب تاني / Try again</button></div> : null;
 
   const categories = [...new Set(menu.products.map((p) => p.category))];
   const current = category ?? categories[0];

@@ -102,7 +102,7 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
       })],
       addWaste: ['cashier', (args) => tx(db, () => { if (!String(args.note || '').trim()) fail('اكتب سبب الهالك'); if (args.kind === 'صلاحية' && !args.employeeId) fail('اختار اسم الموظف'); return record(args); })],
       wasteReport: ['accountant', ({ from, to, kind }) => {
-        const rows = all('SELECT * FROM waste WHERE voided=0 AND substr(at,1,10) BETWEEN ? AND ? AND (? IS NULL OR kind=? OR (?=\'خطأ\' AND kind=\'طبيعي\')) ORDER BY id DESC', from, to, kind || null, kind || null, kind || null);
+        const rows = all('SELECT * FROM waste WHERE voided=0 AND at BETWEEN ? AND ? || \'~\' AND (? IS NULL OR kind=? OR (?=\'خطأ\' AND kind=\'طبيعي\')) ORDER BY id DESC', from, to, kind || null, kind || null, kind || null);
         const byEmployee = {};
         for (const w of rows) {
           const e = (byEmployee[w.employee_name || 'هالك طبيعي'] ||= { name: w.employee_name || 'هالك طبيعي', count: 0, cost: 0, charge: 0, deducted: 0 });

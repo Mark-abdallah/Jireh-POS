@@ -5,7 +5,6 @@ const { openDb } = require('./db');
 const { createApi, localDate } = require('./api');
 const { importWorkbook, importPreps, exportReport, exportCount, readCount, exportSales, exportTables } = require('./excel');
 const receipts = require('./receipts');
-const QRCode = require('qrcode');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const { createServer, createGate } = require('./server');
@@ -361,7 +360,7 @@ const native = {
     const ip = ips.includes(settings.hostIp) ? settings.hostIp : ips[0];
     if (!ip) throw Object.assign(new Error(), { userMessage: 'الجهاز مش متوصل بشبكة' });
     const url = `http://${ip}:${portOf(settings)}/?page=snap&s=${token}`;
-    return { url, img: await QRCode.toDataURL(url, { margin: 1, width: 360 }) };
+    return { url, img: await require('qrcode').toDataURL(url, { margin: 1, width: 360 }) };
   },
   async qrCodes() {
     requireUser('settings');
@@ -375,7 +374,7 @@ const native = {
     const tableBase = online ? `${cafe.relay}/` : base;
     const room = online ? `&c=${cafe.id}` : '';
     // البادج عليه عربي وإنجليزي مع بعض، علشان المصري والأجنبي يعرفوا يستخدموه
-    const make = async (title, titleEn, hint, hintEn, url) => ({ title, titleEn, hint, hintEn, url, img: await QRCode.toDataURL(url, { margin: 0, width: 500 }) });
+    const make = async (title, titleEn, hint, hintEn, url) => ({ title, titleEn, hint, hintEn, url, img: await require('qrcode').toDataURL(url, { margin: 0, width: 500 }) });
     return {
       ips,
       ip,

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import InvoiceView from '../InvoiceView';
 import { PackModal } from '../Packing';
 import { AddonPicker, addonsOf, addonsPrice, picked as pickedAddons, short } from '../Addons';
-import { Modal, Field, PayProof, call, can, fmt, useUi, matches } from '../ui';
+import { Modal, Field, PayProof, call, can, fmt, useUi, matches, same } from '../ui';
 import { lang } from '../i18n';
 import WasteForm from './Waste';
 import EventsForm from './Events';
@@ -274,7 +274,7 @@ export default function Pos() {
     const rows = await call('guestRequests');
     const last = rows.at(-1)?.id || 0;
     if (last > lastRequest.current) { lastRequest.current = last; window.dispatchEvent(new Event('alerts-now')); }
-    setRequests(rows);
+    setRequests(same(rows));
   };
   const [choosing, setChoosing] = useState(null); // { tableNo } أو { orderId }
   const [seating, setSeating] = useState(null); // { waiter } قلب التيك أواي لترابيزة
@@ -301,14 +301,14 @@ export default function Pos() {
     const timer = setInterval(async () => {
       try {
         const rows = await call('openOrders');
-        setBooked(await call('eventsToday'));
+        setBooked(same(await call('eventsToday')));
         await loadRequests();
         // تنبيه الكاشير لما الزبون يطلب من موبايله
         const count = rows.filter((o) => o.guest).reduce((s, o) => s + o.items.length, 0);
         if (guestItems.current !== null && count > guestItems.current && (!['main', 'tablet'].includes(conn?.mode) || !can(user, 'pay'))) toast('📱 طلب جديد من الزبون');
         guestItems.current = count;
-        setOpen(rows);
-        setOrder((current) => current && (rows.find((o) => o.id === current.id) ?? null));
+        setOpen(same(rows));
+        setOrder((current) => current && same(rows.find((o) => o.id === current.id) ?? null)(current));
       } catch { /* هيحاول تاني بعد شوية */ }
     }, conn?.mode === 'remote' ? 12000 : 3000);
     return () => clearInterval(timer);

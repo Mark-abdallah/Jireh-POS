@@ -1,6 +1,6 @@
 // نداء الويتر من الترابيزات: بيظهر فوق أي شاشة لحد ما حد يقول «رايح لهم»
 import { useEffect, useRef, useState } from 'react';
-import { call, useUi } from './ui';
+import { call, same, useUi } from './ui';
 import { playRing } from './ring';
 
 // phone: موبايل الويتر — رنته بتتقفل من الإعدادات، والتنبيه بيفضل يظهر
@@ -17,7 +17,7 @@ export default function WaiterCalls({ phone }) {
         if (phone) navigator.vibrate?.([300, 150, 300, 150, 500]);
       }
       last.current = r.last;
-      setCalls(r.calls);
+      setCalls(same(r.calls));
     } catch { /* هيحاول تاني */ }
   };
   useEffect(() => {

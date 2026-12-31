@@ -1,5 +1,4 @@
 // عربي / English: الواجهة مكتوبة عربي، وفي الإنجليزي بنترجم النصوص اللي على الشاشة
-import ui from './en.json';
 import { endpoint } from './public/api';
 
 const ARABIC = /[\u0621-\u064A]/;
@@ -101,11 +100,12 @@ function translator(dict) {
   const templates = Object.keys(dict).filter(isTemplate).sort((a, b) => words(b) - words(a)).map((k) => ({
     re: new RegExp(`^${escape(k).replace(/\\\{(\d)\\\}/g, '([\\s\\S]*?)')}$`), order: k.match(/\{\d\}/g), to: dict[k],
   }));
-  const pattern = new RegExp(`(?<![\\u0621-\\u0652])(${keys.map(escape).join('|')})(?![\\u0621-\\u0652])`, 'g');
+  // من غير lookbehind: الآيفون القديم (قبل iOS 16.4) مبيفهموش
+  const pattern = new RegExp(`(^|[^\\u0621-\\u0652])(${keys.map(escape).join('|')})(?![\\u0621-\\u0652])`, 'g');
   const translate = (text) => {
     const core = text.trim();
     if (!core || (!ARABIC.test(core) && core !== '،')) return text;
-    const loose = (x) => x.replace(pattern, (m) => dict[m]);
+    const loose = (x) => x.replace(pattern, (m, before, word) => before + dict[word]);
     if (dict[core] === undefined) {
       for (const [re, fn] of PATTERNS) {
         const m = core.match(re);
@@ -139,17 +139,24 @@ function addSwitch() {
   document.body.append(button);
 }
 
+// بترجع لما الكلام يبقى جاهز: الصفحة بتترسم بعدها فمبيظهرش كلام عربي وبعدين يتقلب
 export async function startI18n({ floating = false } = {}) {
   if (floating) addSwitch();
   let t = simple;
   if (lang === 'en') {
     document.documentElement.lang = 'en';
     document.documentElement.dir = 'ltr';
-    current = translator({ ...ui, ...(await productNames()) });
+    // القاموس بينزل للإنجليزي بس. والأسماء لو اتأخرت الصفحة متستناهاش
+    const names = productNames();
+    const { default: ui } = await import('./en.json');
+    const late = Symbol('late');
+    const quick = await Promise.race([names, new Promise((done) => { setTimeout(() => done(late), 2500); })]);
+    current = translator({ ...ui, ...(quick === late ? {} : quick) });
+    if (quick === late) names.then((more) => { current = translator({ ...ui, ...more }); apply(document.body); });
     // السهم «قديم ← جديد» بيتقلب مع اتجاه الكتابة
     t = (text) => simple(current(text)).replace(/(\S) ← /g, '$1 → ').replace('◂', '▸');
   }
-  const apply = (node) => {
+  function apply(node) {
     if (node.nodeType === Node.TEXT_NODE) {
       const parent = node.parentElement;
       if (!parent) return;
@@ -167,7 +174,7 @@ export async function startI18n({ floating = false } = {}) {
       if (value && t(value) !== value) node.setAttribute(name, t(value));
     }
     node.childNodes.forEach(apply);
-  };
+  }
   apply(document.body);
   new MutationObserver((changes) => changes.forEach((c) => (c.type === 'childList' ? c.addedNodes.forEach(apply) : apply(c.target))))
     .observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title', 'label'] });

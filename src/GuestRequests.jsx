@@ -1,6 +1,6 @@
 // طلب زبون مستني موافقة: بيظهر فوق أي شاشة، علشان الطلب ميقفش لو الكاشير مش على شاشة البيع
 import { useEffect, useState } from 'react';
-import { call, fmt, useUi } from './ui';
+import { call, fmt, same, useUi } from './ui';
 
 // رقم صفر = كود التيك أواي اللي قدام الكاشير
 const nameOf = (r) => (r.table ? `ترابيزة ${r.table}` : `تيك أواي رقم ${r.id}`);
@@ -35,7 +35,7 @@ export function RequestCard({ r, onDecide }) {
 export default function GuestRequests({ every = 3000 }) {
   const { run, toast, prompt } = useUi();
   const [rows, setRows] = useState([]);
-  const load = async () => { try { setRows(await call('guestRequests')); } catch { /* هيحاول تاني */ } };
+  const load = async () => { try { setRows(same(await call('guestRequests'))); } catch { /* هيحاول تاني */ } };
   useEffect(() => {
     load();
     const timer = setInterval(load, every);

@@ -8,7 +8,7 @@
   "main": "electron/main.js",
   "scripts": {
     "dev": "vite build && electron .",
-    "guest": "vite build --config guest/vite.config.js",
+    "guest": "vite build --config guest/vite.config.mjs",
     "test": "node --test test/*.test.js",
     "dist": "vite build && electron-builder --win nsis",
     "license": "node tools/license.js",

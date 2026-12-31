@@ -259,3 +259,6 @@ export function ProofView({ file, label = 'الصورة' }) {
     </>
   );
 }
+
+// التحديث كل كام ثانية ميعيدش رسم الشاشة لو مفيش جديد: setX(same(next))
+export const same = (next) => (old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next);

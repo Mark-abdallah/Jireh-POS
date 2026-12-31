@@ -357,7 +357,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     const eventCost = money(get('SELECT COALESCE(SUM(p.total),0) AS v FROM purchases p JOIN shifts s ON s.id=p.shift_id WHERE p.voided=0 AND p.event_id IS NOT NULL AND s.business_date BETWEEN ? AND ?', ...range).v);
     // الهالك وفرق الجرد خسارة في المخزن من غير بيع، فبيتخصموا من الربح
     const waste = money(get('SELECT COALESCE(SUM(w.cost),0) AS v FROM waste w JOIN shifts s ON s.id=w.shift_id WHERE w.voided=0 AND s.business_date BETWEEN ? AND ?', ...range).v);
-    const countDiff = money(get('SELECT COALESCE(SUM((actual_qty - system_qty) * unit_cost),0) AS v FROM stock_counts WHERE substr(at,1,10) BETWEEN ? AND ?', ...range).v);
+    const countDiff = money(get('SELECT COALESCE(SUM((actual_qty - system_qty) * unit_cost),0) AS v FROM stock_counts WHERE at BETWEEN ? AND ? || \'~\'', ...range).v);
     // إهلاك الأصول الثابتة بيتخصم من الربح كل شهر لحد ما الأصل يخلص عمره
     const depreciation = depreciationRange(from, to);
     // بيع أو تخريد أصل: الفرق بين اللي اتباع بيه وقيمته الدفترية بيدخل الربح
@@ -544,18 +544,21 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   function productSheet(from, to) {
     return all(`SELECT p.id, p.name, p.category, p.price,
       COALESCE((SELECT SUM(r.qty*i.unit_cost) FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=p.id), 0) AS unitCost,
-      COALESCE((SELECT SUM(i.qty) FROM order_items i JOIN orders o ON o.id=i.order_id JOIN shifts s ON s.id=o.shift_id WHERE i.product_id=p.id AND o.status='paid' AND s.business_date BETWEEN ? AND ?), 0) AS sold,
-      COALESCE((SELECT SUM(i.qty*i.price) FROM order_items i JOIN orders o ON o.id=i.order_id JOIN shifts s ON s.id=o.shift_id WHERE i.product_id=p.id AND o.status='paid' AND s.business_date BETWEEN ? AND ?), 0) AS sales
-      FROM products p WHERE p.active=1 OR p.id IN (SELECT product_id FROM addons WHERE stopped=0) ORDER BY ${require('./menu').MENU_ORDER}`, from, to, from, to)
+      COALESCE(x.sold, 0) AS sold, COALESCE(x.sales, 0) AS sales
+      FROM products p LEFT JOIN (SELECT i.product_id, SUM(i.qty) AS sold, SUM(i.qty*i.price) AS sales FROM shifts s CROSS JOIN orders o ON o.shift_id=s.id CROSS JOIN order_items i ON i.order_id=o.id
+        WHERE o.status='paid' AND s.business_date BETWEEN ? AND ? GROUP BY i.product_id) x ON x.product_id=p.id
+      WHERE p.active=1 OR p.id IN (SELECT product_id FROM addons WHERE stopped=0) ORDER BY ${require('./menu').MENU_ORDER}`, from, to)
       .map((p) => ({ ...p, unitCost: money(p.unitCost), profit: p.price ? money(p.price - p.unitCost) : null, margin: p.price ? money(((p.price - p.unitCost) / p.price) * 100) : null }));
   }
 
   function stockSheet() {
-    return all(`SELECT i.*,
-      COALESCE((SELECT SUM(qty) FROM stock_moves WHERE ingredient_id=i.id AND (purchase_id IS NOT NULL OR invoice_id IS NOT NULL)), 0) AS purchased,
-      COALESCE((SELECT -SUM(qty) FROM stock_moves WHERE ingredient_id=i.id AND (order_id IS NOT NULL OR (batch_id IS NOT NULL AND qty < 0))), 0) AS consumed,
-      COALESCE((SELECT SUM(qty) FROM stock_moves WHERE ingredient_id=i.id AND batch_id IS NOT NULL AND qty > 0), 0) AS produced
-      FROM ingredients i ORDER BY i.name`).map((i) => ({ ...i, value: money(Math.max(0, i.stock) * i.unit_cost), low: i.reorder_level > 0 && i.stock <= i.reorder_level }));
+    return all(`SELECT i.*, COALESCE(m.purchased, 0) AS purchased, COALESCE(m.consumed, 0) AS consumed, COALESCE(m.produced, 0) AS produced
+      FROM ingredients i LEFT JOIN (SELECT ingredient_id,
+        SUM(CASE WHEN purchase_id IS NOT NULL OR invoice_id IS NOT NULL THEN qty END) AS purchased,
+        -SUM(CASE WHEN order_id IS NOT NULL OR (batch_id IS NOT NULL AND qty < 0) THEN qty END) AS consumed,
+        SUM(CASE WHEN batch_id IS NOT NULL AND qty > 0 THEN qty END) AS produced
+        FROM stock_moves NOT INDEXED GROUP BY ingredient_id) m ON m.ingredient_id=i.id
+      ORDER BY i.name`).map((i) => ({ ...i, value: money(Math.max(0, i.stock) * i.unit_cost), low: i.reorder_level > 0 && i.stock <= i.reorder_level }));
   }
 
   const tableCount = () => Number(get("SELECT value FROM settings WHERE key='tableCount'")?.value) || 20;
@@ -1182,11 +1185,14 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     audit: ['accountant', audit],
     // شيت المبيعات: كل أوردر بطرق دفعه وصورها، والأصناف، والمصروفات والمشتريات بصورها
     salesSheet: ['accountant', ({ from, to }) => {
-      const orders = all("SELECT o.*, s.business_date FROM orders o JOIN shifts s ON s.id=o.shift_id WHERE o.status='paid' AND s.business_date BETWEEN ? AND ? ORDER BY o.paid_at, o.id", from, to).map((o) => {
-        const items = all('SELECT name, qty, price, for_item FROM order_items WHERE order_id=? ORDER BY COALESCE(for_item, id), id', o.id);
-        const payments = all('SELECT method, amount, photo FROM payments WHERE order_id=? ORDER BY id', o.id);
-        return { ...o, items: items.map((i) => `${i.for_item ? '+ ' : ''}${i.name} × ${i.qty}`).join('، '), payments };
-      });
+      // أصناف ومدفوعات الفترة كلها مرة واحدة، بدل استعلامين لكل أوردر
+      const inRange = "orders o JOIN shifts s ON s.id=o.shift_id WHERE o.status='paid' AND s.business_date BETWEEN ? AND ?";
+      const group = (rows) => { const map = new Map(); for (const r of rows) { const list = map.get(r.order_id); if (list) list.push(r); else map.set(r.order_id, [r]); } return map; };
+      const itemsOf = group(all(`SELECT i.order_id, i.name, i.qty, i.for_item FROM order_items i WHERE i.order_id IN (SELECT o.id FROM ${inRange}) ORDER BY i.order_id, COALESCE(i.for_item, i.id), i.id`, from, to));
+      const paidOf = group(all(`SELECT p.order_id, p.method, p.amount, p.photo FROM payments p WHERE p.order_id IN (SELECT o.id FROM ${inRange}) ORDER BY p.id`, from, to));
+      const orders = all(`SELECT o.*, s.business_date FROM ${inRange} ORDER BY o.paid_at, o.id`, from, to).map((o) => ({ ...o,
+        items: (itemsOf.get(o.id) || []).map((i) => `${i.for_item ? '+ ' : ''}${i.name} × ${i.qty}`).join('، '),
+        payments: (paidOf.get(o.id) || []).map(({ method, amount, photo }) => ({ method, amount, photo })) }));
       const expenses = all(`SELECT e.at, e.category, e.amount, e.method, e.supplier, e.note, e.is_purchase, e.by, e.from_drawer, COALESCE(e.photo, p.photo) AS photo, CASE WHEN e.photo<>p.photo THEN p.photo END AS invoice
         FROM expenses e JOIN shifts s ON s.id=e.shift_id LEFT JOIN purchases p ON p.id=e.purchase_ref WHERE e.voided=0 AND s.business_date BETWEEN ? AND ? ORDER BY e.at`, from, to);
       const products = all(`SELECT i.name, SUM(i.qty) AS qty, SUM(i.price*i.qty) AS sales FROM order_items i JOIN orders o ON o.id=i.order_id JOIN shifts s ON s.id=o.shift_id
@@ -1209,13 +1215,13 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     }],
     // كل الفلوس الإلكترونية (فيزا وإنستاباي وفودافون كاش) داخلة وخارجة بصورها علشان تتراجع. الخارج بالسالب
     walletPayments: ['accountant', ({ from, to }) => all(`SELECT p.id, p.order_id, p.method, p.amount, p.photo, o.paid_at, o.paid_by, o.table_no, o.type FROM payments p JOIN orders o ON o.id=p.order_id
-      WHERE o.status='paid' AND p.method<>'كاش' AND p.amount>0 AND substr(o.paid_at,1,10) BETWEEN ? AND ?
-      UNION ALL SELECT 'd' || d.id, NULL, d.method, d.amount, d.photo, d.at, d.by, NULL, 'ديبوزيت حجز ' || e.customer ${DEPOSITS} AND d.method<>'كاش' AND substr(d.at,1,10) BETWEEN ? AND ?
+      WHERE o.status='paid' AND p.method<>'كاش' AND p.amount>0 AND o.paid_at BETWEEN ? AND ? || '~'
+      UNION ALL SELECT 'd' || d.id, NULL, d.method, d.amount, d.photo, d.at, d.by, NULL, 'ديبوزيت حجز ' || e.customer ${DEPOSITS} AND d.method<>'كاش' AND d.at BETWEEN ? AND ? || '~'
       UNION ALL SELECT 'e' || x.id, NULL, x.method, -x.amount, COALESCE(x.photo, u.photo), x.at, x.by, NULL, x.category || CASE WHEN COALESCE(x.supplier,'')<>'' THEN ' — ' || x.supplier ELSE '' END
-        FROM expenses x LEFT JOIN purchases u ON u.id=x.purchase_ref WHERE x.voided=0 AND x.method NOT IN ('كاش','آجل') AND substr(x.at,1,10) BETWEEN ? AND ? ${can('payroll_view') ? '' : "AND x.category NOT IN ('مرتبات','سلف')"}
-      ORDER BY 6 DESC`, from, to, from, to, from, to)],
+        FROM expenses x LEFT JOIN purchases u ON u.id=x.purchase_ref WHERE x.voided=0 AND x.method NOT IN ('كاش','آجل') AND x.at BETWEEN ? AND ? || '~' ${can('payroll_view') ? '' : "AND x.category NOT IN ('مرتبات','سلف')"}
+      ORDER BY 6 DESC, 1 DESC`, from, to, from, to, from, to)],
     // الكاشير بيعمل العمليات كلها، والمحاسب أو صاحب الكافيه بيراجعها (البيع العادي والدخول مش محتاجين مراجعة)
-    cashierOps: ['accountant', ({ from, to, pending = true } = {}) => all(`SELECT a.* FROM audit_log a ${OPS_WHERE} AND substr(a.at,1,10) BETWEEN ? AND ? AND (? = 0 OR a.reviewed_at IS NULL) ORDER BY a.id DESC LIMIT 1000`, from || '2000-01-01', to || '2999-12-31', pending ? 1 : 0)],
+    cashierOps: ['accountant', ({ from, to, pending = true } = {}) => all(`SELECT a.* FROM audit_log a ${OPS_WHERE} AND a.at BETWEEN ? AND ? || '~' AND (? = 0 OR a.reviewed_at IS NULL) ORDER BY a.id DESC LIMIT 1000`, from || '2000-01-01', to || '2999-12-31', pending ? 1 : 0)],
     reviewOps: ['accountant', ({ ids }) => tx(db, () => {
       const list = (Array.isArray(ids) ? ids : []).map(Number).filter(Boolean);
       if (!list.length) fail('اختار العمليات اللي راجعتها');
@@ -1315,7 +1321,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     if (!on('pos') && !on('drawer') && !on('purchases') && !on('reports')) return withTargets(list);
     const s = shiftSummary(currentShift().id);
     if (s.expectedCash < 0) add('drawer', `المصروف من الدرج أكتر من اللي فيه (${s.expectedCash} ج) — اتأكد من العهدة`);
-    const old = all("SELECT id, table_no FROM orders WHERE status='open' AND created_at < datetime('now','localtime','-3 hours')");
+    const old = all("SELECT id, table_no FROM orders WHERE status='open' AND +created_at < datetime('now','localtime','-3 hours')");
     if (old.length) add(`old-${old.length}`, `أوردرات مفتوحة من أكتر من 3 ساعات: ${old.map((o) => (o.table_no ? `ترابيزة ${o.table_no}` : `#${o.id}`)).join('، ')}`);
     const low = all('SELECT name FROM ingredients WHERE stock < 0 OR (reorder_level > 0 AND stock <= reorder_level) ORDER BY name');
     if (low.length) add(`stock-${low.length}`, `خامات خلصت أو قربت (${low.length}): ${low.slice(0, 6).map((i) => i.name).join('، ')}${low.length > 6 ? '…' : ''}`);
