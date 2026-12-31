@@ -221,6 +221,13 @@ th { color: #6b5443; font-size: 14px; }
 .loader-bar { width: 140px; height: 4px; border-radius: 4px; background: var(--soft); overflow: hidden; }
 .loader-bar i { display: block; width: 40%; height: 100%; border-radius: 4px; background: var(--brand); animation: slide 1.1s ease-in-out infinite; }
 @keyframes slide { from { transform: translateX(-120%); } to { transform: translateX(260%); } }
+.login.activate { width: 520px; max-width: 94vw; margin-top: 4vh; }
+.activate .logo { width: 220px; justify-self: center; display: block; margin: 0 auto; }
+.activate h2 { justify-content: center; margin: 4px 0; }
+.activate .machine { display: flex; gap: 12px; align-items: center; justify-content: center; background: #f3e9dc; border-radius: 10px; padding: 12px; }
+.activate .machine b { font: 700 24px Consolas, monospace; letter-spacing: 2px; }
+.activate textarea, .card .stack textarea { width: 100%; box-sizing: border-box; font: 13px Consolas, monospace; }
+.activate .ok { color: #2f7a3b; font-weight: 600; }
 html[dir=rtl] .loader-bar i { animation-name: slide-rtl; }
 @keyframes slide-rtl { from { transform: translateX(120%); } to { transform: translateX(-260%); } }
 .splash { animation: fade .3s ease-out; }

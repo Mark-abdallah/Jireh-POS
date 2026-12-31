@@ -229,11 +229,34 @@ function Users() {
   );
 }
 
+// البرنامج متفعّل باسم مين ولحد إمتى، ومكان الكود الجديد
+function License() {
+  const { run, toast } = useUi();
+  const [lic, setLic] = useState(null);
+  const [key, setKey] = useState(null);
+  useEffect(() => { call('licenseInfo').then(setLic, () => {}); }, []);
+  if (!lic) return null;
+  return (
+    <>
+      <h3>ترخيص البرنامج</h3>
+      <p>البرنامج متفعّل على الجهاز ده بس، باسم <b data-keep="1">{lic.shop}</b> — {lic.expires ? <span className={lic.daysLeft <= 10 ? 'warn' : ''}>{`لحد ${lic.expires}`}</span> : 'دايم'}</p>
+      <p>كود الجهاز: <b dir="ltr" data-keep="1">{lic.machineCode}</b></p>
+      {key === null ? <button onClick={() => setKey('')}>كود تفعيل جديد</button> : (
+        <form className="stack" onSubmit={(e) => { e.preventDefault(); run(async () => { setLic(await call('renewLicense', { key })); setKey(null); toast('الترخيص اتجدد'); }); }}>
+          <textarea dir="ltr" rows="3" autoFocus value={key} onChange={(e) => setKey(e.target.value)} placeholder="الصق كود التفعيل هنا" />
+          <div className="row"><button className="primary" disabled={!key.trim()}>تفعيل</button><button type="button" onClick={() => setKey(null)}>رجوع</button></div>
+        </form>
+      )}
+    </>
+  );
+}
+
 function Data() {
   const { run, toast } = useUi();
   const [result, setResult] = useState(null);
   return (
     <div className="card narrow">
+      <License />
       <h3>استيراد المنيو والوصفات والخامات</h3>
       <p>المنيو والوصفات متحمّلين جوه البرنامج. للتحديث من Google Sheets: ملف ← تنزيل ← Microsoft Excel (.xlsx)، وبعدين اختاره هنا.</p>
       <button className="primary" onClick={() => run(async () => { const r = await call('importSheet'); if (r) { setResult(r); toast('تم الاستيراد'); } })}>استيراد من ملف xlsx</button>

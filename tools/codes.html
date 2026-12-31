@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+<title>اكواد التفعيل</title>
+<style>
+  body { font: 16px 'Segoe UI', sans-serif; background: #f7f1e6; color: #2f211a; margin: 0; padding: 24px; }
+  h1 { font-size: 22px; color: #97432a; margin: 0 0 4px; }
+  p { margin: 0 0 14px; color: #6b5a4d; }
+  form, table { background: #fffdf8; border: 1px solid #e6d9c6; border-radius: 12px; }
+  form { padding: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px; }
+  label { display: grid; gap: 4px; font-weight: 600; font-size: 14px; }
+  input { font: 16px 'Segoe UI', sans-serif; padding: 10px; border: 1px solid #d6c7b3; border-radius: 8px; background: #fff; }
+  input[dir=ltr] { font-family: Consolas, monospace; letter-spacing: 1px; }
+  button { font: 600 15px 'Segoe UI', sans-serif; padding: 10px 16px; border: 1px solid #d6c7b3; border-radius: 8px; background: #fff; cursor: pointer; }
+  button.main { background: #97432a; color: #fff; border: 0; grid-column: 1 / -1; }
+  #out { grid-column: 1 / -1; font-weight: 600; min-height: 22px; overflow-wrap: anywhere; }
+  #out.bad { color: #b3261e; } #out.ok { color: #2f7a3b; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: right; padding: 9px 12px; border-bottom: 1px solid #efe5d6; font-size: 14px; }
+  td.code { direction: ltr; font-family: Consolas, monospace; }
+</style>
+</head>
+<body>
+<h1>اكواد التفعيل</h1>
+<p>العميل يبعتلك كود الجهاز اللي ظاهر عنده في شاشة التفعيل. الكود اللي هيطلع هنا بيشتغل على الجهاز ده بس.</p>
+<form id="form">
+  <label>اسم العميل<input id="shop" required></label>
+  <label>كود الجهاز<input id="machine" dir="ltr" required placeholder="1A2B-3C4D-5E6F-7890"></label>
+  <label>شغال لحد (سيبها فاضية لو دايم)<input id="expires" type="date"></label>
+  <button class="main">اعمل الكود وانسخه</button>
+  <div id="out"></div>
+</form>
+<table><thead><tr><th>التاريخ</th><th>العميل</th><th>كود الجهاز</th><th>شغال لحد</th><th></th></tr></thead><tbody id="list"></tbody></table>
+<script src="codes-page.js"></script>
+</body>
+</html>

@@ -10,7 +10,9 @@
     "dev": "vite build && electron .",
     "guest": "vite build --config guest/vite.config.js",
     "test": "node --test test/*.test.js",
-    "dist": "vite build && electron-builder --win nsis"
+    "dist": "vite build && electron-builder --win nsis",
+    "license": "node tools/license.js",
+    "codes": "electron tools/codes.js"
   },
   "build": {
     "appId": "com.jireh.pos",
@@ -31,7 +33,16 @@
       "artifactName": "JirehPOS-Setup.exe",
       "oneClick": true,
       "createDesktopShortcut": "always",
-      "shortcutName": "Jireh POS"
+      "shortcutName": "Jireh POS",
+      "deleteAppDataOnUninstall": false
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "enableCookieEncryption": true
     }
   },
   "dependencies": {

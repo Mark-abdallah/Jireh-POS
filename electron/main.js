@@ -18,6 +18,7 @@ const { explain } = require('./errors');
 const { labelOf } = require('./audit');
 const { simple } = require('./plain-text');
 const createProblems = require('./problems');
+const license = require('./license');
 
 let win;
 let db;
@@ -27,6 +28,9 @@ let store;
 let gate;
 let mode = ''; // main: جهاز الكافيه، remote: متوصل من بعيد، copy: آخر نسخة للعرض، new: لسه متحددش
 let copyAt = null;
+// locked: البرنامج مش متفعّل على الجهاز ده، فمفيش غير شاشة التفعيل. licensed: بيانات الترخيص
+let locked = null;
+let licensed = null;
 
 // JIREH_DATA_DIR للتجربة من غير ما نلمس بيانات المحل
 app.setPath('userData', process.env.JIREH_DATA_DIR || path.join(app.getPath('appData'), 'JirehPOS'));
@@ -209,6 +213,17 @@ function cloudCopy(force) {
 const refuse = (message) => { throw Object.assign(new Error(message), { userMessage: message }); };
 // عمليات الجهاز نفسه: شغال إزاي ومتوصل بإيه. شغالة في كل الأوضاع
 const device = {
+  // الترخيص للجهاز اللي قدامك، سواء جهاز الكافيه أو جهاز متوصل بيه من بعيد
+  licenseInfo() {
+    requireUser('settings');
+    return licensed;
+  },
+  async renewLicense({ key }) {
+    requireUser('settings');
+    licensed = await license.activate(app.getPath('userData'), key);
+    api.log('تفعيل البرنامج', licensed.expires ? `لحد ${licensed.expires}` : 'دايم');
+    return licensed;
+  },
   connection() {
     if (mode === 'remote') return { mode, ...api.state(), hasLocal: hasLocal() };
     if (mode === 'copy') return { mode, at: copyAt, hasLocal: hasLocal() };
@@ -515,6 +530,15 @@ ipcMain.on('slow', (_event, details) => problems?.write('الشاشة وقفت',
 
 ipcMain.handle('api', async (_event, name, args) => {
   try {
+    if (locked) {
+      if (name === 'licenseStatus') return { data: locked };
+      if (name !== 'activate') refuse('البرنامج محتاج تفعيل');
+      licensed = await license.activate(app.getPath('userData'), args?.key || '');
+      locked = null;
+      await launch();
+      setTimeout(showApp, 1500);
+      return { data: true };
+    }
     if (Object.hasOwn(device, name)) return { data: await device[name](args || {}) };
     if (mode === 'new') refuse('اختار الأول الجهاز ده هيشتغل إزاي');
     if (mode !== 'main' && CAFE_ONLY.has(name)) refuse('العملية دي من جهاز الكافيه بس');
@@ -527,6 +551,7 @@ ipcMain.handle('api', async (_event, name, args) => {
     // الطباعة والتصدير بيتسجلوا في سجل العمليات زي أي عملية
     if (NATIVE_LOG[name] && (data || !NATIVE_LOG[name].file)) api.log(labelOf(name), NATIVE_LOG[name].text(args || {}, data));
     if (name === 'saveSettings' && mode === 'main') { syncServer(); if (guestOnline() !== before) syncTunnel(); }
+    if (name === 'alerts' && licensed?.expires && license.daysLeft(licensed.expires) <= 10 && api.can('settings')) return { data: [licenseAlert(), ...data] };
     return { data };
   } catch (e) {
     console.error(e);
@@ -534,8 +559,13 @@ ipcMain.handle('api', async (_event, name, args) => {
   }
 });
 
+function licenseAlert() {
+  const left = license.daysLeft(licensed.expires);
+  return { key: `license-${licensed.expires}-${left}`, text: left < 0 ? `ترخيص البرنامج خلص يوم ${licensed.expires} — لازم كود جديد قبل ما تقفل البرنامج` : `ترخيص البرنامج هيخلص يوم ${licensed.expires} — اطلب كود جديد`, go: ['settings', 'البيانات'] };
+}
+
 // بيقفل اللي شغال ويفتح بالوضع المطلوب، وبعدها الشاشة بتتحمل من جديد
-async function begin(next, { file, pass } = {}) {
+async function begin(next, { file, pass, quiet = false } = {}) {
   const old = db;
   tunnel?.close();
   tunnel = null;
@@ -560,7 +590,7 @@ async function begin(next, { file, pass } = {}) {
     copyAt = opened.at.toISOString();
     photos = { read: () => null };
   }
-  win?.webContents.reload();
+  if (!quiet) win?.webContents.reload();
 }
 
 async function beginMain() {
@@ -610,19 +640,48 @@ async function beginMain() {
 let problems = null;
 app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit') problems?.write('جزء من البرنامج وقع', `${d.type} ${d.name || ''} ${d.reason} ${d.exitCode}`); });
 
-app.whenReady().then(async () => {
-  fs.mkdirSync(app.getPath('userData'), { recursive: true });
-  problems = createProblems(path.join(app.getPath('userData'), 'problems.log'));
-  problems.watch();
-  store = createStore(app.getPath('userData'), safeStorage);
+// آخر يوم شغل متسجل في الداتا: بيكشف الرجوع بالتاريخ لو ملف آخر يوم اتمسح
+function lastWork() {
+  if (!hasLocal()) return '';
+  let file;
+  try {
+    file = new (require('node:sqlite').DatabaseSync)(path.join(app.getPath('userData'), 'jireh.db'), { readOnly: true });
+    return String(file.prepare('SELECT MAX(at) AS v FROM audit_log').get().v || '').slice(0, 10);
+  } catch { return ''; } finally { file?.close(); }
+}
+
+// بعد ما نتأكد إن الجهاز متفعّل
+async function launch() {
   for (const f of ['view.tmp.db', 'view.tmp.db-wal', 'view.tmp.db-shm']) fs.rmSync(path.join(app.getPath('userData'), f), { force: true });
   // البرنامج المتسطب من قبل كده بيفضل هو الجهاز الأساسي من غير سؤال
   const saved = store.read();
   let first = saved.mode || (hasLocal() ? 'main' : 'new');
   if (first === 'remote' && !store.open(saved.code)) first = 'new';
-  await begin(first);
+  await begin(first, { quiet: true });
   setInterval(() => cloudCopy(), 15 * 60 * 1000);
   setTimeout(() => cloudCopy(), 60 * 1000);
+  setTimeout(confirmLicense, 45 * 1000);
+}
+const page = (search) => win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), search ? { search } : undefined);
+const showApp = () => page();
+
+// الفتح السريع بيقرا بصمة الجهاز من الريجستري. دي بتتأكد من الهاردوير نفسه وهو شغال
+async function confirmLicense() {
+  const result = await license.check(app.getPath('userData'), { full: true }).catch(() => ({ ok: true }));
+  if (result.ok || result.expired || result.reason !== 'كود التفعيل ده لجهاز تاني') return;
+  await begin('new', { quiet: true });
+  locked = result;
+  page('activate');
+}
+
+app.whenReady().then(async () => {
+  fs.mkdirSync(app.getPath('userData'), { recursive: true });
+  problems = createProblems(path.join(app.getPath('userData'), 'problems.log'));
+  problems.watch();
+  store = createStore(app.getPath('userData'), safeStorage);
+  // من غير ترخيص للجهاز ده: لا داتا ولا سيرفر للموبايل، شاشة التفعيل بس
+  const lic = await license.check(app.getPath('userData'), { lastWork });
+  if (lic.ok) { licensed = lic; await launch(); } else locked = lic;
   Menu.setApplicationMenu(null);
   win = new BrowserWindow({
     width: 1366,
@@ -641,7 +700,7 @@ app.whenReady().then(async () => {
   win.webContents.on('render-process-gone', (_e, d) => { problems.write('الشاشة وقعت واتفتحت تاني', `${d.reason} ${d.exitCode}`); if (d.reason !== 'clean-exit') win.webContents.reload(); });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e, url) => { if (url.split(/[?#]/)[0] !== win.webContents.getURL().split(/[?#]/)[0]) e.preventDefault(); });
-  win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  page(locked ? 'activate' : '');
 });
 
 app.on('window-all-closed', () => app.quit());
