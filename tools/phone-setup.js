@@ -26,6 +26,13 @@ function readKey(pem, publicKey) {
   return key.export({ type: 'pkcs8', format: 'der' }).toString('base64');
 }
 
+// ممكن يتنسخ معاه كلام من رسالة BotFather
+function readToken(text) {
+  const [token] = String(text).match(/\d{6,}:[\w-]{30,}/) || [];
+  if (!token) throw new Error('الـ token ناقص أو غلط، شكله 123456789:AAH... (TELEGRAM_BOT_TOKEN is not a bot token; it looks like 123456789:AAH...)');
+  return token;
+}
+
 // الكود العشوائي بيأكد إن اللي داس Start هو انت
 async function pair(telegram, bot, { say, open, tries }) {
   await telegram('deleteWebhook');
@@ -49,6 +56,7 @@ async function setup({ token, owner, licenseKey, relay, fetch, say, open, publis
     try {
       r = await (await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values) })).json();
     } catch { throw new Error('مش قادر يوصل لـ Telegram (cannot reach Telegram)'); } // من غير العنوان، علشان فيه الـ token
+    if (!r.ok && method === 'getMe') throw new Error(`Telegram رفض الـ token — انسخ آخر واحد من BotFather (Telegram refused the bot token, copy the latest one from BotFather): ${r.description}`);
     if (!r.ok) throw new Error(`Telegram: ${r.description}`);
     return r.result;
   };
@@ -63,7 +71,7 @@ async function setup({ token, owner, licenseKey, relay, fetch, say, open, publis
   await telegram('setWebhook', { url: `${relay}/a/telegram`, secret_token: hook, allowed_updates: ['callback_query'], drop_pending_updates: true });
   await telegram('sendMessage', { chat_id: owner, text: '✅ التفعيل من الموبايل جاهز. أي طلب تفعيل جديد هيوصلك هنا.' });
 }
-module.exports = { setup, readKey };
+module.exports = { setup, readKey, readToken };
 
 if (require.main === module) {
   (async () => {
@@ -80,16 +88,15 @@ if (require.main === module) {
       const missing = Object.entries({ TELEGRAM_BOT_TOKEN, TELEGRAM_OWNER_ID, LICENSE_PRIVATE_KEY, CLOUDFLARE_API_TOKEN }).filter(([, v]) => !v?.trim()).map(([k]) => k);
       if (missing.length) throw new Error(`ناقص في GitHub Secrets (missing GitHub secrets): ${missing.join(', ')}`);
       if (!/^\d+$/.test(TELEGRAM_OWNER_ID.trim())) throw new Error('TELEGRAM_OWNER_ID لازم يكون رقم حسابك (must be your numeric Telegram ID)');
-      await setup({ ...common, token: TELEGRAM_BOT_TOKEN.trim(), owner: TELEGRAM_OWNER_ID.trim(), licenseKey: readKey(LICENSE_PRIVATE_KEY.trim()), publish, secret });
+      await setup({ ...common, token: readToken(TELEGRAM_BOT_TOKEN), owner: TELEGRAM_OWNER_ID.trim(), licenseKey: readKey(LICENSE_PRIVATE_KEY.trim()), publish, secret });
       return;
     }
     const file = path.join(root, 'license-keys', 'private.pem');
     if (!fs.existsSync(file)) throw new Error('license-keys/private.pem مش موجود (private key not found)');
     const licenseKey = readKey(fs.readFileSync(file));
     const ask = readline.createInterface({ input: process.stdin, output: process.stdout });
-    const token = (await ask.question('الصق الـ token بتاع BotFather ودوس Enter (paste the BotFather token):\n')).trim();
+    const token = readToken(await ask.question('الصق الـ token بتاع BotFather ودوس Enter (paste the BotFather token):\n'));
     ask.close();
-    if (!/^\d+:[\w-]{30,}$/.test(token)) throw new Error('الـ token ناقص أو غلط (wrong token)');
     await setup({
       ...common,
       token,

@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const crypto = require('node:crypto');
 const license = require('../electron/license');
 const { askPhone } = require('../electron/phone-activation');
-const { setup, readKey } = require('../tools/phone-setup');
+const { setup, readKey, readToken } = require('../tools/phone-setup');
 
 const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
 const pub = publicKey.export({ type: 'spki', format: 'pem' });
@@ -138,4 +138,10 @@ test('phone setup from GitHub: a known owner needs no link, and nothing is publi
   const good = await run(true);
   await good.done;
   assert.deepEqual(good.steps, ['getMe', 'getChat', 'publish', 'BOT_TOKEN=T', 'OWNER_ID=7', 'HOOK_SECRET=', 'LICENSE_KEY=K', 'setWebhook', 'sendMessage']);
+});
+
+test('phone setup: the bot token is found inside a pasted BotFather message, and anything else is refused', () => {
+  const token = `123456789:AAH${'x'.repeat(32)}`;
+  for (const pasted of [token, ` ${token}\n`, `bot${token}`, `Use this token to access the HTTP API:\n${token}\nKeep your token secure`]) assert.equal(readToken(pasted), token);
+  for (const wrong of ['', '@jireh_bot', '123456789', token.slice(0, 20)]) assert.throws(() => readToken(wrong), /not a bot token/);
 });
