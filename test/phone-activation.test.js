@@ -92,6 +92,11 @@ test('phone: rejected, limits, Telegram down and a relay that is not set up', as
 test('phone setup: links only the person holding the code, then publishes, saves secrets and connects the bot', async () => {
   assert.throws(() => readKey('كلام', pub), /ناقص أو غلط/);
   const licenseKey = readKey(pem, pub);
+  // نسخ ناقص سطر البداية والنهاية، أو في سطر واحد، أو بعلامات تنصيص، أو من ويندوز
+  const bare = pem.split('\n')[1];
+  for (const pasted of [bare, pem.replace(/\n/g, ' '), `"${pem.replace(/\n/g, '\\n')}"`, `\ufeff${pem.replace(/\n/g, '\r\n')}`, `${bare}\n-----END PRIVATE KEY-----`]) assert.equal(readKey(pasted, pub), licenseKey);
+  assert.throws(() => readKey(bare.slice(0, 40), pub), /40 characters/);
+  assert.throws(() => readKey(publicKey.export({ type: 'spki', format: 'pem' }), pub), /المفتاح العام/);
   assert.throws(() => readKey(pem), /مش بتاع/); // مفتاح تاني غير بتاع البرنامج
   const steps = [];
   let link = '';

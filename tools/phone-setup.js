@@ -13,8 +13,14 @@ const root = path.join(__dirname, '..');
 
 // المفتاح الخاص لازم يكون بتاع المفتاح العام اللي جوه البرنامج
 function readKey(pem, publicKey) {
+  // النسخ من Notepad ممكن يضيّع سطر البداية أو النهاية أو يلزق السطور في بعض: المهم الحروف اللي بينهم
+  const text = String(pem);
+  if (/BEGIN PUBLIC KEY/.test(text)) throw new Error('ده المفتاح العام، المطلوب private.pem (this is the public key, private.pem is needed)');
+  const body = text.replace(/-+\s*(BEGIN|END)[A-Z ]*-+/g, '').replace(/\\r|\\n|[^A-Za-z0-9+/=]/g, '');
   let key;
-  try { key = crypto.createPrivateKey(pem); } catch { throw new Error('المفتاح الخاص ناقص أو غلط — انسخ ملف private.pem كله (private key is not readable)'); }
+  try { key = crypto.createPrivateKey({ key: Buffer.from(body, 'base64'), format: 'der', type: 'pkcs8' }); } catch {
+    throw new Error(`المفتاح الخاص ناقص أو غلط — انسخ ملف private.pem كله (private key is not readable: ${body.length} characters, a full key has 64)`);
+  }
   const test = sign({ v: 1, shop: 'test', machine: 'AAAA-1111-BBBB-2222' }, key);
   if (!verify(test, { hw: 'AAAA1111', mg: 'BBBB2222' }, { publicKey }).ok) throw new Error('المفتاح الخاص مش بتاع النسخة دي (private key does not match the program)');
   return key.export({ type: 'pkcs8', format: 'der' }).toString('base64');
