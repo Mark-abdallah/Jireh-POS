@@ -7,17 +7,18 @@ const crypto = require('node:crypto');
 const zlib = require('node:zlib');
 const { explain } = require('./errors');
 
-// عمليات مينفعش تتعمل من برّه: أول تشغيل، والإعدادات (بتعيد تشغيل السيرفر نفسه)
-const DENIED = new Set(['setup', 'saveSettings']);
+// أول تشغيل من جهاز الكافيه بس
+const DENIED = new Set(['setup']);
 const LIMITED = new Set(['uploadSlot', 'attendanceState', 'punch', 'portal', 'requestLeave', 'decideLeave', 'cancelLeave', 'leaveFile']);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg' };
 const IDLE = 12 * 60 * 60 * 1000;
 // إعدادات خاصة بجهاز الكافيه نفسه: متتغيرش من بعيد
-const LOCAL_SETTINGS = ['cashierPrinter', 'kitchenPrinter', 'a4Printer', 'port', 'hostIp', 'tablets', 'guestOnline'];
+const LOCAL_SETTINGS = ['cashierPrinter', 'kitchenPrinter', 'a4Printer', 'port', 'hostIp', 'tablets', 'guestOnline', 'staffOnline'];
+const forCafe = (args) => Object.fromEntries(Object.entries(args).filter(([k]) => !LOCAL_SETTINGS.includes(k)));
 const TICKETS = new Set(['kitchen', 'void', 'remake']);
 
 // البوابة: الجلسات والمحاولات الغلط واحدة سواء الطلب جاي من الواي فاي أو من النت
-function createGate({ api, printKitchen, printTicket }) {
+function createGate({ api, printKitchen, printTicket, printPaper, onSettings }) {
   const hits = new Map(); // تحديد عدد المحاولات من نفس الجهاز
   function limit(key, max, message) {
     const now = Date.now();
@@ -60,10 +61,21 @@ function createGate({ api, printKitchen, printTicket }) {
   const failures = new Map(); // ip → { count, until }
   let wrong = []; // كل محاولات الدخول الغلط من بعيد، من أي عنوان
 
-  // من بعيد (عن طريق النت): لازم الحساب يكون معاه صلاحية «الدخول من بعيد»
-  async function handleRemote(ip, token, name, args) {
+  // الطباعة من الموبايل بتطلع على طابعات الكافيه. تيكت المطبخ والريسيت والتقارير
+  async function print(session, name, args) {
+    if (!session.active()) throw { userMessage: 'سجّل الدخول الأول' };
+    if (name === 'print' && TICKETS.has(args.kind)) {
+      const order = session.call('order', { id: args.orderId });
+      await printTicket(order, (Array.isArray(args.items) ? args.items : []).slice(0, 100), args.kind);
+    } else await printPaper(name, args, session);
+    return { data: null };
+  }
+
+  // من بعيد (عن طريق النت): جهاز عليه البرنامج لازم حسابه يكون معاه صلاحية «الدخول من بعيد».
+  // phone: موبايل فتح كود الفريق، وأي حساب شغال يدخل بصلاحياته العادية
+  async function handleRemote(ip, token, name, args, phone = false) {
     const entry = sessions.get(token);
-    if (entry && !entry.remote) throw { userMessage: 'سجّل الدخول الأول' };
+    if (entry && (!entry.remote || !!entry.phone !== phone)) throw { userMessage: 'سجّل الدخول الأول' };
     if (name === 'login') {
       wrong = wrong.filter((t) => Date.now() - t < 600000);
       if (wrong.length >= 30) throw { userMessage: 'محاولات كتير غلط من بعيد — استنى 10 دقايق' };
@@ -75,7 +87,8 @@ function createGate({ api, printKitchen, printTicket }) {
         throw e;
       }
       const fresh = sessions.get(out.token);
-      if (!fresh.session.can('remote')) {
+      fresh.phone = phone;
+      if (!phone && !fresh.session.can('remote')) {
         fresh.session.call('logout', {});
         sessions.delete(out.token);
         throw { userMessage: 'الحساب ده مش مسموح له يدخل من بعيد — الأدمن يقدر يفتحها من الصلاحيات' };
@@ -85,16 +98,18 @@ function createGate({ api, printKitchen, printTicket }) {
     }
     if (name === 'status') {
       const out = await handle(ip, token, name, args, true);
+      if (phone) return out;
       const allowed = new Set(api.usersWith('remote'));
       return { data: { ...out.data, users: out.data.users.filter((u) => allowed.has(u.name)) } };
     }
     if (name === 'names') return handle(ip, token, name, args, true);
     if (!entry) throw { userMessage: 'سجّل الدخول الأول' };
-    if (!entry.session.can('remote')) {
+    if (!phone && !entry.session.can('remote')) {
       sessions.delete(token);
       throw { userMessage: 'سجّل الدخول الأول' };
     }
     entry.seen = Date.now();
+    if (phone && (name === 'print' || name === 'printReport')) return print(entry.session, name, args);
     // تيكت المطبخ بيتطبع في الكافيه مهما كان مين طلبه
     if (name === 'print') {
       if (!TICKETS.has(args.kind)) throw { userMessage: 'العملية دي من جهاز الكافيه بس' };
@@ -107,12 +122,12 @@ function createGate({ api, printKitchen, printTicket }) {
       entry.session.log(String(args.action || '').slice(0, 60), String(args.details || '').slice(0, 200));
       return { data: null };
     }
-    if (name === 'saveSettings') return { data: entry.session.call(name, Object.fromEntries(Object.entries(args).filter(([k]) => !LOCAL_SETTINGS.includes(k)))) };
     return handle(ip, token, name, args, true);
   }
 
   async function handle(ip, token, name, args, remote = false) {
-    if (DENIED.has(name) || !api.has(name)) throw { userMessage: 'العملية دي من جهاز الكاشير بس' };
+    const paper = !remote && (name === 'print' || name === 'printReport');
+    if (DENIED.has(name) || (!paper && !api.has(name))) throw { userMessage: 'العملية دي من جهاز الكاشير بس' };
     for (const [key, value] of sessions) if (Date.now() - value.seen > IDLE) sessions.delete(key);
 
     const entry = sessions.get(token);
@@ -135,7 +150,9 @@ function createGate({ api, printKitchen, printTicket }) {
       }
     }
 
-    const data = session.call(name, args);
+    if (paper) return print(session, name, args);
+    const data = session.call(name, name === 'saveSettings' ? forCafe(args) : args);
+    if (name === 'saveSettings') onSettings?.();
     if (name === 'status') data.needsSetup = false;
     if (name === 'logout') sessions.delete(token);
     // التيكت بيتطبع من جهاز الكاشير، مش من التابلت
@@ -159,7 +176,7 @@ function createGate({ api, printKitchen, printTicket }) {
   };
 }
 
-function createServer({ api, dist, printKitchen, gate = createGate({ api, printKitchen }) }) {
+function createServer({ api, dist, printKitchen, printTicket, printPaper, gate = createGate({ api, printKitchen, printTicket, printPaper }) }) {
   const { handle, handlePublic } = gate;
 
   const zipped = new Map();

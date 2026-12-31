@@ -26,8 +26,9 @@ export default {
   async fetch(request, env) {
     // طلبات تفعيل الأجهزة الجديدة، وردود Telegram عليها
     if (/^\/a\/(ask|telegram)$/.test(new URL(request.url).pathname)) return env.ACTIVATION.get(env.ACTIVATION.idFromName('all')).fetch(request);
-    const [, kind, id] = new URL(request.url).pathname.match(/^\/(host|c|g)\/([a-f0-9]{32})$/) || [];
+    const [, kind, id] = new URL(request.url).pathname.match(/^\/(host|c|g|p)\/([a-f0-9]{32})$/) || [];
     // g: الزبون من كود الترابيزة، من غير كود اتصال. جهاز الكافيه بيتأكد من كود الترابيزة نفسه
+    // p: موبايل الفريق من كود الفريق، وبعده لازم الاسم والباسورد
     if (!kind || (kind !== 'g' && !/^[a-f0-9]{64}$/.test(bearer(request)))) return reply(404, { error: 'not found' });
     return env.ROOM.get(env.ROOM.idFromName(id)).fetch(request);
   },
@@ -44,7 +45,7 @@ export class Room {
 
   async fetch(request) {
     const kind = new URL(request.url).pathname.split('/')[1];
-    return kind === 'host' ? this.host(request) : this.client(request, kind === 'g');
+    return kind === 'host' ? this.host(request) : this.client(request, kind);
   }
 
   async host(request) {
@@ -55,20 +56,22 @@ export class Room {
     const known = await this.ctx.storage.get('host');
     if (known && known !== key) return reply(403, { error: 'forbidden' });
     // جهاز الكافيه بيبعت بصمة كود الاتصال، فالكود الجديد بيوقف القديم فورًا
-    await this.ctx.storage.put({ host: key, code, guest: request.headers.get('X-Guest') === '1', ip: request.headers.get('CF-Connecting-IP') || '' });
+    await this.ctx.storage.put({ host: key, code, guest: request.headers.get('X-Guest') === '1', phone: request.headers.get('X-Phone') || '', ip: request.headers.get('CF-Connecting-IP') || '' });
     const { 0: outside, 1: inside } = new WebSocketPair();
     for (const old of this.ctx.getWebSockets()) old.close(4000, 'replaced');
     this.ctx.acceptWebSocket(inside);
     return new Response(null, { status: 101, webSocket: outside });
   }
 
-  async client(request, guest) {
+  async client(request, kind) {
+    const guest = kind === 'g';
+    const phone = kind === 'p';
     if (request.method !== 'POST') return reply(405, { error: 'post only' });
     if (guest) {
       if (!await this.ctx.storage.get('guest')) return reply(403, { closed: true });
       if ([...this.pending.values()].filter((p) => p.guest).length >= 40) return reply(429, { busy: true });
     } else {
-      const code = await this.ctx.storage.get('code');
+      const code = await this.ctx.storage.get(phone ? 'phone' : 'code');
       if (!code || code !== await digest(bearer(request))) return reply(403, { error: 'forbidden' });
     }
     const max = guest ? MAX_GUEST : MAX_BODY;
@@ -85,7 +88,7 @@ export class Room {
     });
     try {
       const ip = request.headers.get('CF-Connecting-IP') || '';
-      ws.send(JSON.stringify(guest ? { id, ip, guest: true, local: sameNet(ip, await this.ctx.storage.get('ip')), body } : { id, ip, token: request.headers.get('X-Session') || '', body }));
+      ws.send(JSON.stringify(guest ? { id, ip, guest: true, local: sameNet(ip, await this.ctx.storage.get('ip')), body } : { id, ip, ...(phone ? { phone } : {}), token: request.headers.get('X-Session') || '', body }));
     } catch {
       this.settle(id, null);
     }

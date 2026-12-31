@@ -9,7 +9,7 @@ const receipts = require('./receipts');
 const crypto = require('node:crypto');
 const os = require('node:os');
 const { createServer, createGate } = require('./server');
-const { openTunnel } = require('./tunnel');
+const { openTunnel, phoneKey } = require('./tunnel');
 const { createRemote, makeCode, readCode } = require('./remote');
 const { createStore, RELAY } = require('./connection');
 const { askPhone } = require('./phone-activation');
@@ -205,14 +205,20 @@ function syncServer() {
 let tunnel = null;
 // لينك الترابيزة بيفتح من باقة الموبايل
 const guestOnline = () => { const s = readSettings(); return s.guestOnline === '1' && s.guestOrders === '1'; };
+// كود الفريق بيفتح من أي مكان بالنت، إلا لو اتقفل من «الموبايل والتابلت». الحضور بيفضل على شبكة المحل بس
+const staffOnline = () => { const s = readSettings(); return s.tablets === '1' && s.staffOnline !== '0'; };
+const tunnelNeeds = () => `${guestOnline()} ${staffOnline()}`;
+let needs = '';
 function syncTunnel() {
+  needs = tunnelNeeds();
   tunnel?.close();
   tunnel = null;
   const staff = !!store.read().host?.on;
   const guest = guestOnline();
-  if (!staff && !guest) return;
+  const phones = staffOnline();
+  if (!staff && !guest && !phones) return;
   const host = store.host();
-  if (host.relay) tunnel = openTunnel({ ...host, gate, staff, guest });
+  if (host.relay) tunnel = openTunnel({ ...host, gate, staff, guest, phones });
 }
 
 // نسخة Google Drive. وقت آخر نسخة بيتحفظ على الجهاز، فلو البرنامج اتقفل بيعرف إنها فاتت
@@ -351,25 +357,54 @@ const canRestore = () => {
   return api.currentUser();
 };
 
+// كل ورق غير تيكت المطبخ. call: بصلاحيات اللي طلب الطباعة، من الجهاز أو من موبايله
+async function paperOf({ kind, orderId, shift, id, lang }, settings, call) {
+  const slip = (html, done) => ({ html, printer: settings.cashierPrinter, done });
+  if (kind === 'daily') return { html: receipts.daily(await call('dayReport', { shiftId: id }), settings), printer: settings.a4Printer, size: 'A4' };
+  if (kind === 'daySlip') return slip(receipts.daySlip(await call('dayReport', { shiftId: id }), settings));
+  if (kind === 'shift') return slip(receipts.shift(shift, settings));
+  if (kind === 'salary') return slip(receipts.salary((await call('payroll')).salaries.find((r) => r.id === id), settings));
+  if (kind === 'rent') return slip(receipts.rent((await call('payroll')).rents.find((r) => r.id === id), settings));
+  if (kind === 'booking') return slip(receipts.booking(await call('eventReceipt', { id }), settings, lang === 'en' ? await call('names') : null));
+  if (kind !== 'customer') return null;
+  const order = await call('order', { id: orderId });
+  // لغة الزبون اللي فتح بيها المنيو، ولو مفتحوش يبقى لغة البرنامج
+  return slip(receipts.customer(order, settings, (order.lang || lang) === 'en' ? await call('names') : null), order.status === 'open' ? () => call('markBilled', { orderId }) : null);
+}
+function reportPaper({ paper, doc }, settings) {
+  if (paper === 'slip') return { html: receipts.reportSlip(doc, settings), printer: settings.cashierPrinter };
+  const landscape = doc.tables.some((t) => t.headers.length + (t.bars ? 1 : 0) > 8);
+  return { html: receipts.reportA4(doc, settings, landscape), printer: settings.a4Printer, size: 'A4', landscape };
+}
+// من الموبايل: بيتطبع علطول على طابعة الكافيه، فلازم تكون متحددة
+async function printFromPhone(name, args, session) {
+  if (['salary', 'rent'].includes(args.kind) && !session.can('payroll_view')) refuse('مش مسموح لك بالعملية دي — الأدمن يقدر يفتحها من الصلاحيات');
+  const settings = readSettings();
+  const paper = name === 'printReport' ? reportPaper(args, settings) : await paperOf(args, settings, (n, a) => session.call(n, a));
+  if (!paper) refuse('الورقة دي بتتطبع من جهاز الكاشير بس');
+  if (!paper.printer) refuse(`حدد ${paper.size ? 'طابعة التقارير A4' : 'طابعة الكاشير'} من الإعدادات على جهاز الكافيه، وبعدها اطبع من الموبايل`);
+  try { await printHtml(paper.html, paper.printer, paper.size, { preview: false, landscape: !!paper.landscape }); } catch (e) {
+    console.error(e);
+    refuse(`الورقة متطبعتش على ${paper.printer} — اتأكد إن الطابعة شغالة ومتوصلة`);
+  }
+  await paper.done?.();
+  session.log(labelOf(name), NATIVE_LOG[name].text(args, true));
+}
+
 // عمليات محتاجة Electron (طباعة وملفات)
 const native = {
-  async print({ kind, orderId, items, shift, id, lang, auto }) {
+  async print(args) {
+    const { kind, orderId, items, auto } = args;
     if (['salary', 'rent'].includes(kind)) requireUser('payroll_view');
     else requireUser();
     const settings = await api.call('settings');
-    if (kind === 'daily') return printHtml(receipts.daily(await api.call('dayReport', { shiftId: id }), settings), settings.a4Printer, 'A4');
-    if (kind === 'daySlip') return printHtml(receipts.daySlip(await api.call('dayReport', { shiftId: id }), settings), settings.cashierPrinter);
-    if (kind === 'shift') return printHtml(receipts.shift(shift, settings), settings.cashierPrinter);
-    if (kind === 'salary') return printHtml(receipts.salary((await api.call('payroll')).salaries.find((r) => r.id === id), settings), settings.cashierPrinter);
-    if (kind === 'rent') return printHtml(receipts.rent((await api.call('payroll')).rents.find((r) => r.id === id), settings), settings.cashierPrinter);
-    if (kind === 'booking') return printHtml(receipts.booking(await api.call('eventReceipt', { id }), settings, lang === 'en' ? await api.call('names') : null), settings.cashierPrinter);
-    const order = await api.call('order', { id: orderId });
-    if (kind === 'customer') {
-      // لغة الزبون اللي فتح بيها المنيو، ولو مفتحوش يبقى لغة البرنامج
-      await printHtml(receipts.customer(order, settings, (order.lang || lang) === 'en' ? await api.call('names') : null), settings.cashierPrinter);
-      if (order.status === 'open') await api.call('markBilled', { orderId });
+    const paper = await paperOf(args, settings, (name, a) => api.call(name, a));
+    if (paper) {
+      await printHtml(paper.html, paper.printer, paper.size);
+      await paper.done?.();
       return undefined;
     }
+    const order = await api.call('order', { id: orderId });
     const title = kind === 'void' ? 'إلغاء' : kind === 'remake' ? 'هالك — اعمله تاني' : 'المطبخ';
     const list = api.withIngredients(items);
     if (!list.length) return undefined; // خدمات بس (زي الواي فاي): مفيش شغل للمطبخ
@@ -409,7 +444,8 @@ const native = {
     if (!ip) throw Object.assign(new Error(), { userMessage: 'الجهاز مش متوصل بشبكة' });
     const base = `http://${ip}:${portOf(settings)}/`;
     const online = guestOnline();
-    const cafe = online ? store.host() : null;
+    const far = staffOnline();
+    const cafe = online || far ? store.host() : null;
     const tableBase = online ? `${cafe.relay}/` : base;
     const room = online ? `&c=${cafe.id}` : '';
     // البادج عليه عربي وإنجليزي مع بعض، علشان المصري والأجنبي يعرفوا يستخدموه
@@ -418,7 +454,8 @@ const native = {
       ips,
       ip,
       running: !!server?.listening,
-      online: online ? { connected: !!tunnel?.status().connected, error: tunnel?.status().error || '' } : null,
+      far,
+      online: online || far ? { connected: !!tunnel?.status().connected, error: tunnel?.status().error || '' } : null,
       lastPhone,
       tables: await Promise.all((await api.call('tableKeys')).map(async (t) => ({ number: t.table, ...await make(`ترابيزة ${t.table}`, `Table ${t.table}`,
         online ? 'صوّر الكود، شوف المنيو واطلب' : 'اتصل بواي فاي المحل وصوّر الكود',
@@ -426,17 +463,15 @@ const native = {
       counter: [await make('اطلب تيك أواي', 'Order takeaway',
         online ? 'صوّر الكود واختار طلبك براحتك' : 'اتصل بواي فاي المحل وصوّر الكود',
         online ? 'Scan and choose your takeaway' : 'Join our Wi-Fi and scan the code', `${tableBase}?t=0&k=${await api.call('counterKey')}${room}`)],
-      staff: [await make('دخول الفريق', 'Staff login', 'اختار اسمك واكتب الرقم السري', 'Choose your name, enter your PIN', base),
-        await make('الحضور والإجازات', 'Attendance & leave', 'سجّل حضورك واطلب إجازتك', 'Check in, out and request leave', `${base}?page=attendance`)],
+      staff: [await make('دخول الفريق', 'Staff login', far ? 'من أي مكان بالنت: اختار اسمك واكتب الباسورد' : 'اختار اسمك واكتب الباسورد', 'Choose your name, enter your password', far ? `${cafe.relay}/team#${cafe.id}.${phoneKey(cafe.secret)}` : base),
+        await make('الحضور والإجازات', 'Attendance & leave', 'لازم تكون على واي فاي المحل', 'Shop Wi-Fi only', `${base}?page=attendance`)],
     };
   },
   // تقرير الفترة: A4 (بالعرض لو الجدول عريض) أو على ورق الريسيت
-  async printReport({ paper, doc }) {
+  async printReport(args) {
     requireUser();
-    const settings = await api.call('settings');
-    if (paper === 'slip') return printHtml(receipts.reportSlip(doc, settings), settings.cashierPrinter);
-    const landscape = doc.tables.some((t) => t.headers.length + (t.bars ? 1 : 0) > 8);
-    return printHtml(receipts.reportA4(doc, settings, landscape), settings.a4Printer, 'A4', { landscape });
+    const paper = reportPaper(args, await api.call('settings'));
+    return printHtml(paper.html, paper.printer, paper.size, paper.size ? { landscape: paper.landscape } : {});
   },
   async openQr({ url }) {
     const codes = await native.qrCodes();
@@ -606,11 +641,10 @@ ipcMain.handle('api', async (_event, name, args) => {
       if (mode === 'copy') refuse('دي نسخة للعرض بس');
       if (mode === 'remote') return { data: await api.call('print', args) };
     }
-    const before = name === 'saveSettings' && mode === 'main' ? guestOnline() : null;
     const data = Object.hasOwn(native, name) ? await native[name](args || {}) : await api.call(name, args || {});
     // الطباعة والتصدير بيتسجلوا في سجل العمليات زي أي عملية
     if (NATIVE_LOG[name] && (data || !NATIVE_LOG[name].file)) api.log(labelOf(name), NATIVE_LOG[name].text(args || {}, data));
-    if (name === 'saveSettings' && mode === 'main') { syncServer(); if (guestOnline() !== before) syncTunnel(); }
+    if (name === 'saveSettings' && mode === 'main') { syncServer(); if (tunnelNeeds() !== needs) syncTunnel(); }
     if (name === 'alerts') return { data: [...deviceAlerts(), ...data] };
     return { data };
   } catch (e) {
@@ -706,7 +740,9 @@ async function beginMain() {
   }
   dailyBackup();
   dailyCopy();
-  gate = createGate({ api, printKitchen: printRemoteKitchen, printTicket: (order, items, kind) => printRemoteKitchen(order, items, kind === 'void' ? 'إلغاء' : kind === 'remake' ? 'هالك — اعمله تاني' : 'المطبخ') });
+  // الرد يوصل للموبايل الأول، وبعدين الاتصال يتجدد لو الإعداد محتاج كده
+  const onSettings = () => setTimeout(() => { if (mode === 'main' && tunnelNeeds() !== needs) syncTunnel(); }, 1500);
+  gate = createGate({ api, onSettings, printPaper: printFromPhone, printKitchen: printRemoteKitchen, printTicket: (order, items, kind) => printRemoteKitchen(order, items, kind === 'void' ? 'إلغاء' : kind === 'remake' ? 'هالك — اعمله تاني' : 'المطبخ') });
   syncServer();
   syncTunnel();
 }
@@ -771,6 +807,8 @@ app.whenReady().then(async () => {
   win.webContents.once('did-finish-load', () => { if (win.isFocused()) win.webContents.focus(); });
   // تحديث الشاشة بيقفل أي معاينة مفتوحة، علشان محدش يفضل مستنيها
   win.webContents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) closePreviews(); });
+  // الشاشة تاخد السكرول أول ما الشباك يبقى قدامك، من غير دوسة جواها
+  win.on('focus', () => win.webContents.focus());
   win.on('unresponsive', () => problems.write('الشاشة مش بترد', win.getTitle()));
   win.on('responsive', () => problems.write('الشاشة رجعت ترد'));
   win.webContents.on('render-process-gone', (_e, d) => { problems.write('الشاشة وقعت واتفتحت تاني', `${d.reason} ${d.exitCode}`); if (d.reason !== 'clean-exit') win.webContents.reload(); });

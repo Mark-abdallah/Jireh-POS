@@ -303,7 +303,7 @@ function Tablets() {
   useEffect(() => {
     run(async () => {
       const s = await call('settings');
-      setForm({ tablets: s.tablets || '0', port: s.port || '8080' });
+      setForm({ tablets: s.tablets || '0', staffOnline: s.staffOnline ?? '1', port: s.port || '8080' });
     });
     check();
   }, []);
@@ -315,6 +315,7 @@ function Tablets() {
   return (
     <form className="card narrow" onSubmit={save}>
       <label className="check"><input type="checkbox" checked={form.tablets === '1'} onChange={(e) => setForm({ ...form, tablets: e.target.checked ? '1' : '0' })} /> تشغيل الدخول من الموبايل والتابلت (الويتر والفريق والحضور)</label>
+      {form.tablets === '1' && <label className="check"><input type="checkbox" checked={form.staffOnline !== '0'} onChange={(e) => setForm({ ...form, staffOnline: e.target.checked ? '1' : '0' })} /> الفريق يدخل بحسابه من أي مكان بالنت (الحضور بيفضل على واي فاي المحل بس)</label>}
       <Field label="رقم المنفذ" type="number" value={form.port} onChange={(e) => setForm({ ...form, port: e.target.value })} />
       <button className="primary">حفظ</button>
       {status?.error && <p className="warn">{status.error}</p>}
@@ -367,7 +368,7 @@ function QrCodes() {
             <button onClick={() => run(() => call('printQr', { kind: 'counter' }))}>طباعة كود التيك أواي (قدام الكاشير)</button>
             <button onClick={() => run(() => call('printQr', { kind: 'staff' }))}>طباعة كود دخول الفريق والحضور</button>
           </div>
-          <p><small>{codes.online ? 'كود الفريق والحضور بيشتغل على واي فاي الكافيه بس.' : 'الموبايل لازم يكون على نفس الواي فاي (مش باقة الموبايل).'} لو العنوان <b dir="ltr">{codes.ip}</b> اتغير، اطبع الأكواد من جديد.</small></p>
+          <p><small>{codes.far ? 'كود دخول الفريق بيفتح من أي مكان بالنت. كود الحضور على واي فاي الكافيه بس.' : 'كود الفريق والحضور بيشتغل على واي فاي الكافيه بس.'} لو العنوان <b dir="ltr">{codes.ip}</b> اتغير، اطبع الأكواد من جديد.</small></p>
           <div className="notice">
             {!codes.running ? '⛔ الدخول من الموبايل متوقف — شغّله من "الموبايل والتابلت"'
               : codes.lastPhone ? `✔ آخر جهاز وصل للبرنامج: ${codes.lastPhone.ip} الساعة ${codes.lastPhone.at}`

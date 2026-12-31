@@ -5,7 +5,10 @@ const { explain } = require('./errors');
 const PART = 200000; // حجم حتة الرد الواحدة (حروف)
 const sha = (text) => crypto.createHash('sha256').update(text).digest('hex');
 
-function openTunnel({ relay, id, hostKey, secret, gate, staff = true, guest = false, Socket = globalThis.WebSocket, beat = 30000, retry = 2000 }) {
+// مفتاح كود الفريق اللي في الـ QR: من سر الكافيه، فكود الاتصال الجديد بيوقفه هو كمان
+const phoneKey = (secret) => sha(`phone:${secret}`);
+
+function openTunnel({ relay, id, hostKey, secret, gate, staff = true, guest = false, phones = false, Socket = globalThis.WebSocket, beat = 30000, retry = 2000 }) {
   let ws = null;
   let stopped = false;
   let timer = null;
@@ -14,14 +17,14 @@ function openTunnel({ relay, id, hostKey, secret, gate, staff = true, guest = fa
   let error = '';
 
   async function answer(socket, text) {
-    const { id: request, ip, token, body, guest: visitor } = JSON.parse(text);
+    const { id: request, ip, token, body, guest: visitor, phone } = JSON.parse(text);
     let out;
     let asked = '';
     try {
       const { name, args } = JSON.parse(body);
       asked = String(name || '');
-      if (visitor ? !guest : !staff) throw { userMessage: 'الخدمة دي مقفولة دلوقتي' };
-      out = visitor ? await gate.handleGuest(asked, args || {}) : await gate.handleRemote(ip, token, asked, args || {});
+      if (visitor ? !guest : phone ? !phones : !staff) throw { userMessage: 'الخدمة دي مقفولة دلوقتي' };
+      out = visitor ? await gate.handleGuest(asked, args || {}) : await gate.handleRemote(ip, token, asked, args || {}, !!phone);
     } catch (e) {
       if (!e.userMessage) console.error(e);
       out = { error: explain(e, asked) };
@@ -46,7 +49,7 @@ function openTunnel({ relay, id, hostKey, secret, gate, staff = true, guest = fa
       delay = Math.min(delay * 2, 120000);
     };
     try {
-      socket = new Socket(`${relay.replace(/^http/, 'ws').replace(/\/+$/, '')}/host/${id}`, { headers: { Authorization: `Bearer ${hostKey}`, 'X-Code': sha(staff ? secret : crypto.randomBytes(32).toString('hex')), 'X-Guest': guest ? '1' : '0' } });
+      socket = new Socket(`${relay.replace(/^http/, 'ws').replace(/\/+$/, '')}/host/${id}`, { headers: { Authorization: `Bearer ${hostKey}`, ...(phones ? { 'X-Phone': sha(phoneKey(secret)) } : {}), 'X-Code': sha(staff ? secret : crypto.randomBytes(32).toString('hex')), 'X-Guest': guest ? '1' : '0' } });
     } catch (e) {
       error = 'عنوان الوسيط مكتوب غلط';
       return;
@@ -75,4 +78,4 @@ function openTunnel({ relay, id, hostKey, secret, gate, staff = true, guest = fa
     close() { stopped = true; clearTimeout(timer); clearInterval(heart); ws?.close(); },
   };
 }
-module.exports = { openTunnel, sha };
+module.exports = { openTunnel, sha, phoneKey };

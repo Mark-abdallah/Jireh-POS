@@ -3035,5 +3035,14 @@
   "قبل تحديث": "Before an update",
   "اكتب ساعة النسخة اليومية": "Enter the daily backup time",
   "نسخة مرة كل يوم في ساعة النسخة اليومية، وآخر 7 أيام. لو الجهاز كان مقفول وقتها بتتاخد أول ما يفتح. بتفتحها من جهازك لو جهاز الكافيه مقفول، للعرض بس ومن غير صور الإيصالات. لازم Google Drive للكمبيوتر يكون شغال على الجهازين.": "One copy a day at the daily backup time, and the last 7 days are kept. If the PC was off then, the copy is taken as soon as the program opens. Open it from your PC when the café PC is off: view only, without receipt photos. Google Drive for desktop must be running on both PCs.",
-  "ده ملف الداتا الشغالة نفسه — اختار اسم أو مكان تاني للنسخة": "That is the live database file itself — choose another name or place for the copy"
+  "ده ملف الداتا الشغالة نفسه — اختار اسم أو مكان تاني للنسخة": "That is the live database file itself — choose another name or place for the copy",
+  "تسجيل الحضور من كود الحضور، على واي فاي المحل بس": "Check in from the attendance code, on the shop Wi-Fi only",
+  "الفريق يدخل بحسابه من أي مكان بالنت (الحضور بيفضل على واي فاي المحل بس)": "Staff can sign in from anywhere over the internet (attendance stays on the shop Wi-Fi only)",
+  "كود دخول الفريق بيفتح من أي مكان بالنت. كود الحضور على واي فاي الكافيه بس.": "The staff sign-in code opens from anywhere over the internet. The attendance code works on the café Wi-Fi only.",
+  "صوّر كود دخول الفريق من جهاز الكافيه": "Scan the staff sign-in code from the café computer",
+  "الكود ده اتغير أو اتقفل — خد كود دخول الفريق الجديد من جهاز الكافيه": "This code was changed or turned off. Get the new staff sign-in code from the café computer",
+  "الكود ده مش صالح — صوّر كود دخول الفريق تاني": "This code is not valid. Scan the staff sign-in code again",
+  "مفيش نت على الموبايل. لو كنت بتسجل حاجة، راجعها قبل ما تكررها": "No internet on this phone. If you were saving something, check it before you repeat it",
+  "الورقة دي بتتطبع من جهاز الكاشير بس": "This can be printed from the cashier computer only",
+  "دخول الفريق من أي مكان": "Staff sign-in from anywhere"
 }

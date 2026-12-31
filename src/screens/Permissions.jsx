@@ -160,7 +160,7 @@ export default function Permissions({ screens = [], tabs = [], onGo, reload }) {
         const off = g.features.filter((id) => !isOpen(id)).length;
         const gone = hidden.filter((h) => g.screens.includes(h.split('/')[0])).length;
         const canClose = g.features.some((id) => !feature(id).core);
-        const fields = (SETTINGS[g.id] || []).filter(([key]) => conn?.mode !== 'remote' || !CAFE_ONLY.includes(key));
+        const fields = (SETTINGS[g.id] || []).filter(([key]) => !['remote', 'tablet'].includes(conn?.mode) || !CAFE_ONLY.includes(key));
         const links = LINKS[g.id].map(([id, sub]) => [tabs.find((t) => t.id === id), sub]).filter(([t, sub]) => t && (!sub || t.subs?.includes(sub)));
         const pages = g.screens.map((id) => screens.find((t) => t.id === id)).filter(Boolean);
         return (

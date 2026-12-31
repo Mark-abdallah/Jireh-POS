@@ -1,6 +1,6 @@
 import { Component, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import './transport';
+import { isFar } from './transport';
 import { startI18n } from './i18n';
 import { opened } from './hello';
 import { arabicError, arabicValidation, numbersOnly } from './ui';
@@ -23,7 +23,7 @@ numbersOnly();
 
 // كل صفحة بتنزل لوحدها: موبايل الزبون والموظف مبيحملوش البرنامج كله
 const query = new URLSearchParams(location.search);
-const kind = query.has('activate') ? 'activate' : query.has('t') ? 'guest' : query.get('page') || 'app';
+const kind = isFar ? 'app' : query.has('activate') ? 'activate' : query.has('t') ? 'guest' : query.get('page') || 'app';
 const PAGES = {
   activate: () => import('./Activate'),
   guest: () => import('./public/Guest'),

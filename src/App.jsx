@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PasswordInput, Ui, Modal, arabicError, call, can, same } from './ui';
-import { isTablet } from './transport';
+import { isFar, isTablet } from './transport';
 import './phone.css';
 import { phoneTables } from './phone-tables';
+import { scrollAnywhere } from './scroll';
 import Purchases from './screens/Purchases';
 import Hr, { SUBS as hrSubs } from './screens/Hr';
 import Permissions from './screens/Permissions';
@@ -221,7 +222,8 @@ function Login({ status, onDone, run }) {
       <PasswordInput placeholder="الباسورد" value={pin} onChange={(e) => setPin(e.target.value)} autoFocus />
       {status.needsSetup && <PasswordInput placeholder="تأكيد الباسورد" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}
       <button className="primary big">دخول</button>
-      {isTablet && <a className="ghost" href="?page=attendance">الحضور والإجازات (للموظفين) ←</a>}
+      {isFar && <p className="muted-line">تسجيل الحضور من كود الحضور، على واي فاي المحل بس</p>}
+      {isTablet && !isFar && <a className="ghost" href="?page=attendance">الحضور والإجازات (للموظفين) ←</a>}
       <button type="button" className="ghost" data-keep="1" onClick={toggleLang}>{lang === 'en' ? 'عربي' : 'English'}</button>
     </form>
   );
@@ -236,6 +238,7 @@ if (typeof document !== 'undefined') {
 }
 
 phoneTables();
+scrollAnywhere();
 
 export default function App() {
   const [status, setStatus] = useState(null);

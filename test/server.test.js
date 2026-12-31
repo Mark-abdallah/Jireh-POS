@@ -13,7 +13,8 @@ test('tablet and phones: every account logs in with its own role, kitchen printe
   api.call('login', { name: 'محاسب', pin: '1234' });
   api.call('saveUser', { name: 'مينا', pin: '2222', role: 'waiter' });
   const printed = [];
-  const server = createServer({ api, dist: __dirname, printKitchen: async (order, items) => printed.push([order.waiter, items.length]) });
+  const papers = [];
+  const server = createServer({ api, dist: __dirname, printKitchen: async (order, items) => printed.push([order.waiter, items.length]), printTicket: async (o, items, kind) => papers.push(kind), printPaper: async (name, args) => papers.push(args.kind || name) });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   t.after(() => { server.close(); server.closeAllConnections(); });
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -22,10 +23,15 @@ test('tablet and phones: every account logs in with its own role, kitchen printe
 
   assert.deepEqual((await call('status')).data.users.map((u) => u.name), ['محاسب', 'مينا']);
   assert.match((await call('menu')).error, /الدخول/); // الدخول على الكاشير مبيفتحش التابلت
-  // المحاسب يتابع من موبايله بجلسة لوحده، والإعدادات من الجهاز بس
+  // المحاسب يتابع من موبايله بجلسة لوحده، بنفس صلاحياته على الجهاز
   token = (await call('login', { name: 'محاسب', pin: '1234' })).token;
   assert.ok((await call('report', { from: '2020-01-01', to: '2030-01-01' })).data);
-  assert.match((await call('saveSettings', { tableCount: 5 })).error, /الكاشير/);
+  // الإعدادات من الموبايل زي الجهاز، ما عدا الطابعات والشبكة
+  assert.ok(!(await call('saveSettings', { tableCount: 5, cashierPrinter: 'x', port: '1', staffOnline: '0' })).error);
+  const now = api.call('settings');
+  assert.equal(now.tableCount, '5');
+  assert.ok(now.cashierPrinter !== 'x' && now.port !== '1' && now.staffOnline !== '0');
+  assert.match((await call('setup', { name: 'x', pin: '1' })).error, /الكاشير/);
   assert.match((await call('backup', {})).error, /الكاشير/);
   await call('logout');
   token = (await call('login', { name: 'مينا', pin: '2222' })).token;
@@ -36,6 +42,14 @@ test('tablet and phones: every account logs in with its own role, kitchen printe
   await call('addItem', { orderId: order.id, productId: 1 });
   await call('sendKitchen', { orderId: order.id });
   assert.deepEqual(printed, [['مينا', 1]]);
+  // الريسيت والتيكت من الموبايل بيطلعوا على طابعة الكافيه
+  assert.ok(!(await call('print', { kind: 'customer', orderId: order.id })).error);
+  assert.ok(!(await call('print', { kind: 'void', orderId: order.id, items: [] })).error);
+  assert.deepEqual(papers, ['customer', 'void']);
+  const mine = token; token = '';
+  assert.match((await call('print', { kind: 'customer', orderId: order.id })).error, /الدخول/);
+  assert.match((await call('printReport', { doc: {} })).error, /الدخول/);
+  token = mine;
   for (const name of ['pay', 'report', 'drawer', 'recentOrders', 'saveSettings']) assert.ok((await call(name, {})).error, name);
   const item = (await call('order', { id: order.id })).data.items[0];
   assert.match((await call('setQty', { itemId: item.id, qty: 0, reason: 'x' })).error, /المدير/);

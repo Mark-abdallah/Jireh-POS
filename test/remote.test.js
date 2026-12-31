@@ -110,6 +110,40 @@ test('remote PC: same database, same permissions, edits show on both sides', asy
   assert.equal(db.prepare("SELECT user FROM audit_log WHERE action='تصدير'").get().user, 'صاحب');
 });
 
+test('staff QR: any account signs in from any network with its own permissions; attendance does not', async (t) => {
+  const { api, gate, host, tunnel, open } = await cafe(t);
+  const { phoneKey } = require('../electron/tunnel');
+  const key = phoneKey(host.secret);
+  const ask = async (name, args = {}, token = '', path = 'p', bearer = key) => {
+    const r = await fetch(`${host.relay}/${path}/${host.id}`, { method: 'POST', headers: { Authorization: `Bearer ${bearer}`, 'X-Session': token, 'x-test-ip': '9.9.9.9' }, body: JSON.stringify({ name, args }) });
+    return { status: r.status, ...(await r.json()) };
+  };
+  assert.equal((await ask('status')).status, 403); // مقفول لحد ما الكافيه يفتحه
+  tunnel.close();
+  const phones = open({ staff: false, phones: true });
+  t.after(() => phones.close());
+  await until(() => phones.status().connected);
+
+  assert.equal((await ask('status', {}, '', 'p', hex('d', 64))).status, 403);
+  assert.equal((await ask('status', {}, '', 'c', host.secret)).status, 403); // كود الأجهزة لسه مقفول
+  assert.deepEqual((await ask('status')).data.users.map((u) => u.name).sort(), ['صاحب', 'كاشير', 'محاسب'].sort());
+  assert.match((await ask('openOrders')).error, /الدخول الأول/);
+  assert.ok((await ask('login', { name: 'كاشير', pin: '0000' })).error);
+  const { token } = await ask('login', { name: 'كاشير', pin: '5555' });
+  assert.ok(token);
+  assert.equal((await ask('newOrder', { type: 'تيك أواي' }, token)).data.type, 'تيك أواي');
+  assert.ok((await ask('report', { from: '2020-01-01', to: '2030-01-01' }, token)).error); // صلاحياته هي هي
+  // الحضور من شبكة المحل بس، حتى بعد الدخول
+  for (const name of ['attendanceEmployees', 'attendanceState', 'punch', 'portal']) assert.ok((await ask(name, {}, token)).error, name);
+  // جلسة الموبايل متنفعش كجهاز بعيد من غير الصلاحية، ولا جوه الشبكة
+  await assert.rejects(gate.handleRemote('9.9.9.9', token, 'openOrders', {}), (e) => /الدخول الأول/.test(e.userMessage));
+  await assert.rejects(gate.handle('9.9.9.9', token, 'openOrders', {}), (e) => /الدخول الأول/.test(e.userMessage));
+  // كود اتصال جديد بيوقف كود الفريق القديم
+  assert.notEqual(phoneKey(hex('e', 64)), key);
+  api.call('disableUser', { id: api.call('users').find((u) => u.name === 'كاشير').id });
+  assert.ok((await ask('openOrders', {}, token)).error);
+});
+
 test('remote settings: café printers and network cannot be changed, printers stay on the remote PC', async (t) => {
   const { db, host } = await cafe(t);
   const kept = {};

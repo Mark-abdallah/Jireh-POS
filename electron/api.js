@@ -35,7 +35,7 @@ function amountOf(value, label) {
 
 const SETTING_LABELS = { guestReviews: 'تقييم العملاء من الموبايل', posParts: 'المكونات تظهر للكاشير قبل الإضافة', orderCycleDays: 'طلبية الموردين تكفي كام يوم', generalOrderDay: 'يوم طلبية التوريد العام', serviceOn: 'الخدمة', serviceRate: 'نسبة الخدمة', serviceTakeaway: 'الخدمة على التيك أواي', taxOn: 'الضريبة', taxRate: 'نسبة الضريبة', taxOnService: 'الضريبة على الخدمة', eventTaxed: 'الخدمة والضريبة على رسوم الحجز',
   requirePhotos: 'صور الإثبات إجبارية', payPhotos: 'صورة كل دفع إلكتروني إجبارية', tableCount: 'عدد الترابيزات', cafeName: 'اسم الكافيه', footer: 'آخر الإيصال', footerEn: 'آخر الإيصال (إنجليزي)', width: 'عرض الورق', cashierPrinter: 'طابعة الكاشير', kitchenPrinter: 'طابعة المطبخ', a4Printer: 'طابعة A4',
-  tablets: 'الموبايل والتابلت', port: 'المنفذ', hostIp: 'عنوان الجهاز', guestOrders: 'طلب الزبون من الموبايل', guestOnline: 'طلب الزبون من باقة الموبايل', guestRing: 'رنة أوردر الترابيزة', waiterRing: 'رنة موبايل الويتر', guestApproval: 'موافقة الكاشير على طلبات الموبايل', dueAlertDays: 'أيام تنبيه السداد', expiryAlertDays: 'أيام تنبيه الصلاحية', wasteCharge: 'تحميل الهالك على الموظف', wasteBasis: 'أساس تحميل الهالك',
+  tablets: 'الموبايل والتابلت', staffOnline: 'دخول الفريق من أي مكان', port: 'المنفذ', hostIp: 'عنوان الجهاز', guestOrders: 'طلب الزبون من الموبايل', guestOnline: 'طلب الزبون من باقة الموبايل', guestRing: 'رنة أوردر الترابيزة', waiterRing: 'رنة موبايل الويتر', guestApproval: 'موافقة الكاشير على طلبات الموبايل', dueAlertDays: 'أيام تنبيه السداد', expiryAlertDays: 'أيام تنبيه الصلاحية', wasteCharge: 'تحميل الهالك على الموظف', wasteBasis: 'أساس تحميل الهالك',
   wasteFirstPct: 'تحميل أول مرة %', wasteSecondPct: 'تحميل تاني مرة %', wasteThirdPct: 'تحميل تالت مرة %', countCharge: 'تحميل عجز الجرد', countReviewPct: 'نسبة مراجعة الجرد', backupAt: 'ساعة النسخة اليومية' };
 
 // admin: حساب الأدمن الواحد اللي نازل مع النسخة. من غيره (نسخة التطوير) صاحب البيزنس والمبرمج الاتنين فوق الكل
@@ -1286,7 +1286,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       if ('backupAt' in values && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(values.backupAt))) fail('اكتب ساعة النسخة اليومية');
       if ('guestRing' in values && !['0', '1', '2', '3'].includes(String(values.guestRing))) fail('اختار الرنة من القايمة');
       if ('dueAlertDays' in values && !(Number.isInteger(Number(values.dueAlertDays)) && Number(values.dueAlertDays) >= 0 && Number(values.dueAlertDays) <= 60)) fail('أيام التنبيه من 0 لـ 60');
-      for (const key of ['posParts', 'guestReviews', 'dueAlertDays', 'guestOrders', 'guestOnline', 'guestApproval', 'guestRing', 'waiterRing', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'footerEn', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount', 'serviceOn', 'serviceRate', 'serviceTakeaway', 'taxOn', 'taxRate', 'taxOnService', 'requirePhotos', 'payPhotos', 'wasteCharge', 'wasteBasis', 'wasteFirstPct', 'wasteSecondPct', 'wasteThirdPct', 'expiryAlertDays', 'countCharge', 'countReviewPct', 'eventTaxed', 'backupAt']) {
+      for (const key of ['posParts', 'guestReviews', 'dueAlertDays', 'guestOrders', 'guestOnline', 'staffOnline', 'guestApproval', 'guestRing', 'waiterRing', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'footerEn', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount', 'serviceOn', 'serviceRate', 'serviceTakeaway', 'taxOn', 'taxRate', 'taxOnService', 'requirePhotos', 'payPhotos', 'wasteCharge', 'wasteBasis', 'wasteFirstPct', 'wasteSecondPct', 'wasteThirdPct', 'expiryAlertDays', 'countCharge', 'countReviewPct', 'eventTaxed', 'backupAt']) {
         if (key in values) run('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(values[key] ?? ''));
       }
       const now = settingsObject();
@@ -1489,8 +1489,10 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
   // كل تابلت ليه دخوله المستقل. العمليات متزامنة فتبديل المستخدم آمن
   function createSession(where = 'موبايل / تابلت') {
     let mine = null;
+    const active = () => !!mine && !!get('SELECT 1 FROM users WHERE name=? AND role=? AND active=1', mine.name, mine.role);
     return {
-      can: (feature) => !!mine && !!get('SELECT 1 FROM users WHERE name=? AND role=? AND active=1', mine.name, mine.role) && perms.featuresOf(mine).includes(feature),
+      active,
+      can: (feature) => active() && perms.featuresOf(mine).includes(feature),
       log(action, details) {
         const desktop = user;
         const at = device;
