@@ -215,7 +215,7 @@ export default function Drawer() {
           </table>
           <div className="total">المعدود: {fmt(counted)} ج</div>
           {Object.values(count).some((v) => v !== '') && <div className={`total${diff ? ' warn' : ''}`}>{diff === 0 ? 'مظبوط' : diff > 0 ? `زيادة ${fmt(diff)} ج` : `عجز ${fmt(-diff)} ج`}</div>}
-          <Field label="الإلكتروني الفعلي (فيزا + إنستاباي + فودافون)" type="number" min="0" step="any" value={electronic} onChange={(e) => setElectronic(e.target.value)} />
+          <Field label="الإلكتروني الفعلي (كل الطرق غير الكاش)" type="number" min="0" step="any" value={electronic} onChange={(e) => setElectronic(e.target.value)} />
           <Field label="ملاحظات" value={note} onChange={(e) => setNote(e.target.value)} />
           {drawer.heldTotal > 0 && (
             <div className="warn-line">ضيافة معلقة على الكاشير بمبلغ {fmt(drawer.heldTotal)} ج (مستنية قرار المحاسب أو صاحب الكافيه): {drawer.held.map((h) => `#${h.id}${h.table_no ? ` ترابيزة ${h.table_no}` : ''} ${fmt(h.due)}`).join('، ')}. لو اترفضت المبلغ ده بيبقى عليك.</div>

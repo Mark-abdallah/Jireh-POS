@@ -3,7 +3,7 @@
 const PACKING = /^(كوب|أكواب|اكواب|شاليمو|غطا|مناديل|كيس|أكياس|طبق|شوكة|معلقة|علبة|ستيكر|حامل)/;
 const flat = (v) => String(v ?? '').replace(/[أإآ]/g, 'ا').replace(/\s+/g, ' ').trim();
 
-module.exports = ({ db, all, get, run, log, fail, tx, names, BASE_MILK }) => {
+module.exports = ({ db, all, get, run, log, fail, tx, names, baseMilk }) => {
   const on = () => (get("SELECT value FROM settings WHERE key='guestIngredients'")?.value ?? '1') === '1';
   const list = () => {
     const en = names();
@@ -20,7 +20,7 @@ module.exports = ({ db, all, get, run, log, fail, tx, names, BASE_MILK }) => {
     for (const r of all('SELECT product_id, ingredient_id FROM recipes ORDER BY rowid')) if (shown.has(r.ingredient_id)) lines.set(r.product_id, [...new Set([...(lines.get(r.product_id) || []), r.ingredient_id])]);
     // «بان كيك: بان كيك» مش معلومة
     if (!staff) for (const p of products) { const ids = lines.get(p.id); if (ids?.length === 1 && flat(shown.get(ids[0]).name) === flat(p.name)) lines.delete(p.id); }
-    return { parts: Object.fromEntries(shown), of: (id) => lines.get(id) || [], milkBase: get('SELECT id FROM ingredients WHERE name=?', BASE_MILK)?.id ?? null };
+    return { parts: Object.fromEntries(shown), of: (id) => lines.get(id) || [], milkBase: baseMilk()?.id ?? null };
   };
 
   return {

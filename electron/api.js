@@ -2,13 +2,11 @@
 const crypto = require('node:crypto');
 const { tx } = require('./db');
 
-const BASE_MILK = 'لبن كامل الدسم';
 const BASE_SUGAR = 'سكر بني';
 // الأدوار مترتبة: كل دور فيه صلاحيات اللي تحته، وصاحب البيزنس فوق الكل
 const ROLES = ['waiter', 'cashier', 'manager', 'accountant', 'owner', 'programmer'];
 // شؤون العاملين دور جانبي: الموظفين والحضور والإجازات والمرتبات بس
 const SIDE_ROLES = ['hr', 'chef', 'custom'];
-const METHODS = ['كاش', 'فيزا', 'إنستاباي', 'فودافون كاش'];
 // المحافظ لازم صورة الريسيت (لو إعداد الصور شغال)
 
 const SPECIAL = 'اسبيشيال';
@@ -65,6 +63,9 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(data) || data.length > 900000) fail('الصورة مش صالحة — صوّرها تاني');
     return photos.save(data, { folder: 'proofs', label: kind }) || 'photo.jpg';
   };
+
+  const pays = require('./pay-methods')({ db, all, get, run, log: (...a) => log(...a), fail, tx });
+  const { METHODS } = pays;
 
   // أي فلوس بتتحول (فيزا / إنستاباي / فودافون كاش) داخلة أو خارجة: لازم صورتها علشان المراجعة. الإعداد ماشي مع صور المصروفات لحد ما يتحدد لوحده
   const payProof = (photo, method, kind = 'payment') => {
@@ -187,8 +188,9 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     const inside = packing.skips(item); // كوباية داخلية
     const rows = all('SELECT r.qty, i.* FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=? ORDER BY r.rowid', item.product_id);
     const base = (item.sweetener_id || item.sweet_level) && (rows.find((r) => r.name === BASE_SUGAR && r.sweetener_dose > 0) || rows.find((r) => r.sweetener_dose > 0));
+    const milk = item.milk_id ? extras.milk.base()?.id : null;
     const own = rows.map((row) => {
-        if (row.name === BASE_MILK && item.milk_id) {
+        if (item.milk_id && row.id === milk) {
           return { ...get('SELECT * FROM ingredients WHERE id=?', item.milk_id), qty: row.qty };
         }
         if (row === base) {
@@ -309,7 +311,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   const depositsOf = (shiftId) => all(`SELECT d.id, d.event_id, d.amount, d.method, d.at, d.by, d.photo, e.customer, e.kind ${DEPOSITS} AND d.shift_id=? ORDER BY d.id DESC`, shiftId);
   const depositsBy = (from, to) => all(`SELECT d.method, SUM(d.amount) AS amount ${DEPOSITS} AND s.business_date BETWEEN ? AND ? GROUP BY d.method`, from, to);
   // اللي اتحصّل فعلاً في الفترة بكل طريقة: مدفوعات الأوردرات + الديبوزيت
-  const collected = (orders, deposits) => METHODS.map((method) => ({ method, amount: money([...orders, ...deposits].filter((r) => r.method === method).reduce((s, r) => s + r.amount, 0)) })).filter((r) => [...orders, ...deposits].some((x) => x.method === r.method));
+  const collected = (orders, deposits) => pays.within([...orders, ...deposits]).map((method) => ({ method, amount: money([...orders, ...deposits].filter((r) => r.method === method).reduce((s, r) => s + r.amount, 0)) })).filter((r) => [...orders, ...deposits].some((x) => x.method === r.method));
 
   function shiftSummary(shiftId) {
     const shift = get('SELECT * FROM shifts WHERE id=?', shiftId);
@@ -1181,7 +1183,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       const products = all(`SELECT i.name, SUM(i.qty) AS qty, SUM(i.price*i.qty) AS sales FROM order_items i JOIN orders o ON o.id=i.order_id JOIN shifts s ON s.id=o.shift_id
         WHERE o.status='paid' AND s.business_date BETWEEN ? AND ? GROUP BY i.name ORDER BY MAX(i.pack_id IS NULL) DESC, qty DESC`, from, to);
       const deposits = all(`SELECT d.at, d.event_id, e.kind, e.customer, d.amount, d.method, d.by, d.photo, d.note, s.business_date ${DEPOSITS} AND s.business_date BETWEEN ? AND ? ORDER BY d.id`, from, to);
-      return { from, to, methods: METHODS, orders, expenses, products, deposits };
+      return { from, to, methods: pays.within([...orders.flatMap((o) => o.payments), ...deposits]), orders, expenses, products, deposits };
     }],
     // صورة من الموبايل: الكاشير بيفتح كود، والموبايل بيصوّر ويبعت الصورة على نفس الكود
     photoSlot: [['waiter', 'hr'], () => {
@@ -1272,7 +1274,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
 
   Object.assign(handlers, events.handlers);
   const policy = require('./policy')({ get, run, fail });
-  Object.assign(handlers, require('./back-office')({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, policy, can, payProof, sectionOf: (c) => menu.resolve(c), ownPacks: (...a) => packing.ownPacks(...a) }));
+  Object.assign(handlers, require('./back-office')({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, policy, can, payProof, sectionOf: (c) => menu.resolve(c), ownPacks: (...a) => packing.ownPacks(...a), pinMilk: (id) => extras.milk.pin(id) }));
   const purchases = require('./purchases')({ db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, isBoss: () => can('expenses'), can, policy, setCost, proof, payProof });
   Object.assign(handlers, purchases.handlers);
 
@@ -1379,7 +1381,8 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   };
   const packing = require('./packing')({ db, all, get, run, log, fail, tx, money, moveStock, orderFull, currentShift, recipeOf });
   Object.assign(handlers, supply.handlers, packing.handlers);
-  const extras = require('./extras')({ db, all, get, run, log, fail, stamp, localDate, currentShift, recipeOf, tx, asUser, hashPin, photos });
+  const extras = require('./extras')({ db, all, get, run, log, fail, stamp, localDate, currentShift, recipeOf, tx, asUser, hashPin, photos, english: pays.english });
+  Object.assign(handlers, pays.handlers, extras.milk.handlers);
   const menu = require('./menu')({ db, all, get, run, log, fail, tx, amountOf, names: extras.names });
   Object.assign(handlers, extras.handlers);
   const inventory = require('./inventory')({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, user: () => user, setCost, photos });

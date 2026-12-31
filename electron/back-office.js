@@ -1,7 +1,7 @@
 // الوصفات والتحضيرات والمرتبات والإيجارات — كلها للمحاسب بس
 const crypto = require('node:crypto');
 
-module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user, policy, can, payProof, sectionOf, ownPacks }) => {
+module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user, policy, can, payProof, sectionOf, ownPacks, pinMilk }) => {
   const required = (value, message) => String(value || '').trim() || fail(message);
   const monthOf = (value) => (/^\d{4}-\d{2}$/.test(value || '') ? value : fail('اختار الشهر'));
 
@@ -239,6 +239,7 @@ const UNITS = ['جرام', 'كيلو', 'مل', 'لتر', 'قطعة', 'فتلة',
       const ing = get('SELECT * FROM ingredients WHERE id=?', id) || fail('الخامة مش موجودة');
       const clean = required(name, 'اكتب اسم الخامة');
       if (get('SELECT 1 FROM ingredients WHERE name=? AND id<>?', clean, id)) fail('فيه خامة بنفس الاسم ده');
+      pinMilk(ing.id);
       run('UPDATE ingredients SET name=? WHERE id=?', clean, id);
       log('تعديل خامة', `${ing.name} ← ${clean}`);
     },

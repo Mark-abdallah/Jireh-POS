@@ -7,7 +7,7 @@ const LABELS = {
   addExpense: 'تسجيل مصروف', voidExpense: 'إلغاء مصروف', openingCash: 'عهدة أول الوردية', closeShift: 'تقفيل اليوم', report: 'التقارير', books: 'التقارير',
   saveAsset: 'حفظ أصل', disposeAsset: 'بيع أو تخريد أصل', undisposeAsset: 'إلغاء بيع أصل', deleteAsset: 'مسح أصل', drawer: 'الدرج', addDrawerExpense: 'مصروف من الدرج', voidDrawerExpense: 'إلغاء مصروف من الدرج',
   addOwnerEntry: 'خاص بصاحب الكافيه', voidOwnerEntry: 'إلغاء خاص بصاحب الكافيه', saveWaiter: 'إضافة ويتر', removeWaiter: 'إيقاف ويتر', setWaiter: 'تغيير الويتر', reviewOps: 'مراجعة عمليات الكاشير', cashierOps: 'مراجعة عمليات الكاشير',
-  saveIngredient: 'تعديل خامة', saveProduct: 'تعديل منتج', users: 'المستخدمين', saveUser: 'حفظ مستخدم', saveAccess: 'حفظ حساب وصلاحياته', disableUser: 'إيقاف مستخدم', saveSettings: 'تعديل الإعدادات', permissions: 'الصلاحيات', savePermissions: 'تعديل الصلاحيات',
+  saveIngredient: 'تعديل خامة', saveProduct: 'تعديل منتج', users: 'المستخدمين', saveUser: 'حفظ مستخدم', payMethods: 'طرق الدفع', savePayMethods: 'طرق الدفع', milkTypes: 'أنواع اللبن', saveMilkTypes: 'أنواع اللبن', restoreBackup: 'استرجاع نسخة احتياطية', checkBackup: 'فحص نسخة احتياطية', saveAccess: 'حفظ حساب وصلاحياته', disableUser: 'إيقاف مستخدم', saveSettings: 'تعديل الإعدادات', permissions: 'الصلاحيات', savePermissions: 'تعديل الصلاحيات',
   payroll: 'المرتبات', addAdjustment: 'سلفة أو خصم أو إضافي', voidAdjustment: 'إلغاء سلفة أو خصم', paySalary: 'صرف مرتب', payRent: 'دفع إيجار', payoutRequests: 'طلبات الصرف', decidePayout: 'قرار صرف مرتب', payPayout: 'صرف طلب مرتب', drawerSalary: 'مرتب من الدرج', drawerSalaries: 'المرتبات من الدرج',
   saveEmployee: 'حفظ موظف', disableEmployee: 'إيقاف موظف', decideLeaveDesk: 'قرار إجازة', addLeaveDesk: 'تسجيل إجازة', saveHrPolicy: 'قواعد شؤون العاملين', punch: 'حضور وانصراف', requestLeave: 'طلب إجازة', decideLeave: 'قرار إجازة', cancelLeave: 'إلغاء إجازة',
   addPurchase: 'فاتورة مشتريات', voidPurchase: 'إلغاء فاتورة مشتريات', reviewPriceLine: 'مراجعة سعر توريد', setIngredientPrice: 'تغيير سعر خامة', applyCount: 'جرد', applyOpening: 'رصيد أول المدة',
@@ -20,7 +20,7 @@ const LABELS = {
 const labelOf = (name) => LABELS[name] || 'العملية دي';
 
 // العمليات اللي بتتفرج بس (ممكن تفتح وردية اليوم من ورا الستار) متتسجلش
-const QUIET = new Set(['reviews', 'reviewForm', 'askBill', 'packing', 'packingSetup', 'packingRecipes', 'unitPlan', 'sweetness', 'guestParts', 'menuLayout', 'guestPing', 'waiterCalls', 'callWaiter', 'waiterStatus', 'saveSettings', 'status', 'login', 'logout', 'alerts', 'clearAlert', 'drawer', 'shift', 'dayReport', 'recentOrders', 'menu', 'openOrders', 'guestRequests', 'order', 'report', 'books', 'photoSlot', 'slotPhoto', 'tableKeys', 'wasteLists', 'expenseLists', 'purchaseLists', 'reviewOps']);
+const QUIET = new Set(['payMethods', 'milkTypes', 'reviews', 'reviewForm', 'askBill', 'packing', 'packingSetup', 'packingRecipes', 'unitPlan', 'sweetness', 'guestParts', 'menuLayout', 'guestPing', 'waiterCalls', 'callWaiter', 'waiterStatus', 'saveSettings', 'status', 'login', 'logout', 'alerts', 'clearAlert', 'drawer', 'shift', 'dayReport', 'recentOrders', 'menu', 'openOrders', 'guestRequests', 'order', 'report', 'books', 'photoSlot', 'slotPhoto', 'tableKeys', 'wasteLists', 'expenseLists', 'purchaseLists', 'reviewOps']);
 
 module.exports = ({ all, get }) => {
   // البحث ميفرقش بين أ وإ وا، ولا ة وه، ولا ى وي

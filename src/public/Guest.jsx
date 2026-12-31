@@ -130,7 +130,7 @@ export default function Guest({ table, tableKey }) {
   const current = category ?? categories[0];
   const priceOf = (p, milkId, sweetenerId) => p.prices[`${milkId || 0}-${sweetenerId || 0}`] ?? p.price;
   const total = cart.reduce((s, l) => s + l.price * l.qty, 0);
-  const milks = [{ id: null, name: 'كامل الدسم', nameEn: 'Full-fat' }, ...menu.milks.filter((m) => m.name !== 'لبن كامل الدسم')];
+  const milks = [{ id: null, name: menu.baseMilk?.name || 'كامل الدسم', nameEn: menu.baseMilk ? menu.baseMilk.nameEn : 'Full-fat' }, ...menu.milks];
   // الأول تحلية الوصفة نفسها. نسخة الكافيه القديمة بتبعت hasSugar بس
   const sweetOf = (p) => p.sweet || (p.hasSugar ? { name: 'سكر بني', nameEn: 'Brown sugar' } : null);
   const sweetsFor = (p) => { const base = sweetOf(p); return base ? [{ ...base, id: null }, ...menu.sweeteners.filter((s) => s.name !== base.name)] : []; };

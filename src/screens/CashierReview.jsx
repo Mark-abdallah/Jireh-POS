@@ -48,10 +48,10 @@ export default function CashierReview() {
         {!rows.length && <p>مفيش عمليات مستنية مراجعة</p>}
       </div>
       <div className="card">
-        <h2>مدفوعات فيزا وإنستاباي وفودافون كاش</h2>
+        <h2>المدفوعات الإلكترونية</h2>
         <p className="muted-line">كل دفعة داخلة أو خارجة بصورة إيصالها علشان تقارنها بالحساب. داخل: {fmt(sumOf((w) => w.amount > 0))} ج — خارج: {fmt(-sumOf((w) => w.amount < 0))} ج{missing ? ` — ${missing} من غير صورة` : ''}</p>
         <div className="row">
-          <label className="field"><span>الطريقة</span><select value={way} onChange={(e) => setWay(e.target.value)}><option value="">الكل</option>{['فيزا', 'إنستاباي', 'فودافون كاش'].map((m) => <option key={m}>{m}</option>)}</select></label>
+          <label className="field"><span>الطريقة</span><select value={way} onChange={(e) => setWay(e.target.value)}><option value="">الكل</option>{[...new Set(wallets.map((w) => w.method))].map((m) => <option key={m}>{m}</option>)}</select></label>
           <label className="check"><input type="checkbox" checked={bare} onChange={(e) => setBare(e.target.checked)} /> اللي من غير صورة بس</label>
         </div>
         <table>

@@ -13,6 +13,7 @@ const { openTunnel } = require('./tunnel');
 const { createRemote, makeCode, readCode } = require('./remote');
 const { createStore } = require('./connection');
 const cloud = require('./cloud-copy');
+const restore = require('./restore');
 const { explain } = require('./errors');
 const { labelOf } = require('./audit');
 const { simple } = require('./plain-text');
@@ -280,8 +281,21 @@ const needRemote = () => { if (mode !== 'main') refuse('الشاشة دي من �
 const makeSure = (url) => readCode(makeCode({ relay: url, id: '0'.repeat(32), secret: '0'.repeat(64) }));
 const hasLocal = () => fs.existsSync(path.join(app.getPath('userData'), 'jireh.db'));
 // محتاجة جهاز الكافيه نفسه (ملف الداتا أو شبكته)
-const CAFE_ONLY = new Set(['network', 'photoQr', 'qrCodes', 'openQr', 'printQr', 'importSheet', 'backup']);
+const CAFE_ONLY = new Set(['network', 'photoQr', 'qrCodes', 'openQr', 'printQr', 'importSheet', 'backup', 'backups', 'checkBackup', 'dropBackup', 'restoreBackup']);
 const ON_CAFE_PRINTER = new Set(['kitchen', 'void', 'remake']);
+
+// الاسترجاع بيغيّر كل حاجة: لصاحب البيزنس أو المبرمج، أو المحاسب لو مفيش حد منهم
+let chosen = null;
+let ready = null;
+const mayRestore = () => {
+  const user = api.currentUser();
+  return ['owner', 'programmer'].includes(user.role) || (user.role === 'accountant' && !db.prepare("SELECT 1 FROM users WHERE role IN ('owner','programmer') AND active=1").get());
+};
+const canRestore = () => {
+  requireUser('settings');
+  if (!mayRestore()) refuse('استرجاع النسخ لصاحب البيزنس أو المبرمج بس');
+  return api.currentUser();
+};
 
 // عمليات محتاجة Electron (طباعة وملفات)
 const native = {
@@ -438,6 +452,41 @@ const native = {
     await exportTables(doc, picked.filePath);
     return picked.filePath;
   },
+  // استرجاع نسخة: فحص، وبعدها تأكيد، وبعدها تبديل
+  backups() {
+    requireUser('settings');
+    if (!mayRestore()) return null;
+    return restore.list(path.join(app.getPath('userData'), 'backups'));
+  },
+  async checkBackup({ name, pick, again, pass }) {
+    canRestore();
+    const root = app.getPath('userData');
+    if (pick) {
+      const picked = await dialog.showOpenDialog(win, { filters: [{ name: 'Backup', extensions: ['db', 'jpc'] }], properties: ['openFile'] });
+      if (picked.canceled) return null;
+      chosen = picked.filePaths[0];
+    } else if (!again) chosen = path.join(root, 'backups', path.basename(String(name || '')));
+    if (!chosen) refuse('اختار النسخة من جديد');
+    if (/\.jpc$/i.test(chosen) && !pass) return { locked: true, name: path.basename(chosen) };
+    if (path.resolve(chosen) === path.resolve(root, 'jireh.db')) refuse('دي الداتا الشغالة نفسها مش نسخة');
+    ready = null;
+    const backup = restore.prepare({ file: chosen, pass, dir: root });
+    ready = path.basename(chosen);
+    return { name: ready, backup, now: restore.summary(db) };
+  },
+  dropBackup() {
+    canRestore();
+    ready = null;
+    restore.cancel(app.getPath('userData'));
+  },
+  async restoreBackup() {
+    const by = canRestore();
+    if (!ready) refuse('اختار النسخة من جديد');
+    const now = new Date();
+    restore.stage({ db, dir: app.getPath('userData'), by: by.name, role: by.role, at: `${localDate()} ${now.toTimeString().slice(0, 8)}`, name: ready });
+    ready = null;
+    await begin('main');
+  },
   async backup() {
     requireUser('settings');
     const picked = await dialog.showSaveDialog(win, { defaultPath: `jireh-backup-${localDate()}.db`, filters: [{ name: 'Backup', extensions: ['db'] }] });
@@ -512,6 +561,7 @@ async function begin(next, { file, pass } = {}) {
 }
 
 async function beginMain() {
+  restore.apply(app.getPath('userData'));
   db = openDb(path.join(app.getPath('userData'), 'jireh.db'));
   const userRoot = app.getPath('userData');
   const photoDir = path.join(userRoot, 'attendance');

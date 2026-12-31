@@ -4,6 +4,9 @@ import { RINGS, playRing } from '../ring';
 import UnitChange from '../UnitChange';
 import MenuOrder from '../MenuOrder';
 import Sweetness from './Sweetness';
+import MilkTypes from './MilkTypes';
+import PayMethods from './PayMethods';
+import Restore from './Restore';
 import { PackingSetup } from '../Packing';
 import GuestParts from '../GuestParts';
 import { Sections, SectionNames, useSection } from '../Sections';
@@ -70,7 +73,7 @@ function Taxes() {
       <p className="muted-line">الأسعار في المنيو والإيصال بتتكتب إنها غير شاملة الضريبة والخدمة. لو قفلت الاتنين الجملة دي بتختفي.</p>
       <h3>إثبات المصروفات</h3>
       {flag('requirePhotos', 'لازم صورة الفاتورة أو الإيصال مع كل مصروف ومشتريات', true)}
-      <label className="check"><input type="checkbox" checked={(form.payPhotos || form.requirePhotos) !== '0'} onChange={(e) => setForm({ ...form, payPhotos: e.target.checked ? '1' : '0' })} /> لازم صورة إيصال مع كل دفع فيزا أو إنستاباي أو فودافون كاش</label>
+      <label className="check"><input type="checkbox" checked={(form.payPhotos || form.requirePhotos) !== '0'} onChange={(e) => setForm({ ...form, payPhotos: e.target.checked ? '1' : '0' })} /> لازم صورة إيصال مع كل دفع إلكتروني</label>
       <button className="primary">حفظ</button>
     </form>
   );
@@ -232,6 +235,7 @@ function Data() {
       <h3>النسخ الاحتياطي</h3>
       <p>فيه نسخة تلقائية كل يوم. احفظ نسخة على فلاشة من وقت للتاني.</p>
       <button onClick={() => run(async () => { if (await call('backup')) toast('اتحفظت النسخة'); })}>حفظ نسخة الآن</button>
+      <Restore />
     </div>
   );
 }
@@ -324,9 +328,9 @@ function QrCodes() {
   );
 }
 
-const SECTIONS = { 'الدخول من بعيد': RemoteSettings, 'الهالك': WasteRules, 'الضريبة والخدمة': Taxes, 'أكواد QR': QrCodes, 'الموبايل والتابلت': Tablets, 'الإيصال والطابعات': General, 'المنتجات': Products, 'التحلية': Sweetness, 'التغليف': PackingSetup, 'المخزن': Stock, 'المستخدمين': Users, 'البيانات': Data };
+const SECTIONS = { 'الدخول من بعيد': RemoteSettings, 'الهالك': WasteRules, 'الضريبة والخدمة': Taxes, 'أكواد QR': QrCodes, 'الموبايل والتابلت': Tablets, 'الإيصال والطابعات': General, 'المنتجات': Products, 'أنواع اللبن': MilkTypes, 'طرق الدفع': PayMethods, 'التحلية': Sweetness, 'التغليف': PackingSetup, 'المخزن': Stock, 'المستخدمين': Users, 'البيانات': Data };
 
-export const SUBS = ['الإيصال والطابعات', 'الضريبة والخدمة', 'الهالك', 'المنتجات', 'التحلية', 'التغليف', 'المخزن', 'المستخدمين', 'الموبايل والتابلت', 'أكواد QR', 'الدخول من بعيد', 'البيانات'];
+export const SUBS = ['الإيصال والطابعات', 'طرق الدفع', 'الضريبة والخدمة', 'الهالك', 'المنتجات', 'أنواع اللبن', 'التحلية', 'التغليف', 'المخزن', 'المستخدمين', 'الموبايل والتابلت', 'أكواد QR', 'الدخول من بعيد', 'البيانات'];
 
 export default function Settings({ sub }) {
   const section = sub || SUBS[0];

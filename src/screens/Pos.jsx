@@ -61,7 +61,7 @@ function OptionsModal({ product, menu, onAdd, onClose }) {
   return (
     <Modal title={product.name} onClose={onClose}>
       <div className="parts-box"><h3>المكونات</h3><p>{parts.length ? parts.map((x) => (lang === 'en' && x.nameEn) || x.name).join(lang === 'en' ? ', ' : '، ') : 'لسه مفيش مكونات مكتوبة في وصفته'}</p></div>
-      {product.hasMilk && chips('اللبن', [{ id: null, name: 'كامل الدسم' }, ...menu.milks.filter((m) => m.name !== 'لبن كامل الدسم')], milkId, setMilk)}
+      {product.hasMilk && chips('اللبن', [{ id: null, name: menu.baseMilk?.name || 'كامل الدسم' }, ...menu.milks], milkId, setMilk)}
       {product.sweet && !!menu.levels?.length && (
         <div>
           <h3>درجة التحلية</h3>
