@@ -26,15 +26,17 @@ module.exports = ({ db, all, get, run, log, fail, tx, stamp, sign, isOpen, names
     const order = orderOf(args);
     if (get('SELECT COUNT(*) AS n FROM reviews WHERE order_id=?', order.id).n >= 10) fail('وصلنا تقييمات كفاية على الأوردر ده، شكراً');
     const comment = String(args.comment || '').trim().slice(0, 500) || null;
-    const pick = (kind, list, given) => list.filter((x) => given && Object.hasOwn(given, x.id)).map((x) => {
+    // notes: سبب اختياري لأي اختيار أقل من ممتاز
+    const pick = (kind, list, given, notes) => list.filter((x) => given && Object.hasOwn(given, x.id)).map((x) => {
       const score = Number(given[x.id]);
       if (!Number.isInteger(score) || score < 1 || score > 4) fail('اختار من الاختيارات اللي قدامك');
-      return { kind, id: x.id, name: x.name, score };
+      const note = score < 4 && notes && Object.hasOwn(notes, x.id) ? String(notes[x.id] || '').trim().slice(0, 200) || null : null;
+      return { kind, id: x.id, name: x.name, score, note };
     });
-    const scores = [...pick('item', itemsOf(order.id), args.items), ...pick('topic', topics(), args.topics)];
+    const scores = [...pick('item', itemsOf(order.id), args.items, args.itemNotes), ...pick('topic', topics(), args.topics, args.topicNotes)];
     if (!scores.length && !comment) fail('اختار تقييم واحد على الأقل أو اكتب رأيك');
     const id = Number(run('INSERT INTO reviews (order_id, table_no, waiter, comment, at) VALUES (?,?,?,?,?)', order.id, order.table_no, order.waiter, comment, stamp()).lastInsertRowid);
-    for (const s of scores) run('INSERT INTO review_scores (review_id, kind, ref_id, name, score) VALUES (?,?,?,?,?)', id, s.kind, s.id, s.name, s.score);
+    for (const s of scores) run('INSERT INTO review_scores (review_id, kind, ref_id, name, score, note) VALUES (?,?,?,?,?,?)', id, s.kind, s.id, s.name, s.score, s.note);
     log('تقييم عميل', `أوردر ${order.id}${comment ? `: ${comment.slice(0, 80)}` : ''}`);
     return { ok: true };
   });
@@ -51,7 +53,7 @@ module.exports = ({ db, all, get, run, log, fail, tx, stamp, sign, isOpen, names
       byTopic: all(`SELECT COALESCE(t.name, s.name) AS name, ${rate} ${W} LEFT JOIN review_topics t ON t.id=s.ref_id WHERE s.kind='topic' AND substr(r.at,1,10) BETWEEN ? AND ? GROUP BY s.ref_id ORDER BY happy, n DESC`, ...range),
       byItem: all(`SELECT COALESCE(p.name, s.name) AS name, ${rate} ${W} LEFT JOIN products p ON p.id=s.ref_id WHERE s.kind='item' AND substr(r.at,1,10) BETWEEN ? AND ? GROUP BY s.ref_id ORDER BY happy, n DESC`, ...range),
       rows: all('SELECT id, order_id AS orderId, table_no AS tableNo, waiter, comment, at FROM reviews WHERE substr(at,1,10) BETWEEN ? AND ? ORDER BY id DESC LIMIT 300', ...range)
-        .map((r) => ({ ...r, scores: all('SELECT kind, name, score FROM review_scores WHERE review_id=? ORDER BY rowid', r.id) })),
+        .map((r) => ({ ...r, scores: all('SELECT kind, name, score, note FROM review_scores WHERE review_id=? ORDER BY rowid', r.id) })),
     };
   }
 

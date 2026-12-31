@@ -185,9 +185,10 @@ test('asking for the bill alerts the cashier and opens a review tied to that ord
   assert.match((await ask('sendReview', { ...review, items: { 1: 9 } })).error, /الاختيارات/);
   // بعد الدفع برضه يقدر يقيّم، والمنتج اللي مطلبوش بيتجاهل
   api.call('pay', { orderId: order.id, payments: [{ method: 'كاش', amount: 80 }] });
-  assert.equal((await ask('sendReview', { ...review, items: { 1: 4, 2: 1, 3: 1 }, topics: { [form.topics[0].id]: 3 }, comment: '  الكيك ناشف  ' })).data.ok, true);
+  assert.equal((await ask('sendReview', { ...review, items: { 1: 4, 2: 1, 3: 1 }, itemNotes: { 1: 'ميتسجلش مع ممتاز', 2: ' ناشف ' }, topics: { [form.topics[0].id]: 3 }, comment: '  الكيك ناشف  ' })).data.ok, true);
   const r = api.call('reviews');
   assert.deepEqual([r.total, r.happy, r.rows[0].comment, r.rows[0].scores.length], [1, 67, 'الكيك ناشف', 3]);
+  assert.deepEqual(r.rows[0].scores.map((s) => s.note), [null, 'ناشف', null]); // السبب اختياري، ولأقل من ممتاز بس
   assert.deepEqual(r.byItem.map((i) => [i.name, i.happy]), [['كيك', 0], ['شاي', 100]]);
   assert.match(api.call('alerts').find((a) => a.key.startsWith('review-')).text, /ترابيزة 2 على: كيك/);
   // البنود بتتعدل، والقديم بيفضل في التقارير

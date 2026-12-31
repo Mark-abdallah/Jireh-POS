@@ -72,7 +72,7 @@ export default function Reviews() {
           <thead><tr><th>الوقت</th><th>الأوردر</th><th>الويتر</th><th>التقييم</th><th>كلام العميل</th></tr></thead>
           <tbody>{data.rows.map((r) => (
             <tr key={r.id}><td>{r.at.slice(0, 16)}</td><td>#{r.orderId} <small>{r.tableNo ? `ترابيزة ${r.tableNo}` : 'تيك أواي'}</small></td><td>{r.waiter || '—'}</td>
-              <td>{r.scores.map((s, i) => <div key={i} className={s.score === 1 ? 'warn' : ''}><span>{s.name}</span>: <span>{FACE[s.score]}</span></div>)}</td><td>{r.comment || '—'}</td></tr>
+              <td>{r.scores.map((s, i) => <div key={i} className={s.score === 1 ? 'warn' : ''}><span>{s.name}</span>: <span>{FACE[s.score]}</span>{s.note && <small className="review-note"> «{s.note}»</small>}</div>)}</td><td>{r.comment || '—'}</td></tr>
           ))}</tbody>
         </table></div>
         {!data.rows.length && <p>لسه مفيش تقييمات في الفترة دي</p>}
