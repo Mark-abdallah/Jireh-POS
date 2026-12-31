@@ -134,20 +134,13 @@ ${s.note ? `<h2>ملاحظات</h2><div>${esc(s.note)}</div>` : ''}
 </body></html>`;
 }
 
-// بادجات الكيو آر على A4: اللوجو والاسم بألوانهم، والكود أسود على أبيض، ومن غير إطار خارجي علشان القص يبقى سهل
-const LOGO_COLOR = `data:image/png;base64,${fs.readFileSync(path.join(__dirname, 'logo-color.png')).toString('base64')}`;
-const LOGO_INK = '#a03a20'; // نفس لون كلمة Jireh في اللوجو
+// بادجات الكيو آر على A4
 function qrSheet(cards, settings) {
-  const card = (c) => `<div class="card"><div class="logo"></div><div class="name${`${c.title}${c.titleEn}`.length > 18 ? ' long' : ''}"><h2>${esc(c.title)}</h2><h3 dir="ltr" lang="en">${esc(c.titleEn)}</h3></div><img class="qr" src="${c.img}" alt=""><p>${esc(c.hint)}</p><p dir="ltr" lang="en">${esc(c.hintEn)}</p></div>`;
+  const card = (c) => `<div class="card"><img class="logo" src="${LOGO}" alt=""><h2>${esc(c.title)}</h2><h3 dir="ltr" lang="en">${esc(c.titleEn)}</h3><img class="qr" src="${c.img}" alt=""><p>${esc(c.hint)}</p><p dir="ltr" lang="en">${esc(c.hintEn)}</p></div>`;
   return `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>
-@page{size:A4;margin:8mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-body{margin:0;font-family:Tahoma,Arial,sans-serif;color:#3a2a1f;display:grid;grid-template-columns:1fr 1fr;gap:5mm}
-.card{text-align:center;padding:2mm 3mm;height:89mm;break-inside:avoid;overflow:hidden}
-.logo{height:17mm;background:url(${LOGO_COLOR}) center/contain no-repeat}
-.name{display:flex;justify-content:center;align-items:baseline;gap:2mm;background:${LOGO_INK};color:#fff;border-radius:50%;white-space:nowrap;padding:1.8mm 9mm;margin:1mm auto 1.5mm;width:max-content;max-width:100%}
-h2,h3{margin:0;line-height:1.25}h2,h3{font-size:20px;font-weight:700}.long{padding:2.2mm 7mm}.long h2,.long h3{font-size:14px}
-.qr{display:block;width:43mm;height:43mm;margin:0 auto;background:#fff;border:.5mm solid ${LOGO_INK};border-radius:3mm;padding:1mm}
-p{margin:.8mm 0 0;font-size:12px;line-height:1.25}
+@page{size:A4;margin:8mm}body{margin:0;font-family:Tahoma,Arial,sans-serif;display:grid;grid-template-columns:1fr 1fr;gap:5mm}
+.card{border:1.5px dashed #000;border-radius:4mm;text-align:center;padding:3mm;height:88mm;box-sizing:border-box;break-inside:avoid}
+.logo{height:13mm}.qr{width:45mm;height:45mm}h2{margin:.5mm 0 0;font-size:18px;line-height:1.2}h3{margin:0 0 1mm;font-size:16px;line-height:1.2}p{margin:.8mm 0;font-size:12.5px}
 </style><body>${cards.map(card).join('')}</body></html>`;
 }
 

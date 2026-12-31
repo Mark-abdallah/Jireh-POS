@@ -343,15 +343,14 @@ const native = {
     const tableBase = online ? `${cafe.relay}/` : base;
     const room = online ? `&c=${cafe.id}` : '';
     // البادج عليه عربي وإنجليزي مع بعض، علشان المصري والأجنبي يعرفوا يستخدموه
-    const make = async (title, titleEn, hint, hintEn, url) => ({ title, titleEn, hint, hintEn, url, img: await QRCode.toDataURL(url, { margin: 2, width: 500 }) });
+    const make = async (title, titleEn, hint, hintEn, url) => ({ title, titleEn, hint, hintEn, url, img: await QRCode.toDataURL(url, { margin: 1, width: 500 }) });
     return {
       ips,
       ip,
       running: !!server?.listening,
       online: online ? { connected: !!tunnel?.status().connected, error: tunnel?.status().error || '' } : null,
       lastPhone,
-      tables: await Promise.all((await api.call('tableKeys')).map((t) => make(`ترابيزة ${t.table}`, 'Table', // الرقم مرة واحدة: «ترابيزة 1 Table»
-       
+      tables: await Promise.all((await api.call('tableKeys')).map((t) => make(`ترابيزة ${t.table}`, `Table ${t.table}`,
         online ? 'صوّر الكود بالموبايل، شوف المنيو واطلب' : 'اتصل بواي فاي المحل، وصوّر الكود، واطلب',
         online ? 'Scan with your phone to see the menu and order' : 'Join our Wi-Fi, scan the code, then order', `${tableBase}?t=${t.table}&k=${t.key}${room}`))),
       counter: [await make('اطلب تيك أواي', 'Order takeaway',
