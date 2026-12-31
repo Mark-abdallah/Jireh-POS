@@ -147,6 +147,53 @@ test('the takeaway code at the cashier: always needs approval, and each request 
   assert.notEqual(orders[0].id, orders[1].id);
   assert.ok(orders.every((o) => o.type === 'تيك أواي' && o.table_no === null && o.lang === 'en'));
   api.call('decideGuest', { id: ids[2], ok: false, reason: 'خلص' });
-  assert.deepEqual((await ask('guestStatus', { table: 0, key, id: ids[0] })).data, { status: 'approved', reason: '', order: orders[0].id });
+  assert.deepEqual((({ review, ...rest }) => [rest, review.order])((await ask('guestStatus', { table: 0, key, id: ids[0] })).data), [{ status: 'approved', reason: '', order: orders[0].id }, orders[0].id]);
   assert.equal((await ask('guestStatus', { table: 0, key, id: ids[2] })).data.reason, 'خلص');
+});
+
+test('asking for the bill alerts the cashier and opens a review tied to that order only', async (t) => {
+  const db = openDb(':memory:');
+  for (const k of ['requirePhotos', 'strongPasswords']) db.prepare("INSERT OR REPLACE INTO settings VALUES (?,'0')").run(k);
+  db.exec("INSERT INTO products (id, name, category, price) VALUES (1, 'شاي', 'مشروبات', 20), (2, 'كيك', 'حلويات', 30), (3, 'قهوة', 'مشروبات', 25)");
+  const api = createApi(db);
+  api.call('setup', { name: 'محاسب', pin: '1234' });
+  api.call('login', { name: 'محاسب', pin: '1234' });
+  api.call('saveSettings', { guestOrders: '1' });
+  const at = { table: 2, key: api.call('tableKeys')[1].key };
+  const server = createServer({ api, dist: __dirname, printKitchen: async () => {} });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const ask = async (name, args) => (await fetch(`http://127.0.0.1:${server.address().port}/api/public`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, args: { ...at, ...args } }) })).json();
+  assert.match((await ask('askBill')).error, /مفيش حساب/);
+  const order = api.call('newOrder', { type: 'صالة', tableNo: 2 });
+  for (const productId of [1, 2]) api.call('addItem', { orderId: order.id, productId });
+  await ask('callWaiter');
+  const { review } = (await ask('askBill')).data;
+  assert.deepEqual(api.call('waiterCalls').calls.map((c) => !!c.bill), [false, true]);
+  // شغل على الأوردر بيشيل النداء بس، وطباعة الحساب بتشيل طلب الحساب
+  api.call('addItem', { orderId: order.id, productId: 2 });
+  assert.deepEqual(api.call('waiterCalls').calls.map((c) => !!c.bill), [true]);
+  api.call('markBilled', { orderId: order.id });
+  assert.equal(api.call('waiterCalls').calls.length, 0);
+
+  const form = (await ask('reviewForm', review)).data;
+  assert.deepEqual(form.items.map((i) => i.id), [1, 2]);
+  assert.equal(form.topics.length, 4);
+  assert.match((await ask('reviewForm', { ...review, order: review.order + 1 })).error, /مش متاح/);
+  assert.match((await ask('sendReview', { ...review, sign: 'x', comment: 'هاي' })).error, /مش متاح/);
+  assert.match((await ask('sendReview', review)).error, /تقييم واحد/);
+  assert.match((await ask('sendReview', { ...review, items: { 1: 9 } })).error, /الاختيارات/);
+  // بعد الدفع برضه يقدر يقيّم، والمنتج اللي مطلبوش بيتجاهل
+  api.call('pay', { orderId: order.id, payments: [{ method: 'كاش', amount: 80 }] });
+  assert.equal((await ask('sendReview', { ...review, items: { 1: 4, 2: 1, 3: 1 }, topics: { [form.topics[0].id]: 3 }, comment: '  الكيك ناشف  ' })).data.ok, true);
+  const r = api.call('reviews');
+  assert.deepEqual([r.total, r.happy, r.rows[0].comment, r.rows[0].scores.length], [1, 67, 'الكيك ناشف', 3]);
+  assert.deepEqual(r.byItem.map((i) => [i.name, i.happy]), [['كيك', 0], ['شاي', 100]]);
+  assert.match(api.call('alerts').find((a) => a.key.startsWith('review-')).text, /ترابيزة 2 على: كيك/);
+  // البنود بتتعدل، والقديم بيفضل في التقارير
+  api.call('saveReviewTopics', { on: true, topics: [{ name: 'الموسيقى', nameEn: 'Music' }] });
+  assert.deepEqual((await ask('reviewForm', review)).data.topics.map((x) => x.name), ['الموسيقى']);
+  assert.equal(api.call('reviews').byTopic[0].name, 'الموظفين');
+  api.call('saveReviewTopics', { on: false, topics: [] });
+  assert.match((await ask('sendReview', { ...review, comment: 'x' })).error, /مقفول/);
 });

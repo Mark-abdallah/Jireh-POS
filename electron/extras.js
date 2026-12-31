@@ -128,6 +128,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     run("INSERT INTO settings VALUES ('qrSecret', ?)", value);
     return value;
   }
+  const sign = (text) => crypto.createHmac('sha256', secret()).update(String(text)).digest('hex').slice(0, 24);
   const tableKey = (table) => crypto.createHmac('sha256', secret()).update(String(table)).digest('hex').slice(0, 12);
   const tableCount = () => Number(get("SELECT value FROM settings WHERE key='tableCount'")?.value) || 20;
 
@@ -329,6 +330,8 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     openRecord,
     takeLang,
     checkTable,
+    openTable,
+    sign,
     public: { names, guestMenu, guestOrder, guestRequest, guestStatus, attendanceEmployees, attendanceState, punch },
     handlers: {
       names: ['public', names],

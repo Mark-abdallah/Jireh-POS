@@ -589,3 +589,10 @@ main, .board { background: var(--bg); }
 .served { border: 1px solid #d8c8b4; border-radius: 12px; padding: 12px 16px; margin: 14px 0; background: var(--card); }
 .served .row { justify-content: space-between; align-items: center; }
 .served p { margin: 6px 0; }
+.review-row { border-bottom: 1px solid var(--soft); padding: 8px 0; }
+.review-row > div { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
+.review-row button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; }
+.review-row button.on { background: var(--brand); color: #fff; }
+.review-row button.on .en { color: #fff; }
+.review-row i { font-style: normal; font-size: 24px; line-height: 1.2; }
+.review-row .en { display: block; line-height: 1.3; }

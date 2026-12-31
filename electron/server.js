@@ -31,6 +31,8 @@ function createGate({ api, printKitchen, printTicket }) {
     if (!Object.hasOwn(api.public, name)) throw { userMessage: 'عملية غير معروفة' };
     if (name === 'guestOrder') limit(`order:${ip}`, args?.table === 0 ? 15 : 4, 'استنى دقيقة قبل ما تطلب تاني');
     if (name === 'callWaiter') limit(`call:${ip}`, 4, 'النداء وصل — استنى دقيقة قبل ما تنادي تاني');
+    if (name === 'askBill') limit(`bill:${ip}`, 4, 'طلب الحساب وصل — استنى دقيقة');
+    if (name === 'sendReview') limit(`review:${ip}`, 10, 'استنى دقيقة وجرّب تاني');
     if (LIMITED.has(name)) limit(`pin:${ip}`, 20, 'محاولات كتير — استنى دقيقة');
     // أي طلب من موبايل زبون (واي فاي أو باقة) بيستنى الكاشير، إلا لو الموافقة مقفولة من الإعدادات.
     // التيك أواي (صفر) دايماً بموافقة، لأن الكود واحد لكل الناس
@@ -47,7 +49,7 @@ function createGate({ api, printKitchen, printTicket }) {
 
   // الزبون من كود الترابيزة عن طريق النت: المنيو والطلب بس.
   async function handleGuest(name, args) {
-    if (!['names', 'guestMenu', 'guestOrder', 'guestStatus', 'callWaiter', 'waiterStatus'].includes(name)) throw { userMessage: 'عملية غير معروفة' };
+    if (!['names', 'guestMenu', 'guestOrder', 'guestStatus', 'callWaiter', 'waiterStatus', 'askBill', 'reviewForm', 'sendReview'].includes(name)) throw { userMessage: 'عملية غير معروفة' };
     // ناس كتير بيطلعوا بنفس العنوان من شركة الموبايل، فالعدد محسوب على الترابيزة
     const from = `table:${Number(args.table)}:${String(args.key || '').slice(0, 20)}`;
     return handlePublic(from, name, args);

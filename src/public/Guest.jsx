@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Modal, fmt, matches } from '../ui';
 import { lang } from '../i18n';
 import { ask } from './api';
+import Review from './Review';
 
 // كل نص عربي وتحته الإنجليزي علشان الزبون
 // الزبون اختار إنجليزي: الإنجليزي لوحده من غير تكرار
@@ -51,6 +52,19 @@ export default function Guest({ table, tableKey }) {
   const mine = () => { try { return JSON.parse(sessionStorage.getItem('away-waiting') || '[]'); } catch { return []; } };
   const keep = (ids) => { try { sessionStorage.setItem('away-waiting', JSON.stringify(ids)); } catch { /* من غير حفظ */ } setWaiting(ids); };
 
+  // إذن تقييم الأوردر: بيفضل على الموبايل حتى بعد ما الحساب يتدفع
+  const [ticket, setTicket] = useState(() => { try { return JSON.parse(sessionStorage.getItem('review') || 'null'); } catch { return null; } });
+  const [rating, setRating] = useState(false);
+  const saveTicket = (next) => { try { if (next) sessionStorage.setItem('review', JSON.stringify(next)); else sessionStorage.removeItem('review'); } catch { /* من غير حفظ */ } setTicket(next); };
+  const askBill = async () => {
+    try {
+      const r = await ask('askBill', { table, key: tableKey });
+      setMessage('طلبنا لك الحساب ✔ جاي في الطريق / Your bill is on the way');
+      const rated = sessionStorage.getItem('rated');
+      if (r.review && rated !== String(r.review.order)) { saveTicket(r.review); setRating(true); }
+    } catch (e) { setMessage(e.message); }
+  };
+
   const load = () => ask('guestMenu', { table, key: tableKey, lang }).then((m) => { setMenu(m); if (away) setWaiting((now) => (now.length ? now : mine())); else setWaiting(m.waiting || []); }).catch((e) => setMessage(e.message));
   useEffect(() => { load(); }, []);
   // الترابيزة محجوزة: الصفحة بتجرب لوحدها، ولو الفريق فتحها لصاحب الحجز المنيو بيظهر
@@ -73,6 +87,7 @@ export default function Guest({ table, tableKey }) {
           setMessage(r.status === 'approved' ? `الكاشير وافق على طلبك ✔ أوردر رقم ${r.order} / Accepted, order no. ${r.order}`
             : r.status === 'expired' ? 'محدش رد على طلبك — اسأل الكاشير / No reply yet, please ask the cashier'
             : `الكاشير موافقش على الطلب${r.reason ? `: ${r.reason}` : ''} — اسأل الكاشير / Not accepted, please ask the cashier`);
+          if (r.review) saveTicket(r.review);
           keep(mine().filter((id) => id !== first));
           return;
         }
@@ -159,6 +174,7 @@ export default function Guest({ table, tableKey }) {
       {message && <div className="notice">{message}</div>}
       {!!first && away && <div className="notice" role="status">{`⏳ طلبك رقم ${first} مستني موافقة الكاشير — سيب الصفحة مفتوحة / Order request no. ${first} is waiting for the cashier`}</div>}
       {!!first && !away && <div className="notice" role="status">⏳ طلبك مستني موافقة الكاشير — سيب الصفحة مفتوحة / Waiting for the cashier to accept your order</div>}
+      {ticket && !rating && <button className="primary call-waiter" onClick={() => setRating(true)}>⭐ قيّم تجربتك / Rate your visit</button>}
       <input className="guest-search" type="search" placeholder="ابحث / Search" value={search} onChange={(e) => setSearch(e.target.value)} />
       {!q && <div className="chips">{categories.map((c) => <button key={c} className={c === current ? 'on' : ''} onClick={() => setCategory(c)}><Bi ar={c} en={menu.categoryEn[c]} /></button>)}</div>}
       {menu.notice && <p className="notice-line">الأسعار غير شاملة الضريبة والخدمة / Prices exclude tax &amp; service</p>}
@@ -177,8 +193,11 @@ export default function Guest({ table, tableKey }) {
           <h2>اللي طلبته / Your order</h2>
           {menu.mine.map((l, i) => <div className="line" key={i}><span>{l.qty} × {l.name} <small>{l.options}</small></span><b>{fmt(l.price * l.qty)} ج</b></div>)}
           <div className="line total"><span>الإجمالي / Total</span><span>{fmt(menu.mine.reduce((s, l) => s + l.price * l.qty, 0))} ج</span></div>
+          {menu.bill && !away && <button className="primary big" onClick={askBill}>🧾 اطلب الحساب / Ask for the bill</button>}
         </div>
       )}
+
+      {rating && ticket && <Review table={table} tableKey={tableKey} ticket={ticket} Bi={Bi} onClose={() => setRating(false)} onDone={() => { try { sessionStorage.setItem('rated', String(ticket.order)); } catch { /* من غير حفظ */ } setRating(false); saveTicket(null); setMessage('شكراً على تقييمك ❤ / Thank you for your feedback'); }} />}
 
       {cart.length > 0 && <button className="primary big cart-bar" onClick={() => setCheckout(true)}>راجع طلبك / Review order — {fmt(total)} ج</button>}
 

@@ -20,6 +20,7 @@ import { Logo, Loader } from './Logo';
 import { lang, toggleLang } from './i18n';
 import Payroll, { SUBS as payrollSubs } from './screens/Payroll';
 import Recipes, { SUBS as recipeSubs } from './screens/Recipes';
+import Reviews from './screens/Reviews';
 import Staff from './screens/Staff';
 import Suppliers from './screens/Suppliers';
 import { playRing } from './ring';
@@ -126,6 +127,7 @@ const ICONS = {
   staff: 'M9 7a3 3 0 1 0 0 .1M3 20a6 6 0 0 1 12 0M17 11l2 2 4-4',
   recipes: 'M6 3h10a2 2 0 0 1 2 2v16H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 8h6M8 12h6M8 16h4',
   settings: 'M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
+  reviews: 'M12 3l2.7 5.6 6.1.9-4.400 4.300 1 6.100L12 17l-5.400 2.900 1-6.100L3.200 9.500l6.100-.9z',
   purchases: 'M3 4h2l2 11h11l2-8H6M9 20a1 1 0 1 0 0-.1M17 20a1 1 0 1 0 0-.1',
   orders: 'M9 3h6v3H9zM7 4H5v17h14V4h-2M8 11h8M8 15h5',
   hr: 'M12 3a3 3 0 1 0 0 .1M5 21v-3a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v3M12 14v7',
@@ -140,6 +142,7 @@ const TABS = [
   { id: 'purchases', label: 'فواتير المشتريات', Screen: Purchases, feature: 'purchases' },
   { id: 'orders', label: 'طلبات الموردين', Screen: SupplyOrders, subs: orderSubs, feature: 'orders' },
   { id: 'sales', label: 'المبيعات والفريق', Screen: Sales, subs: salesSubs, feature: 'sales' },
+  { id: 'reviews', label: 'تقييمات العملاء', Screen: Reviews, feature: 'reviews' },
   { id: 'expenses', label: 'المصروفات والمشتريات', Screen: Expenses, feature: 'expenses' },
   { id: 'review', label: 'مراجعة عمليات الكاشير', Screen: CashierReview, feature: 'expenses' },
   { id: 'suppliers', label: 'الموردين والالتزامات', Screen: Suppliers, feature: 'suppliers' },

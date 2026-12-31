@@ -30,9 +30,9 @@ export default function WaiterCalls({ phone }) {
   return (
     <div className="waiter-calls" role="alert">
       {calls.map((c) => (
-        <div key={c.table}>
-          <span>🙋 ترابيزة <b>{c.table}</b> بتنادي الويتر{c.minutes > 0 && <small> من {c.minutes} دقيقة</small>}</span>
-          <button className="primary" onClick={() => run(async () => { try { await call('answerWaiter', { table: c.table }); } finally { window.dispatchEvent(new Event('alerts-now')); } })}>رايح لهم</button>
+        <div key={`${c.table}${c.bill ? 'b' : ''}`}>
+          <span>{c.bill ? '🧾' : '🙋'} ترابيزة <b>{c.table}</b> {c.bill ? 'طالبة الحساب' : 'بتنادي الويتر'}{c.minutes > 0 && <small> من {c.minutes} دقيقة</small>}</span>
+          <button className="primary" onClick={() => run(async () => { try { await call('answerWaiter', { table: c.table, bill: c.bill }); } finally { window.dispatchEvent(new Event('alerts-now')); } })}>رايح لهم</button>
         </div>
       ))}
     </div>

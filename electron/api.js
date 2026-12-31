@@ -35,7 +35,7 @@ function amountOf(value, label) {
   return money(n);
 }
 
-const SETTING_LABELS = { posParts: 'المكونات تظهر للكاشير قبل الإضافة', orderCycleDays: 'طلبية الموردين تكفي كام يوم', generalOrderDay: 'يوم طلبية التوريد العام', serviceOn: 'الخدمة', serviceRate: 'نسبة الخدمة', serviceTakeaway: 'الخدمة على التيك أواي', taxOn: 'الضريبة', taxRate: 'نسبة الضريبة', taxOnService: 'الضريبة على الخدمة', eventTaxed: 'الخدمة والضريبة على رسوم الحجز',
+const SETTING_LABELS = { guestReviews: 'تقييم العملاء من الموبايل', posParts: 'المكونات تظهر للكاشير قبل الإضافة', orderCycleDays: 'طلبية الموردين تكفي كام يوم', generalOrderDay: 'يوم طلبية التوريد العام', serviceOn: 'الخدمة', serviceRate: 'نسبة الخدمة', serviceTakeaway: 'الخدمة على التيك أواي', taxOn: 'الضريبة', taxRate: 'نسبة الضريبة', taxOnService: 'الضريبة على الخدمة', eventTaxed: 'الخدمة والضريبة على رسوم الحجز',
   requirePhotos: 'صور الإثبات إجبارية', payPhotos: 'صورة كل دفع إلكتروني إجبارية', tableCount: 'عدد الترابيزات', cafeName: 'اسم الكافيه', footer: 'آخر الإيصال', footerEn: 'آخر الإيصال (إنجليزي)', width: 'عرض الورق', cashierPrinter: 'طابعة الكاشير', kitchenPrinter: 'طابعة المطبخ', a4Printer: 'طابعة A4',
   tablets: 'الموبايل والتابلت', port: 'المنفذ', hostIp: 'عنوان الجهاز', guestOrders: 'طلب الزبون من الموبايل', guestOnline: 'طلب الزبون من باقة الموبايل', guestRing: 'رنة أوردر الترابيزة', waiterRing: 'رنة موبايل الويتر', guestApproval: 'موافقة الكاشير على طلبات الموبايل', dueAlertDays: 'أيام تنبيه السداد', expiryAlertDays: 'أيام تنبيه الصلاحية', wasteCharge: 'تحميل الهالك على الموظف', wasteBasis: 'أساس تحميل الهالك',
   wasteFirstPct: 'تحميل أول مرة %', wasteSecondPct: 'تحميل تاني مرة %', wasteThirdPct: 'تحميل تالت مرة %', countCharge: 'تحميل عجز الجرد', countReviewPct: 'نسبة مراجعة الجرد' };
@@ -1251,7 +1251,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       for (const key of ['serviceRate', 'taxRate']) if (key in values && values[key] !== '' && !(Number(values[key]) >= 0 && Number(values[key]) <= 100)) fail('النسبة من 0 لـ 100');
       if ('guestRing' in values && !['0', '1', '2', '3'].includes(String(values.guestRing))) fail('اختار الرنة من القايمة');
       if ('dueAlertDays' in values && !(Number.isInteger(Number(values.dueAlertDays)) && Number(values.dueAlertDays) >= 0 && Number(values.dueAlertDays) <= 60)) fail('أيام التنبيه من 0 لـ 60');
-      for (const key of ['posParts', 'dueAlertDays', 'guestOrders', 'guestOnline', 'guestApproval', 'guestRing', 'waiterRing', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'footerEn', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount', 'serviceOn', 'serviceRate', 'serviceTakeaway', 'taxOn', 'taxRate', 'taxOnService', 'requirePhotos', 'payPhotos', 'wasteCharge', 'wasteBasis', 'wasteFirstPct', 'wasteSecondPct', 'wasteThirdPct', 'expiryAlertDays', 'countCharge', 'countReviewPct', 'eventTaxed']) {
+      for (const key of ['posParts', 'guestReviews', 'dueAlertDays', 'guestOrders', 'guestOnline', 'guestApproval', 'guestRing', 'waiterRing', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'footerEn', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount', 'serviceOn', 'serviceRate', 'serviceTakeaway', 'taxOn', 'taxRate', 'taxOnService', 'requirePhotos', 'payPhotos', 'wasteCharge', 'wasteBasis', 'wasteFirstPct', 'wasteSecondPct', 'wasteThirdPct', 'expiryAlertDays', 'countCharge', 'countReviewPct', 'eventTaxed']) {
         if (key in values) run('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(values[key] ?? ''));
       }
       const now = settingsObject();
@@ -1288,6 +1288,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       const waiting = extras.pending();
       if (waiting.length) add(`guest-${waiting.at(-1).id}`, `في ${waiting.length} طلب من موبايل زبون مستني موافقتك — من البيع`);
     }
+    if (on('reviews')) for (const r of reviews.badOnes()) add(`review-${r.id}`, `تقييم «وحش» من ${r.tableNo ? `ترابيزة ${r.tableNo}` : 'تيك أواي'} على: ${r.names}`);
     if (!on('pos') && !on('drawer') && !on('purchases') && !on('reports')) return withTargets(list);
     const s = shiftSummary(currentShift().id);
     if (s.expectedCash < 0) add('drawer', `المصروف من الدرج أكتر من اللي فيه (${s.expectedCash} ج) — اتأكد من العهدة`);
@@ -1353,7 +1354,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   }
 
   // كل تنبيه بيفتح الشاشة اللي منها بتتصلح المشكلة (التبويب والقسم الفرعي)
-  const TARGETS = { leaves: ['hr', 'الإجازات'], payouts: ['payroll', 'قبض الشهر'], payout: ['drawer'], drawer: ['drawer'], old: ['pos'], billed: ['pos'], guest: ['pos'], stock: ['settings', 'المخزن'],
+  const TARGETS = { review: ['reviews'], leaves: ['hr', 'الإجازات'], payouts: ['payroll', 'قبض الشهر'], payout: ['drawer'], drawer: ['drawer'], old: ['pos'], billed: ['pos'], guest: ['pos'], stock: ['settings', 'المخزن'],
     price: ['expenses'], ops: ['review'], hosp: ['pos'], hosprej: ['pos'], expiry: ['recipes', 'هالك وتواريخ صلاحية'], pricerev: ['purchases'], margin: ['recipes', 'الأسعار والمكسب'], pline: ['purchases'], close: ['reports', 'التقفيل اليومي'], due: ['suppliers'], supply: ['orders'], printers: ['settings', 'الإيصال والطابعات'] };
   const withTargets = (list) => list.map((a) => ({ ...a, go: (a.key.startsWith('stock-') && on('orders') ? ['orders'] : TARGETS[a.key.split('-')[0]]) || null }));
 
@@ -1501,50 +1502,69 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
     if (!perms.isOpen('guest_orders')) fail('الطلب من الموبايل مقفول دلوقتي — اطلب من الويتر');
     return extras.public.guestRequest(a);
   }
+  const reviews = require('./reviews')({ db, all, get, run, log, fail, tx, stamp, sign: extras.sign, isOpen: perms.isOpen, names: extras.names });
+  Object.assign(handlers, reviews.handlers);
+  const withTable = (fn) => (a) => { extras.checkTable(a.table, a.key); return fn(a); };
+  // التيك أواي بيتقيّم بعد الموافقة، والترابيزة لما تطلب الحساب
+  const guestStatus = (a) => { const r = extras.public.guestStatus(a); return r.order ? { ...r, review: reviews.ticket(r.order) } : r; };
   // آخر طلب وصل من موبايل زبون (واي فاي أو باقة): الكاشير بيرن لما الرقم يزيد
   const lastGuest = { n: 0, table: 0, waiting: false };
   const rang = (fn, waiting) => (a) => { const r = fn(a); lastGuest.n += 1; lastGuest.table = Number(a.table); lastGuest.waiting = waiting; return r; };
   handlers.guestPing = ['cashier', () => ({ ...lastGuest, pending: extras.pending().length, ring: get("SELECT value FROM settings WHERE key='guestRing'")?.value || '1' })];
   // نداء الويتر من الترابيزة: بيفضل ظاهر عند الويترات والكاشير لحد ما حد يرد عليه (أو 20 دقيقة)
-  const waiterCalls = new Map(); // رقم الترابيزة → النداء
+  const waiterCalls = new Map(); // رقم الترابيزة → النداء، و«رقم-حساب» → طلب الحساب
   let callCount = 0;
   const liveCalls = () => {
-    for (const [table, c] of waiterCalls) if (Date.now() - c.ms > 20 * 60000) waiterCalls.delete(table);
+    for (const [id, c] of waiterCalls) if (Date.now() - c.ms > 20 * 60000) waiterCalls.delete(id);
     return [...waiterCalls.values()];
   };
   function callWaiter(a) {
     extras.checkTable(a.table, a.key);
     if (!a.table) fail('اسأل الكاشير');
-    const now = liveCalls().find((c) => c.table === a.table);
+    return ring(a.table, false);
+  }
+  const callId = (table, bill) => (bill ? `${table}-حساب` : table);
+  function ring(table, bill) {
+    liveCalls();
+    const now = waiterCalls.get(callId(table, bill));
     // نفس الترابيزة بتنادي تاني: بيرن من جديد بعد دقيقة، من غير ما يتكرر في القايمة
     if (now && Date.now() - now.rangAt < 60000) return { waiting: true };
     callCount += 1;
-    waiterCalls.set(a.table, { table: a.table, ms: now?.ms ?? Date.now(), rangAt: Date.now(), n: callCount });
+    waiterCalls.set(callId(table, bill), { table, bill, ms: now?.ms ?? Date.now(), rangAt: Date.now(), n: callCount });
     return { waiting: true };
   }
-  const waiterStatus = (a) => { extras.checkTable(a.table, a.key); return { waiting: liveCalls().some((c) => c.table === a.table) }; };
-  handlers.waiterCalls = ['waiter', () => ({ last: callCount, ring: get("SELECT value FROM settings WHERE key='waiterRing'")?.value !== '0', calls: liveCalls().map((c) => ({ table: c.table, minutes: Math.floor((Date.now() - c.ms) / 60000) })) })];
-  handlers.answerWaiter = ['waiter', ({ table }) => {
-    const c = liveCalls().find((x) => x.table === Number(table));
+  // العميل طلب الحساب: الكاشير والويتر بيوصلهم، والعميل بتفتح له صفحة التقييم
+  function askBill(a) {
+    extras.checkTable(a.table, a.key);
+    const order = a.table ? extras.openTable(a.table) : null;
+    if (!order) fail('لسه مفيش حساب على الترابيزة دي');
+    ring(a.table, true);
+    return { waiting: true, review: reviews.ticket(order.id) };
+  }
+  const waiterStatus = (a) => { extras.checkTable(a.table, a.key); return { waiting: liveCalls().some((c) => c.table === a.table && !c.bill) }; };
+  handlers.waiterCalls = ['waiter', () => ({ last: callCount, ring: get("SELECT value FROM settings WHERE key='waiterRing'")?.value !== '0', calls: liveCalls().map((c) => ({ table: c.table, minutes: Math.floor((Date.now() - c.ms) / 60000), ...(c.bill && { bill: true }) })) })];
+  handlers.answerWaiter = ['waiter', ({ table, bill }) => {
+    const c = liveCalls().find((x) => x.table === Number(table) && x.bill === !!bill);
     if (!c) return false; // حد تاني رد قبله
-    waiterCalls.delete(c.table);
-    log('رد على نداء ترابيزة', `ترابيزة ${c.table} — بعد ${Math.floor((Date.now() - c.ms) / 60000)} دقيقة`);
+    waiterCalls.delete(callId(c.table, c.bill));
+    log(c.bill ? 'رد على طلب الحساب' : 'رد على نداء ترابيزة', `ترابيزة ${c.table} — بعد ${Math.floor((Date.now() - c.ms) / 60000)} دقيقة`);
     return true;
   }];
   handlers.guestRequests = ['cashier', () => extras.pending()];
   // أي رد على الترابيزة بيشيل نداها من عند الكل: موافقة أو رفض طلبها، أو أي شغل على أوردرها
-  const answered = (table) => waiterCalls.delete(Number(table));
+  const answered = (table, billToo) => { waiterCalls.delete(Number(table)); if (billToo) waiterCalls.delete(callId(Number(table), true)); };
   handlers.decideGuest = ['cashier', (a) => { const table = get('SELECT table_no FROM guest_requests WHERE id=?', Number(a.id))?.table_no; const out = extras.decideGuest(a, user.name, guestOrder); answered(table); return out; }];
+  const BILL_DONE = new Set(['markBilled', 'pay', 'closeEmptyOrder', 'cancelOrder']); // طلب الحساب بيختفي لما الحساب يتطبع أو يتدفع
   for (const name of ['addItem', 'addSpecial', 'addPacking', 'sendKitchen', 'markBilled', 'pay', 'closeEmptyOrder', 'cancelOrder']) {
     const [need, fn] = handlers[name];
-    handlers[name] = [need, (a) => { const out = fn(a); const table = get('SELECT table_no FROM orders WHERE id=?', Number(a.orderId))?.table_no; if (table) answered(table); return out; }];
+    handlers[name] = [need, (a) => { const out = fn(a); const table = get('SELECT table_no FROM orders WHERE id=?', Number(a.orderId))?.table_no; if (table) answered(table, BILL_DONE.has(name)); return out; }];
   }
   const guestApproval = () => get("SELECT value FROM settings WHERE key='guestApproval'")?.value !== '0';
   // الترابيزة المحجوزة: اعتذار والترابيزات المتاحة بدل المنيو، من غير اسم صاحب الحجز
   function guestMenu(a) {
     const menu = extras.public.guestMenu(a);
     const held = events.heldFor(menu.table);
-    return held ? { table: menu.table, held } : menu;
+    return held ? { table: menu.table, held } : { ...menu, bill: true };
   }
   function fromPhone(name, fn, args) {
     const at = device;
@@ -1560,7 +1580,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   const usersWith = (feature) => all('SELECT name, role FROM users WHERE active=1').filter((u) => perms.featuresOf(u).includes(feature)).map((u) => u.name);
 
   return { call, log, flag, createSession, guestApproval, usersWith, currentUser: () => user, can: on, has: (name) => Object.hasOwn(handlers, name),
-    public: Object.fromEntries(Object.entries({ ...extras.public, guestMenu, guestOrder: rang(guestOrder, false), guestRequest: rang(guestRequest, true), callWaiter, waiterStatus, ...hr.public, punch: (a) => { if (!perms.isOpen('attendance')) fail('تسجيل الحضور مقفول من السيستم — اسأل صاحب الكافيه'); return extras.public.punch(a); }, uploadSlot }).map(([name, fn]) => [name, (args) => fromPhone(name, fn, args)])), withIngredients: extras.withIngredients };
+    public: Object.fromEntries(Object.entries({ ...extras.public, guestMenu, guestOrder: rang(guestOrder, false), guestRequest: rang(guestRequest, true), callWaiter, waiterStatus, guestStatus, askBill, reviewForm: withTable(reviews.public.reviewForm), sendReview: withTable(reviews.public.sendReview), ...hr.public, punch: (a) => { if (!perms.isOpen('attendance')) fail('تسجيل الحضور مقفول من السيستم — اسأل صاحب الكافيه'); return extras.public.punch(a); }, uploadSlot }).map(([name, fn]) => [name, (args) => fromPhone(name, fn, args)])), withIngredients: extras.withIngredients };
 }
 
 module.exports = { createApi, localDate };
