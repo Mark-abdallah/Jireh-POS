@@ -101,14 +101,16 @@ export default function Guest({ table, tableKey }) {
   const priceOf = (p, milkId, sweetenerId) => p.prices[`${milkId || 0}-${sweetenerId || 0}`] ?? p.price;
   const total = cart.reduce((s, l) => s + l.price * l.qty, 0);
   const milks = [{ id: null, name: 'كامل الدسم', nameEn: 'Full-fat' }, ...menu.milks.filter((m) => m.name !== 'لبن كامل الدسم')];
-  const sweeteners = [{ id: null, name: 'سكر بني', nameEn: 'Brown sugar' }, ...menu.sweeteners.filter((s) => s.name !== 'سكر بني')];
+  // الأول تحلية الوصفة نفسها. نسخة الكافيه القديمة بتبعت hasSugar بس
+  const sweetOf = (p) => p.sweet || (p.hasSugar ? { name: 'سكر بني', nameEn: 'Brown sugar' } : null);
+  const sweetsFor = (p) => { const base = sweetOf(p); return base ? [{ ...base, id: null }, ...menu.sweeteners.filter((s) => s.name !== base.name)] : []; };
   const q = search.trim().toLowerCase();
   const shown = q ? menu.products.filter((p) => matches(`${p.name} ${p.nameEn || ''} ${p.category} ${menu.categoryEn[p.category] || ''}`, q)) : menu.products.filter((p) => p.category === current);
   const set = (key, value) => setPicking({ ...picking, [key]: value });
 
   const add = () => {
     const { product, milkId, sweetenerId, note, qty } = picking;
-    const names = [milks.find((m) => milkId && m.id === milkId)?.name, sweeteners.find((s) => sweetenerId && s.id === sweetenerId)?.name].filter(Boolean).join('، ');
+    const names = [milks.find((m) => milkId && m.id === milkId)?.name, sweetsFor(product).find((s) => sweetenerId && s.id === sweetenerId)?.name].filter(Boolean).join('، ');
     setCart([...cart, { productId: product.id, name: product.name, options: names, milkId, sweetenerId, note, qty, price: priceOf(product, milkId, sweetenerId) }]);
     setPicking(null);
     setMessage('');
@@ -168,10 +170,10 @@ export default function Guest({ table, tableKey }) {
               </div>
             </>
           )}
-          {picking.product.hasSugar && (
+          {sweetOf(picking.product) && (
             <>
               <h3>التحلية / Sweetener</h3>
-              <div className="chips">{sweeteners.map((s) => <button key={s.id ?? 0} className={picking.sweetenerId === s.id ? 'on' : ''} onClick={() => set('sweetenerId', s.id)}><Bi ar={s.name} en={s.nameEn} /><small>{fmt(priceOf(picking.product, picking.milkId, s.id))} ج</small></button>)}</div>
+              <div className="chips">{sweetsFor(picking.product).map((s) => <button key={s.id ?? 0} className={picking.sweetenerId === s.id ? 'on' : ''} onClick={() => set('sweetenerId', s.id)}><Bi ar={s.name} en={s.nameEn} /><small>{fmt(priceOf(picking.product, picking.milkId, s.id))} ج</small></button>)}</div>
             </>
           )}
           <label className="field"><span>ملاحظة / Note</span><input maxLength={100} value={picking.note} onChange={(e) => set('note', e.target.value)} /></label>

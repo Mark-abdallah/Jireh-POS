@@ -173,16 +173,17 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
 
   // مكونات صنف واحد بعد تبديل اللبن والتحلية
   function recipeOf(item) {
-    return all('SELECT r.qty, i.* FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=?', item.product_id)
-      .map((row) => {
+    const rows = all('SELECT r.qty, i.* FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=? ORDER BY r.rowid', item.product_id);
+    const base = item.sweetener_id && (rows.find((r) => r.name === BASE_SUGAR && r.sweetener_dose > 0) || rows.find((r) => r.sweetener_dose > 0));
+    return rows.map((row) => {
         if (row.name === BASE_MILK && item.milk_id) {
           return { ...get('SELECT * FROM ingredients WHERE id=?', item.milk_id), qty: row.qty };
         }
-        if (row.name === BASE_SUGAR && item.sweetener_id) {
+        if (row === base) {
           const s = get('SELECT * FROM ingredients WHERE id=?', item.sweetener_id);
-          // جرعة التحلية البديلة بدل جرعة السكر، بنفس النسبة لو الوصفة فيها أكتر من جرعة
-          const baseDose = row.sweetener_dose || row.qty;
-          return { ...s, qty: (row.qty / baseDose) * s.sweetener_dose };
+          if (!(s?.sweetener_dose > 0)) return row;
+          // التحلية المختارة بدل تحلية الوصفة، بنفس عدد الجرعات
+          return { ...s, qty: (row.qty / row.sweetener_dose) * s.sweetener_dose };
         }
         return row;
       });
@@ -625,10 +626,11 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       run("UPDATE orders SET status='cancelled', note='اتقفلت من غير طلب' WHERE id=?", orderId);
       log(o.type === 'تيك أواي' ? 'إلغاء تيك أواي فاضي' : 'قفل ترابيزة فاضية', `أوردر ${orderId}${o.table_no ? ` (ترابيزة ${o.table_no})` : ''}`);
     })],
-    addItem: ['waiter', ({ orderId, productId, milkId, sweetenerId, note }) => tx(db, () => {
+    addItem: ['waiter', ({ orderId, productId, milkId, sweetenerId: wanted, note }) => tx(db, () => {
       openOrder(orderId);
       const p = get('SELECT * FROM products WHERE id=? AND active=1', productId) || fail('المنتج مش موجود');
       if (!(p.price > 0)) fail(`"${p.name}" ملوش سعر — المدير يحط السعر من الإعدادات`);
+      const sweetenerId = extras.pickSweet(p, wanted)?.id ?? null;
       const nameOf = (id) => (id ? get('SELECT name FROM ingredients WHERE id=?', id)?.name : null);
       const options = [nameOf(milkId), nameOf(sweetenerId)].filter(Boolean).join('، ');
       const same = get('SELECT id FROM order_items WHERE order_id=? AND product_id=? AND sent=0 AND milk_id IS ? AND sweetener_id IS ? AND note IS ?',
@@ -1183,7 +1185,20 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       log('تعديل خامة', `${was.name}: رصيد ${was.stock} ← ${value}${was.unit_cost !== cost ? `، تكلفة الوحدة ${was.unit_cost} ← ${cost}` : ''}${was.reorder_level !== Number(reorder_level || 0) ? `، حد الطلب ${was.reorder_level} ← ${Number(reorder_level || 0)}` : ''}`);
       supply.rules(id, { min_order, supplier_id });
     })],
-    saveProduct: ['accountant', ({ id, name, name_en, category, price, active }) => {
+    // أنواع التحلية اللي العميل يختار منها، وجرعة كل واحدة (الكميات اللي بتدّي نفس الحلاوة)
+    saveSweeteners: ['accountant', ({ rows = [] }) => tx(db, () => {
+      const doses = new Map(rows.map((r) => [Number(r.id), Number(r.dose)]));
+      const names = [];
+      for (const [id, dose] of doses) {
+        const i = get('SELECT name FROM ingredients WHERE id=?', id) || fail('الخامة مش موجودة');
+        if (!(dose > 0 && dose <= 100000)) fail(`اكتب جرعة ${i.name} برقم أكبر من صفر`);
+        names.push(`${i.name} ${dose}`);
+      }
+      run('UPDATE ingredients SET sweetener_dose=0 WHERE sweetener_dose<>0');
+      for (const [id, dose] of doses) run('UPDATE ingredients SET sweetener_dose=? WHERE id=?', dose, id);
+      log('أنواع التحلية', names.join('، '));
+    })],
+    saveProduct: ['accountant', ({ id, name, name_en, category, price, active, sweet_choice }) => {
       if (!String(name || '').trim()) fail('اكتب اسم المنتج');
       const row = [name.trim(), menu.resolve(category), amountOf(price, 'السعر'), active ? 1 : 0];
       const was = id ? get('SELECT * FROM products WHERE id=?', id) : null;
@@ -1192,6 +1207,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       if (id) run('UPDATE products SET sort=CASE WHEN category=? THEN sort END, name=?, category=?, price=?, active=? WHERE id=?', row[1], ...row, id);
       else run('INSERT INTO products (name, category, price, active) VALUES (?,?,?,?)', ...row);
       run('UPDATE products SET name_en=? WHERE name=?', String(name_en || '').trim(), row[0]);
+      if (sweet_choice !== undefined) run('UPDATE products SET sweet_choice=? WHERE name=?', sweet_choice ? 1 : 0, row[0]);
       if (!was) log('منتج جديد', `${row[0]} (${row[1]}): ${row[2]}`);
       else log('تعديل منتج', `${was.name}${was.name !== row[0] ? ` ← ${row[0]}` : ''}: السعر ${was.price} ← ${row[2]}${was.category !== row[1] ? `، القسم ${was.category} ← ${row[1]}` : ''}${was.active !== row[3] ? `، ${row[3] ? 'اتفتح للبيع' : 'اتوقف من البيع'}` : ''}`);
     }],

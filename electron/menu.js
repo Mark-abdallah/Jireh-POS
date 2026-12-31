@@ -25,7 +25,8 @@ module.exports = ({ db, all, get, run, log, fail, tx, amountOf, names }) => {
       // كل المنتجات حتى المخفية، بترتيب المنيو
       menuLayout: ['accountant', () => {
         const en = names();
-        return { sections: sections(), products: all(`SELECT id, name, name_en, category, price, active FROM products ORDER BY ${MENU_ORDER}`).map((p) => ({ ...p, name_en: en[p.name] || '' })) };
+        return { sections: sections(), products: all(`SELECT id, name, name_en, category, price, active, sweet_choice,
+          EXISTS(SELECT 1 FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=products.id AND i.sweetener_dose>0) AS sweetened FROM products ORDER BY ${MENU_ORDER}`).map((p) => ({ ...p, name_en: en[p.name] || '' })) };
       }],
       saveMenuOrder: ['accountant', ({ sections: order = [], products = [] }) => tx(db, () => {
         const known = new Set(sections().map((s) => s.name));

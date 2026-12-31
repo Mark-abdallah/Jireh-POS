@@ -3,6 +3,7 @@ import RemoteSettings from './Remote';
 import { RINGS, playRing } from '../ring';
 import UnitChange from '../UnitChange';
 import MenuOrder from '../MenuOrder';
+import Sweeteners from '../Sweeteners';
 import { Sections, SectionNames, useSection } from '../Sections';
 import { PasswordInput, Field, Modal, call, useUi, matches, simple } from '../ui';
 
@@ -79,6 +80,7 @@ function Products() {
   const [search, setSearch] = useState('');
   const [edit, setEdit] = useState(null);
   const [arrange, setArrange] = useState(false);
+  const [sweet, setSweet] = useState(null);
   const { section, inSection } = useSection(list);
   const load = () => run(async () => setList((await call('menuLayout')).products));
   useEffect(() => { load(); }, []);
@@ -90,6 +92,7 @@ function Products() {
         <input placeholder="بحث" value={search} onChange={(e) => setSearch(e.target.value)} />
         <button className="primary" onClick={() => setEdit({ name: '', category: section, price: '', active: 1 })}>+ منتج جديد</button>
         <button onClick={() => setArrange(true)}>ترتيب المنيو والأقسام</button>
+        <button onClick={() => run(async () => setSweet(await call('stock')))}>أنواع التحلية</button>
       </div>
       <Sections list={list} section={section} />
       <table>
@@ -100,6 +103,7 @@ function Products() {
           ))}
         </tbody>
       </table>
+      {sweet && <Sweeteners list={sweet} onClose={() => setSweet(null)} onDone={() => { setSweet(null); load(); }} />}
       {edit && (
         <Modal title="المنتج" onClose={() => setEdit(null)}>
           <Field label="الاسم" value={simple(edit.name)} onChange={set('name')} />
@@ -108,6 +112,7 @@ function Products() {
           <SectionNames id="product-categories" list={list} />
           <Field label="السعر" type="number" min="0" value={edit.price} onChange={set('price')} />
           <label className="check"><input type="checkbox" checked={!!edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked ? 1 : 0 })} /> ظاهر في المنيو</label>
+          {!!edit.sweetened && <label className="check"><input type="checkbox" checked={!!edit.sweet_choice} onChange={(e) => setEdit({ ...edit, sweet_choice: e.target.checked ? 1 : 0 })} /> العميل يختار نوع التحلية</label>}
           <button className="primary" onClick={() => run(async () => { await call('saveProduct', edit); setEdit(null); load(); })}>حفظ</button>
           {edit.id && <button className="danger" onClick={async () => { if (await prompt(`مسح ${edit.name} نهائي مع وصفته؟`, false)) run(async () => { await call('deleteProduct', { id: edit.id }); setEdit(null); load(); }); }}>مسح المنتج</button>}
         </Modal>

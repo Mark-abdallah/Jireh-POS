@@ -54,7 +54,7 @@ function OptionsModal({ product, menu, onAdd, onClose }) {
   return (
     <Modal title={product.name} onClose={onClose}>
       {product.hasMilk && chips('اللبن', [{ id: null, name: 'كامل الدسم' }, ...menu.milks.filter((m) => m.name !== 'لبن كامل الدسم')], milkId, setMilk)}
-      {product.hasSugar && chips('التحلية', [{ id: null, name: 'سكر بني' }, ...menu.sweeteners.filter((s) => s.name !== 'سكر بني')], sweetenerId, setSweetener)}
+      {product.sweet && chips('التحلية', [{ id: null, name: product.sweet.name }, ...menu.sweeteners.filter((s) => s.id !== product.sweet.id)], sweetenerId, setSweetener)}
       <Field label="ملاحظة للمطبخ" value={note} onChange={(e) => setNote(e.target.value)} />
       <button className="primary" onClick={() => onAdd({ milkId, sweetenerId, note: note.trim() || null })}>إضافة — {fmt(priceOf(milkId, sweetenerId))} ج</button>
     </Modal>
@@ -285,7 +285,7 @@ export default function Pos() {
     setOrder(await call('addItem', { orderId: order.id, productId, ...options }));
     setPicking(null);
   });
-  const pick = (p) => (p.hasMilk || p.hasSugar ? setPicking(p) : add(p.id, {}));
+  const pick = (p) => (p.hasMilk || p.sweet ? setPicking(p) : add(p.id, {}));
 
   const changeQty = async (item, qty) => {
     let reason;

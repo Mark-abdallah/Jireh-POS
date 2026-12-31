@@ -549,3 +549,6 @@ main, .board { background: var(--bg); }
 .sort-list button.sort-name { background: none; border: 0; box-shadow: none; padding: 8px 0; }
 .sort-list li > button:not(.sort-name) { min-height: 38px; min-width: 42px; padding: 4px 8px; }
 .item-row input { flex: 1; min-width: 120px; }
+
+.dose { display: inline-flex; align-items: center; gap: 6px; }
+.dose input { width: 110px; }
