@@ -134,22 +134,20 @@ ${s.note ? `<h2>ملاحظات</h2><div>${esc(s.note)}</div>` : ''}
 </body></html>`;
 }
 
-// بادجات الكيو آر على A4: كلها بألوان اللوجو، ومربعات الكود غامقة على أبيض علشان أي موبايل يقراها
+// بادجات الكيو آر على A4: اللوجو والاسم بألوانهم، والكود أسود على أبيض، ومن غير إطار خارجي علشان القص يبقى سهل
 const LOGO_COLOR = `data:image/png;base64,${fs.readFileSync(path.join(__dirname, 'logo-color.png')).toString('base64')}`;
-const QR_COLOR = '#a03a20'; // نفس لون كلمة Jireh في اللوجو
+const LOGO_INK = '#a03a20'; // نفس لون كلمة Jireh في اللوجو
 function qrSheet(cards, settings) {
-  const card = (c) => `<div class="card"><div class="logo"></div><div class="name"><h2>${esc(c.title)}</h2><h3 dir="ltr" lang="en">${esc(c.titleEn)}</h3></div><img class="qr" src="${c.img}" alt=""><p>${esc(c.hint)}</p><p dir="ltr" lang="en">${esc(c.hintEn)}</p><div class="dots"><i></i><i></i><i></i><i></i><i></i></div></div>`;
+  const card = (c) => `<div class="card"><div class="logo"></div><div class="name"><h2>${esc(c.title)}</h2><h3 dir="ltr" lang="en">${esc(c.titleEn)}</h3></div><img class="qr" src="${c.img}" alt=""><p>${esc(c.hint)}</p><p dir="ltr" lang="en">${esc(c.hintEn)}</p></div>`;
   return `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>
 @page{size:A4;margin:8mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{margin:0;font-family:Tahoma,Arial,sans-serif;color:#3a2a1f;display:grid;grid-template-columns:1fr 1fr;gap:5mm}
-.card{border:1.2mm solid ${QR_COLOR};border-radius:6mm;background:#fffdf8;text-align:center;padding:2mm 3mm;height:89mm;break-inside:avoid;overflow:hidden}
+.card{text-align:center;padding:2mm 3mm;height:89mm;break-inside:avoid;overflow:hidden}
 .logo{height:17mm;background:url(${LOGO_COLOR}) center/contain no-repeat}
-.name{display:flex;justify-content:center;align-items:baseline;gap:2mm;color:${QR_COLOR};margin:1mm auto 1.5mm;width:max-content;max-width:100%}
+.name{display:flex;justify-content:center;align-items:baseline;gap:2mm;background:${LOGO_INK};color:#fff;border-radius:50%;padding:1.8mm 9mm;margin:1mm auto 1.5mm;width:max-content;max-width:100%}
 h2,h3{margin:0;line-height:1.25}h2,h3{font-size:20px;font-weight:700}
-.qr{display:block;width:43mm;height:43mm;margin:0 auto;background:#fff;border:.5mm solid ${QR_COLOR};border-radius:3mm;padding:1mm}
+.qr{display:block;width:43mm;height:43mm;margin:0 auto;background:#fff;border:.5mm solid ${LOGO_INK};border-radius:3mm;padding:1mm}
 p{margin:.8mm 0 0;font-size:12px;line-height:1.25}
-.dots{display:flex;justify-content:center;gap:2mm;margin-top:1.2mm}.dots i{width:2.2mm;height:2.2mm;border-radius:50%;background:#e98a15}
-.dots i:nth-child(1),.dots i:nth-child(5){background:#5e7d32}.dots i:nth-child(3){background:${QR_COLOR}}
 </style><body>${cards.map(card).join('')}</body></html>`;
 }
 
@@ -250,4 +248,4 @@ ${doc.kpis?.length ? `<hr><table>${doc.kpis.map(([l, v]) => line(esc(l), v)).joi
 ${doc.tables.map(table).join('')}<hr>`, settings, dir);
 }
 
-module.exports = { reportA4, reportSlip, daySlip, kitchen, customer, booking, shift, salary, rent, daily, qrSheet, QR_COLOR };
+module.exports = { reportA4, reportSlip, daySlip, kitchen, customer, booking, shift, salary, rent, daily, qrSheet };
