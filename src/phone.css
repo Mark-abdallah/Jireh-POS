@@ -1,0 +1,109 @@
+/* شكل الموبايل بس. كل اللي هنا جوه الشرط ده، فالديسكتوب والتابلت العريض مبيتغيروش.
+   data-app بيتحط من phone-tables.js على البرنامج نفسه بس، فصفحات الزبون والحضور زي ما هي */
+@media screen and (max-width: 700px) {
+  html[data-app] .shell, html[data-app] .shell.small { height: 100dvh; grid-template-rows: 100dvh; }
+  html[data-app] .side { width: min(300px, 84vw); }
+  html[data-app] .topbar { padding-block: 8px; padding-inline-end: 10px; gap: 8px; }
+  html[data-app] .topbar h1 { font-size: 17px; min-width: 0; }
+  html[data-app] .page { padding: 10px 10px 90px; }
+  html[data-app] .page.split, html[data-app] .grid, html[data-app] .new-recipe, html[data-app] .ctl-fields, html[data-app] .menu-order { grid-template-columns: minmax(0, 1fr); }
+  html[data-app] .grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html[data-app] .grid, html[data-app] .page.split { gap: 10px; }
+  html[data-app] .grid > *, html[data-app] .page.split > *, html[data-app] .two-cols > * { min-width: 0; }
+  html[data-app] .card { padding: 14px; margin-bottom: 10px; border-radius: 14px; }
+  html[data-app] .card.narrow { max-width: none; }
+  html[data-app] .page > .row:first-child { padding: 10px; }
+
+  /* أقل من 16 الآيفون بيكبّر الصفحة لوحده لما تدوس على الخانة */
+  html[data-app] input, html[data-app] select, html[data-app] textarea, html[data-app] .field textarea { font-size: 16px; max-width: 100%; }
+  html[data-app] input:not([type='checkbox']):not([type='radio']), html[data-app] select { min-width: 0; }
+  html[data-app] .field input, html[data-app] .field select, html[data-app] .field textarea { width: 100%; }
+
+  html[data-app] .row > input:not([type='checkbox']):not([type='radio']), html[data-app] .row > select { flex: 1 1 140px; }
+  html[data-app] .row > button, html[data-app] .toolbar .row > button { flex: 1 1 auto; padding-inline: 12px; }
+  html[data-app] .row > label.date { flex: 1 1 120px; min-width: 0; gap: 4px; }
+  html[data-app] label.date input { flex: 1; width: 100%; min-width: 0; padding-inline: 4px; font-size: 15px; }
+  html[data-app] .chips { gap: 6px; }
+  html[data-app] .chips button { padding: 6px 13px; min-height: 42px; font-size: 15px; }
+
+  html[data-app] .stats, html[data-app] .stats.small, html[data-app] .kpis, html[data-app] .kpis.small { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+  html[data-app] .stat { padding: 12px; }
+  html[data-app] .stat b, html[data-app] .stats.small .stat b { font-size: 19px; overflow-wrap: anywhere; }
+  html[data-app] .kpi { padding: 14px 12px; }
+  html[data-app] .kpi b, html[data-app] .kpis.small .kpi b { font-size: 20px; overflow-wrap: anywhere; }
+  html[data-app] .kpi small { font-size: 13px; }
+  html[data-app] .bar-row { grid-template-columns: 96px minmax(0, 1fr) 72px; }
+  html[data-app] .income .income-row { grid-template-columns: minmax(0, 1fr) 48px 96px; }
+
+  /* الجداول: كل صف كارت */
+  html[data-app] .table-wrap, html[data-app] .table-wrap.short, html[data-app] .parts-table { max-height: none; }
+  html[data-app] table[data-phone='cards'], html[data-app] table[data-phone='cards'] > tbody, html[data-app] table[data-phone='cards'] > tfoot { display: block; width: 100%; }
+  html[data-app] table[data-phone='cards'] > thead { display: none; }
+  html[data-app] table[data-phone='cards'] tr { display: block; border: 1px solid #e6d9c7; border-radius: 12px; padding: 4px 0; margin-bottom: 10px; background: var(--card); overflow: hidden; }
+  html[data-app] table[data-phone='cards'] td { display: block; position: relative; min-height: 40px; padding: 9px 12px; padding-inline-start: 40%; border: 0; text-align: start; white-space: normal; overflow-wrap: anywhere; font-size: 15px; background: none; }
+  html[data-app] table[data-phone='cards'] tbody tr:nth-child(even) td, html[data-app] table[data-phone='cards'] tbody tr:hover td { background: none; }
+  html[data-app] table[data-phone='cards'] td + td { border-top: 1px solid #f3eadc; }
+  html[data-app] table[data-phone='cards'] td::before { content: attr(data-label); position: absolute; inset-inline-start: 12px; top: 10px; width: calc(40% - 20px); font-size: 13px; font-weight: 600; line-height: 1.4; color: #7a6352; }
+  html[data-app] table[data-phone='cards'] td[data-label=''] { padding-inline-start: 12px; }
+  html[data-app] table[data-phone='cards'] td[data-label='']::before { content: none; }
+  html[data-app] table[data-phone='cards'] td:empty { display: none; }
+  html[data-app] table[data-phone='cards'] td:first-child:not([data-label='']) { font-weight: 700; }
+  html[data-app] table[data-phone='cards'] tr.recount { background: #fde8e4; }
+  html[data-app] table[data-phone='cards'] tr.checked { background: #eef7ee; }
+  html[data-app] table[data-phone='cards'] tr.plus-row { margin-inline-start: 14px; }
+  html[data-app] table[data-phone='cards'] tfoot tr { border: 2px solid #d6c3aa; background: #efe4d4; }
+  html[data-app] table[data-phone='cards'] tfoot td { position: relative; bottom: auto; border-top: 0; background: none; }
+  html[data-app] table[data-phone='cards'] td > input:not([type='checkbox']):not([type='radio']), html[data-app] table[data-phone='cards'] td > select { width: 100%; min-width: 0; min-height: 44px; }
+  html[data-app] table[data-phone='cards'] td button { min-height: 42px; margin-block: 2px; }
+  html[data-app] .nowrap-actions { min-width: 0; }
+  /* الجدول اللي بيتسحب بالعرض: أول عمود ثابت */
+  html[data-app] table[data-phone='grid'] th:first-child:not([colspan]), html[data-app] table[data-phone='grid'] td:first-child { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--soft); max-width: 42vw; white-space: normal; }
+
+  /* النوافذ بتملا الشاشة */
+  html[data-app] .overlay { place-items: end stretch; }
+  html[data-app] .modal, html[data-app] .modal.wide, html[data-app] .modal.sheet { width: 100%; max-width: none; max-height: 94dvh; border-radius: 18px 18px 0 0; padding: 14px; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  html[data-app] .modal header { position: sticky; top: -14px; z-index: 3; background: var(--card); padding-top: 8px; }
+  html[data-app] .pay-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+
+  /* البيع */
+  html[data-app] .board { padding: 10px; }
+  html[data-app] .tables { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  html[data-app] .products { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  html[data-app] .tables button, html[data-app] .products button { min-height: 84px; padding: 8px 6px; }
+  html[data-app] .ticket { padding: 12px; max-height: 42dvh; overflow: auto; z-index: 2; }
+  html[data-app] .ticket ul { flex: none; overflow: visible; }
+
+  html[data-app] .addons { grid-template-columns: minmax(0, 1fr); }
+  html[data-app] .pack-rule, html[data-app] .recipe-packs .pack-rule { grid-template-columns: minmax(0, 1fr) 76px; padding: 10px 0; }
+  html[data-app] .pack-rule > :nth-child(n + 3) { grid-column: 1 / -1; }
+  html[data-app] .item-row { flex-wrap: wrap; }
+  html[data-app] .bulk-list > div { grid-template-columns: minmax(0, 1fr); }
+  html[data-app] .size-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html[data-app] .ctl-head { padding: 14px; }
+  html[data-app] .ctl-body { padding: 4px 12px 14px; }
+  html[data-app] .ctl-line { flex-wrap: wrap; }
+  html[data-app] .ctl-line input, html[data-app] .ctl-line input[type='text'] { width: 130px; flex: 1 1 130px; }
+  html[data-app] .account-tree .leaves { padding-inline-start: 8px; }
+  html[data-app] .account-tree .leaf { flex-wrap: wrap; }
+  /* مفيش ماوس يقف على السطر، فالأزرار بتبان على طول */
+  html[data-app] .account-tree .leaf .tools { display: inline-flex; }
+  html[data-app] .account-tree .leaf .tools button { min-height: 40px; }
+  html[data-app] .conn-bar { font-size: 13px; }
+  html[data-app] .card table[data-phone='cards'] .due { white-space: normal; }
+  html[data-app] .check { align-items: flex-start; }
+  html[data-app] .check input { flex: none; }
+  html[data-app] .ctl-line > span { flex: 1 1 100%; }
+  html[data-app] .sweet-table th { min-width: 110px; }
+  /* الاسم الطويل بيبقى سطر فوق القيمة */
+  html[data-app] table[data-phone='cards'] td[data-long] { padding-inline-start: 12px; }
+  html[data-app] table[data-phone='cards'] td[data-long]::before { position: static; display: block; width: auto; margin-bottom: 4px; }
+  html[data-app] table[data-phone='cards'] td input[type='checkbox'], html[data-app] table[data-phone='cards'] td input[type='radio'] { width: 24px; height: 24px; min-width: 0; min-height: 0; accent-color: var(--brand); }
+  html[data-app] table[data-phone='cards'] > tbody:empty::after { content: '—'; display: block; padding: 14px; text-align: center; color: #8a7362; }
+  html[data-app] .card > input:not([type='checkbox']):not([type='radio']) { width: 100%; margin-bottom: 8px; }
+  html[data-app] .card > button { margin-block: 4px; }
+  html[data-app] .page .page { padding: 0; }
+  html[data-app][dir='rtl'] table[data-phone='cards'] td[dir='ltr'] { direction: rtl; unicode-bidi: plaintext; text-align: right; }
+  html[data-app] label.date input::-webkit-calendar-picker-indicator { margin: 0; padding: 0; width: 16px; }
+  /* إجمالي الأوردر بيفضل باين والأصناف بتتحرك فوقه */
+  html[data-app] .ticket .total { position: sticky; bottom: -12px; z-index: 1; }
+}

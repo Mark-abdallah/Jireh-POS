@@ -7,8 +7,9 @@ if (isTablet) {
     call: async (name, args) => {
       if (name === 'connection') return { mode: 'tablet' };
       if (name === 'print') return null; // الطباعة بيعملها جهاز الكاشير
+      if (name === 'printers') return []; // شاشة الإعدادات بتفتح من غير رسالة غلط
       // الملفات والطابعات والأكواد على جهاز الكاشير بس
-      if (['printReport', 'exportReport', 'backup', 'importSheet', 'printers', 'network', 'qrCodes', 'printQr', 'openQr', 'photoQr', 'exportCount', 'importCount', 'exportSales', 'exportTable', 'remoteAccess', 'saveRemoteAccess', 'connectTo', 'openCopy', 'licenseInfo', 'renewLicense'].includes(name)) {
+      if (['printReport', 'exportReport', 'backup', 'importSheet', 'network', 'qrCodes', 'printQr', 'openQr', 'photoQr', 'exportCount', 'importCount', 'exportSales', 'exportTable', 'remoteAccess', 'saveRemoteAccess', 'connectTo', 'openCopy', 'licenseInfo', 'renewLicense'].includes(name)) {
         throw new Error('العملية دي من جهاز الكاشير بس');
       }
       let reply;

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PasswordInput, Ui, Modal, arabicError, call, can, same } from './ui';
 import { isTablet } from './transport';
+import './phone.css';
+import { phoneTables } from './phone-tables';
 import Purchases from './screens/Purchases';
 import Hr, { SUBS as hrSubs } from './screens/Hr';
 import Permissions from './screens/Permissions';
@@ -170,7 +172,7 @@ const CAFE_ONLY = ['الموبايل والتابلت', 'أكواد QR', 'الد
 const SUB_FEATURE = { payroll: { 'الإيجارات': 'payroll_pay' }, recipes: { 'الأسعار والمكسب': 'recipes', 'أسعار الخامات': 'inventory', 'الجرد': 'inventory', 'هالك أخطاء': 'waste', 'هالك وتواريخ صلاحية': 'waste' } };
 // الترخيص والاستيراد واسترجاع النسخ: للأدمن بس
 const hiddenSub = (tab, sub, user) => tab.id === 'settings' && sub === 'البيانات' && user?.role !== 'programmer';
-const subsOf = (tab, user, mode) => (tab.id === 'settings' && ['remote', 'copy'].includes(mode) ? tab.subs.filter((s) => !CAFE_ONLY.includes(s)) : tab.subs)
+const subsOf = (tab, user, mode) => (tab.id === 'settings' && ['remote', 'copy', 'tablet'].includes(mode) ? tab.subs.filter((s) => !CAFE_ONLY.includes(s)) : tab.subs)
   .filter((s) => s !== 'تحديث البرنامج' || mode !== 'tablet')
   .filter((s) => !hiddenSub(tab, s, user))
   .filter((s) => { const f = SUB_FEATURE[tab.id]?.[s]; return !f || can(user, f); }).filter((s) => !user?.hidden?.includes(`${tab.id}/${s}`));
@@ -232,6 +234,8 @@ if (typeof document !== 'undefined') {
     if (el?.type === 'number' && Number(el.value) > 9999999) el.value = '9999999';
   }, true);
 }
+
+phoneTables();
 
 export default function App() {
   const [status, setStatus] = useState(null);
