@@ -11,6 +11,9 @@ import Review from './Review';
 const EN = lang === 'en';
 const Bi = ({ ar, en }) => (EN && en ? <span data-keep="1">{en}</span> : <>{ar}{en && <small className="en" dir="ltr" data-keep="1">{en}</small>}</>);
 
+// رسالة مكتوبة «عربي / English»: اللي مختار إنجليزي يشوف الإنجليزي بس
+const Say = ({ text }) => (EN && text.includes(' / ') ? <span data-keep="1">{text.split(' / ').pop()}</span> : <>{text}</>);
+
 // زرار نداء الويتر: بيفضل "جاي في الطريق" لحد ما حد من الفريق يرد
 function CallWaiter({ table, tableKey }) {
   const [state, setState] = useState('idle'); // idle | waiting | coming
@@ -29,10 +32,10 @@ function CallWaiter({ table, tableKey }) {
   };
   return (
     <>
-      <button className="call-waiter" onClick={press}>🙋 اطلب الويتر / Call the waiter</button>
+      <button onClick={press}>🙋 <Bi ar="اطلب الويتر" en="Call the waiter" /></button>
       {error && <div className="notice">{error}</div>}
-      {!error && state === 'waiting' && <div className="notice" role="status">نادينا الويتر ✔ / We called the waiter</div>}
-      {!error && state === 'coming' && <div className="notice" role="status">الويتر جاي لك دلوقتي / The waiter is on the way</div>}
+      {!error && state === 'waiting' && <div className="notice" role="status"><Say text="نادينا الويتر ✔ / We called the waiter" /></div>}
+      {!error && state === 'coming' && <div className="notice" role="status"><Say text="الويتر جاي لك دلوقتي / The waiter is on the way" /></div>}
     </>
   );
 }
@@ -57,6 +60,7 @@ export default function Guest({ table, tableKey }) {
   const [rating, setRating] = useState(false);
   const saveTicket = (next) => { try { if (next) sessionStorage.setItem('review', JSON.stringify(next)); else sessionStorage.removeItem('review'); } catch { /* من غير حفظ */ } setTicket(next); };
   const askBill = async () => {
+    scrollTo(0, 0); // الرد بيظهر في أول الصفحة
     try {
       const r = await ask('askBill', { table, key: tableKey });
       setMessage('طلبنا لك الحساب ✔ جاي في الطريق / Your bill is on the way');
@@ -158,6 +162,7 @@ export default function Guest({ table, tableKey }) {
       setCheckout(false);
       if (away && sent.waiting) keep([...mine(), sent.waiting]);
       setMessage(sent.waiting ? '' : 'طلبك وصل ✔ وبيتحضّر دلوقتي / Order received, being prepared');
+      scrollTo(0, 0); // الرد بيظهر في أول الصفحة
       await load();
     } catch (e) {
       setMessage(e.message);
@@ -170,11 +175,22 @@ export default function Guest({ table, tableKey }) {
   return (
     <div className="public">
       <header><h1>Jireh</h1>{away ? <b>تيك أواي / Takeaway</b> : <b>ترابيزة / Table {table}</b>}</header>
-      {!away && <CallWaiter table={table} tableKey={tableKey} />}
-      {message && <div className="notice">{message}</div>}
-      {!!first && away && <div className="notice" role="status">{`⏳ طلبك رقم ${first} مستني موافقة الكاشير — سيب الصفحة مفتوحة / Order request no. ${first} is waiting for the cashier`}</div>}
-      {!!first && !away && <div className="notice" role="status">⏳ طلبك مستني موافقة الكاشير — سيب الصفحة مفتوحة / Waiting for the cashier to accept your order</div>}
-      {ticket && !rating && <button className="primary call-waiter" onClick={() => setRating(true)}>⭐ قيّم تجربتك / Rate your visit</button>}
+      {/* كل اللي العميل محتاجه في أول الصفحة، وثابت فوق وهو بيلف في المنيو */}
+      <div className="guest-top">
+        {cart.length > 0 && <button className="primary big cart-top" onClick={() => setCheckout(true)}><span>🛒 <Bi ar="راجع طلبك وأكده" en="Review & confirm" /></span><bdi>{fmt(total)} ج</bdi></button>}
+        {menu.bill && !away && menu.mine.length > 0 && <button className="bill-top" onClick={askBill}>🧾 <Bi ar="اطلب الحساب" en="Ask for the bill" /></button>}
+        {!away && <CallWaiter table={table} tableKey={tableKey} />}
+        {ticket && !rating && <button className="wide" onClick={() => setRating(true)}>⭐ <Bi ar="قيّم تجربتك" en="Rate your visit" /></button>}
+      </div>
+      {message && <div className="notice" role="status"><Say text={message} /></div>}
+      {!!first && away && <div className="notice" role="status">⏳ <Say text={`طلبك رقم ${first} مستني موافقة الكاشير — سيب الصفحة مفتوحة / Order request no. ${first} is waiting for the cashier. Keep this page open`} /></div>}
+      {!!first && !away && <div className="notice" role="status">⏳ <Say text="طلبك مستني موافقة الكاشير — سيب الصفحة مفتوحة / Waiting for the cashier to accept your order. Keep this page open" /></div>}
+      {menu.mine.length > 0 && (
+        <details className="card mine">
+          <summary>اللي طلبته / Your order <bdi>{fmt(menu.mine.reduce((s, l) => s + l.price * l.qty, 0))} ج</bdi></summary>
+          {menu.mine.map((l, i) => <div className="line" key={i}><span>{l.qty} × {l.name} <small>{l.options}</small></span><b>{fmt(l.price * l.qty)} ج</b></div>)}
+        </details>
+      )}
       <input className="guest-search" type="search" placeholder="ابحث / Search" value={search} onChange={(e) => setSearch(e.target.value)} />
       {!q && <div className="chips">{categories.map((c) => <button key={c} className={c === current ? 'on' : ''} onClick={() => setCategory(c)}><Bi ar={c} en={menu.categoryEn[c]} /></button>)}</div>}
       {menu.notice && <p className="notice-line">الأسعار غير شاملة الضريبة والخدمة / Prices exclude tax &amp; service</p>}
@@ -188,18 +204,8 @@ export default function Guest({ table, tableKey }) {
         ))}
       </div>
 
-      {menu.mine.length > 0 && (
-        <div className="card">
-          <h2>اللي طلبته / Your order</h2>
-          {menu.mine.map((l, i) => <div className="line" key={i}><span>{l.qty} × {l.name} <small>{l.options}</small></span><b>{fmt(l.price * l.qty)} ج</b></div>)}
-          <div className="line total"><span>الإجمالي / Total</span><span>{fmt(menu.mine.reduce((s, l) => s + l.price * l.qty, 0))} ج</span></div>
-          {menu.bill && !away && <button className="primary big" onClick={askBill}>🧾 اطلب الحساب / Ask for the bill</button>}
-        </div>
-      )}
+      {rating && ticket && <Review table={table} tableKey={tableKey} ticket={ticket} Bi={Bi} onClose={() => setRating(false)} onDone={() => { try { sessionStorage.setItem('rated', String(ticket.order)); } catch { /* من غير حفظ */ } setRating(false); saveTicket(null); scrollTo(0, 0); setMessage('شكراً على تقييمك ❤ / Thank you for your feedback'); }} />}
 
-      {rating && ticket && <Review table={table} tableKey={tableKey} ticket={ticket} Bi={Bi} onClose={() => setRating(false)} onDone={() => { try { sessionStorage.setItem('rated', String(ticket.order)); } catch { /* من غير حفظ */ } setRating(false); saveTicket(null); setMessage('شكراً على تقييمك ❤ / Thank you for your feedback'); }} />}
-
-      {cart.length > 0 && <button className="primary big cart-bar" onClick={() => setCheckout(true)}>راجع طلبك / Review order — {fmt(total)} ج</button>}
 
       {picking && (
         <Modal title={!EN && picking.product.nameEn ? `${picking.product.name} / ${picking.product.nameEn}` : picking.product.name} onClose={() => setPicking(null)}>
@@ -237,6 +243,8 @@ export default function Guest({ table, tableKey }) {
 
       {checkout && (
         <Modal title="طلبك / Your order" onClose={() => setCheckout(false)}>
+          <div className="line total"><span>الإجمالي / Total</span><span>{fmt(total)} ج</span></div>
+          <button className="primary big confirm-top" disabled={busy} onClick={send}>تأكيد الطلب وإرساله / Confirm & send</button>
           {cart.map((l, i) => (
             <div className="line" key={i}>
               <span>{l.qty} × {l.name} <small>{l.options} {l.note}</small><br /><small>{fmt(l.price)} ج للواحد / each</small></span>
@@ -244,8 +252,6 @@ export default function Guest({ table, tableKey }) {
               <button className="danger" onClick={() => { const next = cart.filter((_, j) => j !== i); setCart(next); if (!next.length) setCheckout(false); }}>✕</button>
             </div>
           ))}
-          <div className="line total"><span>الإجمالي / Total</span><span>{fmt(total)} ج</span></div>
-          <button className="primary big" disabled={busy} onClick={send}>تأكيد الطلب وإرساله / Confirm & send</button>
         </Modal>
       )}
     </div>
