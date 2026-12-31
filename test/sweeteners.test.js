@@ -50,10 +50,11 @@ test('the recipe sweetener itself is recorded as the default, and a product with
 
 test('the owner edits the sweetener list and switches the choice off per product; a cashier cannot', () => {
   const { api, sell, stock, product } = setup();
-  api.call('saveSweeteners', { rows: [{ id: 1, dose: 10 }, { id: 2, dose: 20 }] });
+  const save = (types, qty) => { const d = api.call('sweetness'); return api.call('saveSweetness', { types, levels: d.levels.map((l) => (l.base ? { ...l, qty } : { ...l, qty: {} })) }); };
+  save([1, 2], { 1: 10, 2: 20 });
   assert.deepEqual(api.call('menu').sweeteners.map((s) => s.id), [1, 2]);
   assert.throws(() => sell({ productId: 1, sweetenerId: 3 }), /التحلية مش موجودة/);
-  assert.throws(() => api.call('saveSweeteners', { rows: [{ id: 1, dose: 0 }] }), /جرعة/);
+  assert.throws(() => save([1], { 1: 0 }), /كمية سكر بني/);
   assert.equal(api.call('menu').sweeteners.length, 2);
   api.call('saveProduct', { id: 1, name: 'نعناع', category: 'أخرى', price: 40, active: 1, sweet_choice: 0 });
   assert.equal(product(1).sweet, null);
@@ -63,5 +64,59 @@ test('the owner edits the sweetener list and switches the choice off per product
   assert.equal(product(1).sweet, null); // تعديل السعر مبيرجعش الاختيار
   api.call('saveUser', { name: 'كاشير', pin: '5555', role: 'cashier' });
   api.call('login', { name: 'كاشير', pin: '5555' });
-  assert.throws(() => api.call('saveSweeteners', { rows: [] }), /مش مسموح/);
+  assert.throws(() => api.call('saveSweetness', {}), /مش مسموح/);
+});
+
+test('each level takes the amount from the table for the chosen type; plain takes none', () => {
+  const { api, sell, stock, product } = setup();
+  const [plain, medium, sweet, extra] = api.call('menu').levels;
+  assert.deepEqual([plain.none, medium.base, sweet.name, extra.name], [true, true, 'زيادة', 'فوق الزيادة']);
+  assert.ok(!('qty' in plain) && product(2).sweet);
+  const used = (id, item) => { const before = stock(id); const i = sell(item); return [before - stock(id), i.options, i.price]; };
+  assert.deepEqual(used(1, { productId: 2, sweetLevel: plain.id, sweetenerId: 2 }), [0, 'سادة', 50]);
+  assert.equal(stock(2), 1000);
+  assert.deepEqual(used(1, { productId: 2, sweetLevel: medium.id }), [10, 'مظبوط', 50]);
+  assert.deepEqual(used(1, { productId: 2, sweetLevel: sweet.id }), [15, 'زيادة', 50]);
+  assert.deepEqual(used(2, { productId: 2, sweetLevel: extra.id, sweetenerId: 2 }), [30, 'فوق الزيادة، عسل نحل', 50]);
+  // وصفة فيها ضعف الكمية الأساسية بتفضل بنسبتها
+  assert.deepEqual(used(2, { productId: 1, sweetLevel: medium.id }), [30, 'مظبوط', 40]);
+  assert.deepEqual(used(2, { productId: 1, sweetLevel: sweet.id }), [45, 'زيادة', 40]);
+  assert.equal(sell({ productId: 3, sweetLevel: sweet.id }).options, '');
+  assert.throws(() => sell({ productId: 2, sweetLevel: 999 }), /درجة التحلية/);
+});
+
+test('the owner sets own amounts, adds and renames levels, and a unit change converts them', () => {
+  const { db, api, sell, stock } = setup();
+  const d = api.call('sweetness');
+  const levels = d.levels.map((l) => (l.name === 'زيادة' ? { ...l, name: 'سكر زيادة', qty: { ...l.qty, 1: 18 } } : l));
+  api.call('saveSweetness', { types: d.types.map((t) => t.id), levels: [...levels, { name: 'ع الريحة', nameEn: 'Hint', qty: { 1: 3, 2: 4, 3: 0.5 } }], choice: { 1: 0 } });
+  const menu = api.call('menu');
+  assert.deepEqual(menu.levels.map((l) => l.name), ['سادة', 'مظبوط', 'سكر زيادة', 'فوق الزيادة', 'ع الريحة']);
+  assert.equal(menu.products.find((p) => p.id === 1).sweet, null);
+  sell({ productId: 2, sweetLevel: menu.levels[2].id });
+  sell({ productId: 2, sweetLevel: menu.levels[4].id });
+  assert.equal(stock(1), 1000 - 18 - 3);
+  api.call('changeUnit', { id: 1, unit: 'كيلو', factor: 0.001 });
+  const item = sell({ productId: 2, sweetLevel: menu.levels[2].id });
+  assert.ok(Math.abs(stock(1) - 0.961) < 1e-9);
+  assert.equal(item.ticket[0].qty, 18);
+  const next = api.call('sweetness');
+  assert.throws(() => api.call('saveSweetness', { types: [1], levels: next.levels.filter((l) => !l.base) }), /أساسية/);
+  api.call('saveSweetness', { types: next.types.map((t) => t.id), levels: next.levels.filter((l) => l.name !== 'ع الريحة') });
+  assert.equal(api.call('menu').levels.length, 4);
+});
+
+test('a guest order carries the level to the cashier, the kitchen and the stock', () => {
+  const { db, api, stock } = setup();
+  db.prepare("INSERT OR REPLACE INTO settings VALUES ('guestOrders','1')").run();
+  const { table, key } = api.call('tableKeys')[0];
+  const menu = api.public.guestMenu({ table, key });
+  const sweet = menu.levels.find((l) => l.name === 'زيادة');
+  assert.deepEqual(Object.keys(sweet).sort(), ['base', 'id', 'name', 'nameEn', 'none']);
+  api.public.guestRequest({ table, key, items: [{ productId: 2, qty: 2, sweetLevel: sweet.id }] });
+  for (const r of api.call('guestRequests')) api.call('decideGuest', { id: r.id, ok: true });
+  const row = db.prepare('SELECT options, sweet_level, order_id, qty FROM order_items WHERE product_id=2').get();
+  assert.deepEqual([row.options, row.sweet_level, row.qty], ['زيادة', sweet.id, 2]);
+  api.call('pay', { orderId: row.order_id, payments: [{ method: 'كاش', amount: 100 }] });
+  assert.equal(stock(1), 970);
 });

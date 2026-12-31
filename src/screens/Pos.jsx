@@ -3,6 +3,7 @@ import { RequestCard, decideRequest } from '../GuestRequests';
 import { useEffect, useRef, useState } from 'react';
 import InvoiceView from '../InvoiceView';
 import { Modal, Field, PayProof, call, can, fmt, useUi, matches } from '../ui';
+import { lang } from '../i18n';
 import WasteForm from './Waste';
 import EventsForm from './Events';
 
@@ -42,21 +43,30 @@ function OptionsModal({ product, menu, onAdd, onClose }) {
   const priceOf = (milk, sweet) => product.prices[`${milk || 0}-${sweet || 0}`] ?? product.price;
   const [milkId, setMilk] = useState(null);
   const [sweetenerId, setSweetener] = useState(null);
+  const [level, setLevel] = useState(product.sweet ? menu.levels?.find((l) => l.base)?.id ?? null : null);
+  const none = menu.levels?.find((l) => l.id === level)?.none;
+  const sweet = none ? null : sweetenerId; // السادة ملهاش نوع ولا فرق سعر
   const [note, setNote] = useState('');
   const chips = (label, list, value, set) => (
     <div>
       <h3>{label}</h3>
       <div className="chips">
-        {list.map((x) => <button key={x.id ?? 0} className={value === x.id ? 'on' : ''} onClick={() => set(x.id)}>{x.name}<br /><small>{fmt(label === 'اللبن' ? priceOf(x.id, sweetenerId) : priceOf(milkId, x.id))} ج</small></button>)}
+        {list.map((x) => <button key={x.id ?? 0} className={value === x.id ? 'on' : ''} onClick={() => set(x.id)}>{x.name}<br /><small>{fmt(label === 'اللبن' ? priceOf(x.id, sweet) : priceOf(milkId, x.id))} ج</small></button>)}
       </div>
     </div>
   );
   return (
     <Modal title={product.name} onClose={onClose}>
       {product.hasMilk && chips('اللبن', [{ id: null, name: 'كامل الدسم' }, ...menu.milks.filter((m) => m.name !== 'لبن كامل الدسم')], milkId, setMilk)}
-      {product.sweet && chips('التحلية', [{ id: null, name: product.sweet.name }, ...menu.sweeteners.filter((s) => s.id !== product.sweet.id)], sweetenerId, setSweetener)}
+      {product.sweet && !!menu.levels?.length && (
+        <div>
+          <h3>درجة التحلية</h3>
+          <div className="chips">{menu.levels.map((l) => <button key={l.id} className={level === l.id ? 'on' : ''} aria-pressed={level === l.id} onClick={() => setLevel(l.id)}>{lang === 'en' && l.nameEn ? <span data-keep="1">{l.nameEn}</span> : l.name}</button>)}</div>
+        </div>
+      )}
+      {product.sweet && !none && menu.sweeteners.length > 1 && chips('نوع التحلية', [{ id: null, name: product.sweet.name }, ...menu.sweeteners.filter((s) => s.id !== product.sweet.id)], sweetenerId, setSweetener)}
       <Field label="ملاحظة للمطبخ" value={note} onChange={(e) => setNote(e.target.value)} />
-      <button className="primary" onClick={() => onAdd({ milkId, sweetenerId, note: note.trim() || null })}>إضافة — {fmt(priceOf(milkId, sweetenerId))} ج</button>
+      <button className="primary" onClick={() => onAdd({ milkId, sweetenerId: sweet, sweetLevel: level, note: note.trim() || null })}>إضافة — {fmt(priceOf(milkId, sweet))} ج</button>
     </Modal>
   );
 }

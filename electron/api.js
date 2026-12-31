@@ -174,19 +174,19 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   // مكونات صنف واحد بعد تبديل اللبن والتحلية
   function recipeOf(item) {
     const rows = all('SELECT r.qty, i.* FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=? ORDER BY r.rowid', item.product_id);
-    const base = item.sweetener_id && (rows.find((r) => r.name === BASE_SUGAR && r.sweetener_dose > 0) || rows.find((r) => r.sweetener_dose > 0));
+    const base = (item.sweetener_id || item.sweet_level) && (rows.find((r) => r.name === BASE_SUGAR && r.sweetener_dose > 0) || rows.find((r) => r.sweetener_dose > 0));
     return rows.map((row) => {
         if (row.name === BASE_MILK && item.milk_id) {
           return { ...get('SELECT * FROM ingredients WHERE id=?', item.milk_id), qty: row.qty };
         }
         if (row === base) {
-          const s = get('SELECT * FROM ingredients WHERE id=?', item.sweetener_id);
+          const s = item.sweetener_id ? get('SELECT * FROM ingredients WHERE id=?', item.sweetener_id) : row;
           if (!(s?.sweetener_dose > 0)) return row;
-          // التحلية المختارة بدل تحلية الوصفة، بنفس عدد الجرعات
-          return { ...s, qty: (row.qty / row.sweetener_dose) * s.sweetener_dose };
+          // التحلية المختارة بكمية الدرجة المختارة بدل تحلية الوصفة
+          return { ...s, qty: extras.sweet.qtyFor(row, s, item.sweet_level) };
         }
         return row;
-      });
+      }).filter((row) => row.qty !== 0);
   }
 
   const moveStock = (ingredientId, qty, { orderId = null, purchaseId = null, invoiceId = null, batchId = null, wasteId = null } = {}) => {
@@ -626,19 +626,21 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       run("UPDATE orders SET status='cancelled', note='اتقفلت من غير طلب' WHERE id=?", orderId);
       log(o.type === 'تيك أواي' ? 'إلغاء تيك أواي فاضي' : 'قفل ترابيزة فاضية', `أوردر ${orderId}${o.table_no ? ` (ترابيزة ${o.table_no})` : ''}`);
     })],
-    addItem: ['waiter', ({ orderId, productId, milkId, sweetenerId: wanted, note }) => tx(db, () => {
+    addItem: ['waiter', ({ orderId, productId, milkId, sweetenerId: wanted, sweetLevel, note }) => tx(db, () => {
       openOrder(orderId);
       const p = get('SELECT * FROM products WHERE id=? AND active=1', productId) || fail('المنتج مش موجود');
       if (!(p.price > 0)) fail(`"${p.name}" ملوش سعر — المدير يحط السعر من الإعدادات`);
-      const sweetenerId = extras.pickSweet(p, wanted)?.id ?? null;
+      const sugar = extras.pickSugar(p, wanted, sweetLevel);
+      const sweetenerId = sugar.type?.id ?? null;
+      const level = sugar.level?.id ?? null;
       const nameOf = (id) => (id ? get('SELECT name FROM ingredients WHERE id=?', id)?.name : null);
-      const options = [nameOf(milkId), nameOf(sweetenerId)].filter(Boolean).join('، ');
-      const same = get('SELECT id FROM order_items WHERE order_id=? AND product_id=? AND sent=0 AND milk_id IS ? AND sweetener_id IS ? AND note IS ?',
-        orderId, productId, milkId || null, sweetenerId || null, note || null);
+      const options = [nameOf(milkId), sugar.level?.name, nameOf(sweetenerId)].filter(Boolean).join('، ');
+      const same = get('SELECT id FROM order_items WHERE order_id=? AND product_id=? AND sent=0 AND milk_id IS ? AND sweetener_id IS ? AND sweet_level IS ? AND note IS ?',
+        orderId, productId, milkId || null, sweetenerId || null, level, note || null);
       if (same) run('UPDATE order_items SET qty=qty+1 WHERE id=?', same.id);
       else {
-        run('INSERT INTO order_items (order_id, product_id, name, price, qty, milk_id, sweetener_id, options, note) VALUES (?,?,?,?,1,?,?,?,?)',
-          orderId, productId, p.name, extras.priceFor(p, milkId, sweetenerId), milkId || null, sweetenerId || null, options, note || null);
+        run('INSERT INTO order_items (order_id, product_id, name, price, qty, milk_id, sweetener_id, sweet_level, options, note) VALUES (?,?,?,?,1,?,?,?,?,?)',
+          orderId, productId, p.name, extras.priceFor(p, milkId, sweetenerId), milkId || null, sweetenerId || null, level, options, note || null);
       }
       log('إضافة صنف', `أوردر ${orderId}: ${p.name}${options ? ` (${options})` : ''}`);
       return orderFull(orderId);
@@ -1185,19 +1187,6 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
       log('تعديل خامة', `${was.name}: رصيد ${was.stock} ← ${value}${was.unit_cost !== cost ? `، تكلفة الوحدة ${was.unit_cost} ← ${cost}` : ''}${was.reorder_level !== Number(reorder_level || 0) ? `، حد الطلب ${was.reorder_level} ← ${Number(reorder_level || 0)}` : ''}`);
       supply.rules(id, { min_order, supplier_id });
     })],
-    // أنواع التحلية اللي العميل يختار منها، وجرعة كل واحدة (الكميات اللي بتدّي نفس الحلاوة)
-    saveSweeteners: ['accountant', ({ rows = [] }) => tx(db, () => {
-      const doses = new Map(rows.map((r) => [Number(r.id), Number(r.dose)]));
-      const names = [];
-      for (const [id, dose] of doses) {
-        const i = get('SELECT name FROM ingredients WHERE id=?', id) || fail('الخامة مش موجودة');
-        if (!(dose > 0 && dose <= 100000)) fail(`اكتب جرعة ${i.name} برقم أكبر من صفر`);
-        names.push(`${i.name} ${dose}`);
-      }
-      run('UPDATE ingredients SET sweetener_dose=0 WHERE sweetener_dose<>0');
-      for (const [id, dose] of doses) run('UPDATE ingredients SET sweetener_dose=? WHERE id=?', dose, id);
-      log('أنواع التحلية', names.join('، '));
-    })],
     saveProduct: ['accountant', ({ id, name, name_en, category, price, active, sweet_choice }) => {
       if (!String(name || '').trim()) fail('اكتب اسم المنتج');
       const row = [name.trim(), menu.resolve(category), amountOf(price, 'السعر'), active ? 1 : 0];
@@ -1376,7 +1365,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }) {
   })];
   const pricing = require('./pricing')({ all, get, run, log, fail, money, extras });
   Object.assign(handlers, pricing.handlers);
-  Object.assign(handlers, menu.handlers, extras.partsHandlers);
+  Object.assign(handlers, menu.handlers, extras.partsHandlers, extras.sweet.handlers);
   Object.assign(handlers, require('./units')({ db, all, get, run, log, fail, tx, MILK_WHERE: extras.MILK_WHERE }));
   const hr = require('./hr')({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, hashPin, photos, user: () => user, policy });
   Object.assign(handlers, hr.handlers);

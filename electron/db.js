@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS rents (id INTEGER PRIMARY KEY, title TEXT NOT NULL, l
 CREATE TABLE IF NOT EXISTS suppliers (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, phone TEXT, note TEXT);
 CREATE TABLE IF NOT EXISTS supplier_txns (id INTEGER PRIMARY KEY, supplier_id INTEGER NOT NULL, item TEXT NOT NULL, qty REAL, total REAL NOT NULL, paid REAL NOT NULL, method TEXT, expense_id INTEGER, note TEXT, at TEXT NOT NULL, by TEXT, voided INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS menu_sections (name TEXT PRIMARY KEY, name_en TEXT NOT NULL DEFAULT '', sort INTEGER);
+CREATE TABLE IF NOT EXISTS sweet_levels (id INTEGER PRIMARY KEY, name TEXT NOT NULL, name_en TEXT NOT NULL DEFAULT '', ratio REAL NOT NULL DEFAULT 1, base INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS sweet_level_qty (level_id INTEGER NOT NULL, ingredient_id INTEGER NOT NULL, qty REAL NOT NULL, PRIMARY KEY (level_id, ingredient_id));
 CREATE TABLE IF NOT EXISTS waiters (name TEXT PRIMARY KEY, active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS attendance (id INTEGER PRIMARY KEY, employee_id INTEGER NOT NULL, day TEXT NOT NULL, shift TEXT NOT NULL, from_time TEXT NOT NULL, to_time TEXT NOT NULL, in_at TEXT NOT NULL, in_ms INTEGER NOT NULL, in_photo TEXT, out_at TEXT, out_ms INTEGER, out_photo TEXT);
 CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY, at TEXT NOT NULL, user TEXT, action TEXT NOT NULL, details TEXT);
@@ -62,7 +64,7 @@ function openDb(file) {
     if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
   }
   // فواتير المشتريات والهيكل ومواعيد الموظفين
-  for (const [table, column, type] of [['products', 'sort', 'INTEGER'], ['ingredients', 'guest_show', 'INTEGER'], ['ingredients', 'guest_name', 'TEXT'], ['ingredients', 'guest_name_en', 'TEXT'], ['products', 'sweet_choice', 'INTEGER NOT NULL DEFAULT 1'], ['events', 'decor', 'TEXT'], ['events', 'decor_price', 'REAL NOT NULL DEFAULT 0'], ['events', 'decor_cost', 'REAL NOT NULL DEFAULT 0'], ['events', 'span', 'TEXT'], ['events', 'kept', 'REAL NOT NULL DEFAULT 0'], ['events', 'kept_shift', 'INTEGER'], ['events', 'cancelled_at', 'TEXT'],
+  for (const [table, column, type] of [['products', 'sort', 'INTEGER'], ['ingredients', 'guest_show', 'INTEGER'], ['order_items', 'sweet_level', 'INTEGER'], ['ingredients', 'guest_name', 'TEXT'], ['ingredients', 'guest_name_en', 'TEXT'], ['products', 'sweet_choice', 'INTEGER NOT NULL DEFAULT 1'], ['events', 'decor', 'TEXT'], ['events', 'decor_price', 'REAL NOT NULL DEFAULT 0'], ['events', 'decor_cost', 'REAL NOT NULL DEFAULT 0'], ['events', 'span', 'TEXT'], ['events', 'kept', 'REAL NOT NULL DEFAULT 0'], ['events', 'kept_shift', 'INTEGER'], ['events', 'cancelled_at', 'TEXT'],
     ['orders', 'deposit', 'REAL NOT NULL DEFAULT 0'], ['purchases', 'event_id', 'INTEGER'], ['order_items', 'special', 'INTEGER NOT NULL DEFAULT 0'], ['order_items', 'supply_cost', 'REAL NOT NULL DEFAULT 0'],
     ['expenses', 'purchase_ref', 'INTEGER'], ['supplier_txns', 'purchase_id', 'INTEGER'], ['supplier_txns', 'opening', 'INTEGER NOT NULL DEFAULT 0'], ['ingredients', 'min_order', 'REAL NOT NULL DEFAULT 0'], ['ingredients', 'supplier_id', 'INTEGER'], ['suppliers', 'order_day', 'INTEGER'], ['stock_moves', 'invoice_id', 'INTEGER'], ['stock_moves', 'batch_id', 'INTEGER'], ['stock_moves', 'waste_id', 'INTEGER'], ['waste', 'sale', 'REAL NOT NULL DEFAULT 0'], ['orders', 'service', 'REAL NOT NULL DEFAULT 0'], ['purchases', 'discount', 'REAL NOT NULL DEFAULT 0'], ['purchases', 'photo', 'TEXT'], ['expenses', 'photo', 'TEXT'], ['payments', 'photo', 'TEXT'],
     ['purchase_lines', 'prev_cost', 'REAL'], ['purchase_lines', 'unit_price', 'REAL'], ['purchase_lines', 'changed', 'INTEGER NOT NULL DEFAULT 0'], ['purchase_lines', 'review', 'TEXT'], ['purchase_lines', 'reviewed_by', 'TEXT'], ['purchase_lines', 'reviewed_at', 'TEXT'], ['purchase_lines', 'review_note', 'TEXT'],
@@ -72,6 +74,11 @@ function openDb(file) {
   }
   if (!db.prepare("SELECT 1 FROM users WHERE role IN ('accountant','owner','programmer')").get()) {
     db.exec("UPDATE users SET role='accountant' WHERE id=(SELECT MIN(id) FROM users WHERE role='manager' AND active=1)");
+  }
+  // درجات التحلية الجاهزة: الأساسية هي كمية «مظبوط»، والباقي نسبة منها لحد ما صاحب الكافيه يكتب كمياته
+  if (!db.prepare('SELECT 1 FROM sweet_levels LIMIT 1').get()) {
+    const level = db.prepare('INSERT INTO sweet_levels (name, name_en, ratio, base, sort) VALUES (?,?,?,?,?)');
+    for (const row of [['سادة', 'No sugar', 0, 0, 1], ['مظبوط', 'Medium', 1, 1, 2], ['زيادة', 'Sweet', 1.5, 0, 3], ['فوق الزيادة', 'Extra sweet', 2, 0, 4]]) level.run(...row);
   }
   if (!db.prepare('SELECT 1 FROM expense_types LIMIT 1').get()) {
     const ins = db.prepare('INSERT INTO expense_types VALUES (?, ?)');
