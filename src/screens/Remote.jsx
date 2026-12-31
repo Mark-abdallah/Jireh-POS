@@ -137,7 +137,7 @@ export default function RemoteSettings() {
       </div>
       <div className="card narrow">
         <h3>نسخة مشفرة على Google Drive</h3>
-        <p className="muted-line">نسخة مرة كل يوم في ساعة النسخة اليومية (من الإعدادات ← البيانات)، وآخر 7 أيام. لو الجهاز كان مقفول وقتها بتتاخد أول ما يفتح. بتفتحها من جهازك لو جهاز الكافيه مقفول، للعرض بس ومن غير صور الإيصالات. لازم Google Drive للكمبيوتر يكون شغال على الجهازين.</p>
+        <p className="muted-line">نسخة مرة كل يوم في ساعة النسخة اليومية، وآخر 7 أيام. لو الجهاز كان مقفول وقتها بتتاخد أول ما يفتح. بتفتحها من جهازك لو جهاز الكافيه مقفول، للعرض بس ومن غير صور الإيصالات. لازم Google Drive للكمبيوتر يكون شغال على الجهازين.</p>
         <div className="row"><button onClick={() => run(async () => { const d = await call('pickCopyDir'); if (d) setDir(d); })}>اختار فولدر Google Drive</button><span dir="ltr">{dir}</span></div>
         <PasswordInput label={data.copy.dir ? 'كلمة سر جديدة للنسخة (سيبها فاضية لو مش هتغيرها)' : 'كلمة سر النسخة (8 حروف على الأقل)'} value={pass} onChange={(e) => setPass(e.target.value)} />
         <p className="warn">احفظ كلمة السر في مكان أمين. لو ضاعت، النسخ مش هتتفتح ومحدش يقدر يرجعها.</p>

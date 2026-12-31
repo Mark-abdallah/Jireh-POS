@@ -629,7 +629,7 @@ function deviceAlerts() {
 
 function licenseAlert() {
   const left = license.daysLeft(licensed.expires);
-  return { key: `license-${licensed.expires}-${left}`, text: left < 0 ? `ترخيص البرنامج خلص يوم ${licensed.expires} — لازم كود جديد قبل ما تقفل البرنامج` : `ترخيص البرنامج هيخلص يوم ${licensed.expires} — اطلب كود جديد`, go: ['settings', 'البيانات'] };
+  return { key: `license-${licensed.expires}-${left}`, text: left < 0 ? `ترخيص البرنامج خلص يوم ${licensed.expires} — لازم كود جديد قبل ما تقفل البرنامج` : `ترخيص البرنامج هيخلص يوم ${licensed.expires} — اطلب كود جديد` };
 }
 
 // بيقفل اللي شغال ويفتح بالوضع المطلوب، وبعدها الشاشة بتتحمل من جديد

@@ -168,8 +168,11 @@ const visible = (tab, user) => (tab.owner ? ['owner', 'programmer'].includes(use
 const CAFE_ONLY = ['الموبايل والتابلت', 'أكواد QR', 'الدخول من بعيد', 'البيانات'];
 // صفحات جوه شاشة بتتبع صلاحية تانية غير صلاحية الشاشة
 const SUB_FEATURE = { payroll: { 'الإيجارات': 'payroll_pay' }, recipes: { 'الأسعار والمكسب': 'recipes', 'أسعار الخامات': 'inventory', 'الجرد': 'inventory', 'هالك أخطاء': 'waste', 'هالك وتواريخ صلاحية': 'waste' } };
+// الترخيص والاستيراد واسترجاع النسخ: للمبرمج بس
+const hiddenSub = (tab, sub, user) => tab.id === 'settings' && sub === 'البيانات' && user?.role !== 'programmer';
 const subsOf = (tab, user, mode) => (tab.id === 'settings' && ['remote', 'copy'].includes(mode) ? tab.subs.filter((s) => !CAFE_ONLY.includes(s)) : tab.subs)
   .filter((s) => s !== 'تحديث البرنامج' || mode !== 'tablet')
+  .filter((s) => !hiddenSub(tab, s, user))
   .filter((s) => { const f = SUB_FEATURE[tab.id]?.[s]; return !f || can(user, f); }).filter((s) => !user?.hidden?.includes(`${tab.id}/${s}`));
 
 function AskModal({ ask, done }) {
@@ -373,7 +376,7 @@ export default function App() {
               })}>🖨️ A4</button>}
               {status.user.role !== 'waiter' && <Alerts key={status.user.name} run={run} toast={toast} rings={can(status.user, 'pay') && ['main', 'tablet'].includes(conn?.mode)} onGo={([id, sub]) => { const t = tabs.find((x) => x.id === id); if (t) { go(t, sub || null); setExpanded(t.subs ? t.id : null); } }} />}
             </header>
-            <main><Screen key={current.id} sub={nav.tab === current.id ? nav.sub : null} {...(['permissions', 'orders'].includes(current.id) ? { screens: TABS, tabs, reload: refresh, onGo: (id, sub) => { const t = tabs.find((x) => x.id === id); if (t) { go(t, sub); setExpanded(t.subs ? t.id : null); } } } : {})} /></main>
+            <main><Screen key={current.id} sub={nav.tab === current.id ? nav.sub : null} {...(['permissions', 'orders'].includes(current.id) ? { screens: TABS.map((t) => (t.subs ? { ...t, subs: t.subs.filter((s) => !hiddenSub(t, s, status.user)) } : t)), tabs, reload: refresh, onGo: (id, sub) => { const t = tabs.find((x) => x.id === id); if (t) { go(t, sub); setExpanded(t.subs ? t.id : null); } } } : {})} /></main>
           </section>
           <div className={ask ? 'floating off' : 'floating'}>
             {current.id !== 'pos' && can(status.user, 'guest_orders') && conn?.mode !== 'copy' && <GuestRequests key={status.user.name} every={conn?.mode === 'remote' ? 12000 : 3000} />}

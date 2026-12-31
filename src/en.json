@@ -3029,6 +3029,6 @@
   "اليومية جنب الداتا": "Daily, beside the database",
   "قبل تحديث": "Before an update",
   "اكتب ساعة النسخة اليومية": "Enter the daily backup time",
-  "نسخة مرة كل يوم في ساعة النسخة اليومية (من الإعدادات ← البيانات)، وآخر 7 أيام. لو الجهاز كان مقفول وقتها بتتاخد أول ما يفتح. بتفتحها من جهازك لو جهاز الكافيه مقفول، للعرض بس ومن غير صور الإيصالات. لازم Google Drive للكمبيوتر يكون شغال على الجهازين.": "One copy a day at the daily backup time (Settings ← Data), and the last 7 days are kept. If the PC was off then, the copy is taken as soon as the program opens. Open it from your PC when the café PC is off: view only, without receipt photos. Google Drive for desktop must be running on both PCs.",
+  "نسخة مرة كل يوم في ساعة النسخة اليومية، وآخر 7 أيام. لو الجهاز كان مقفول وقتها بتتاخد أول ما يفتح. بتفتحها من جهازك لو جهاز الكافيه مقفول، للعرض بس ومن غير صور الإيصالات. لازم Google Drive للكمبيوتر يكون شغال على الجهازين.": "One copy a day at the daily backup time, and the last 7 days are kept. If the PC was off then, the copy is taken as soon as the program opens. Open it from your PC when the café PC is off: view only, without receipt photos. Google Drive for desktop must be running on both PCs.",
   "ده ملف الداتا الشغالة نفسه — اختار اسم أو مكان تاني للنسخة": "That is the live database file itself — choose another name or place for the copy"
 }
