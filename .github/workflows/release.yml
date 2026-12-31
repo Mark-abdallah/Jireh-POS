@@ -1,13 +1,16 @@
-# رقم نسخة جديد (tag زي v1.0.1) = GitHub يبني ملف التسطيب من الكود ويحطه في صفحة التحميل
+# رقم نسخة جديد (tag زي v1.0.1، أو زرار Run workflow) = GitHub يبني ملف التسطيب من الكود ويحطه في صفحة التحميل
 name: Release installer
 on:
   push:
     tags: ['v*']
+  workflow_dispatch: # زرار Run workflow: بينزل رقم النسخة اللي في package.json من main
+concurrency: release
 permissions:
   contents: write
 jobs:
   # التفعيل من الموبايل: بينشر الوسيط ويربطه ببوت Telegram من GitHub Secrets. لو ناقص سر، الإصدار بيقف قبل ما ينزل
   relay:
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -38,7 +41,8 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          if ($env:GITHUB_REF_NAME -ne "v$version") { throw "Tag $env:GITHUB_REF_NAME does not match package.json version $version" }
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "v$version") { throw "Tag $env:GITHUB_REF_NAME does not match package.json version $version" }
+          "TAG=v$version" >> $env:GITHUB_ENV
       - run: npm ci --no-audit --no-fund
       - run: npm run dist -- --publish never
       - name: Publish
@@ -48,4 +52,4 @@ jobs:
         run: |
           $hash = (Get-FileHash release/JirehPOS-Setup.exe -Algorithm SHA256).Hash.ToLower()
           # latest.yml: الملف اللي زرار التحديث بيقراه
-          gh release create $env:GITHUB_REF_NAME release/JirehPOS-Setup.exe release/JirehPOS-Setup.exe.blockmap release/latest.yml --title "Jireh POS $env:GITHUB_REF_NAME" --notes "Windows installer (64-bit). SHA-256: $hash"
+          gh release create $env:TAG release/JirehPOS-Setup.exe release/JirehPOS-Setup.exe.blockmap release/latest.yml --target $env:GITHUB_SHA --latest --title "Jireh POS $env:TAG" --notes "Windows installer (64-bit). SHA-256: $hash"
