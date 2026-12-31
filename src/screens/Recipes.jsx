@@ -55,23 +55,51 @@ function Lines({ rows, setRows, ingredients }) {
   );
 }
 
-// الوصفة زي ما هتتخصم فعلاً: التيك أواي بتغليفه، والترابيزة بالكوباية والطبق الداخلي
-function ServedAs({ id, rows, data, pack }) {
-  const [away, setAway] = useState(true);
-  const isPack = (r) => pack.ids.includes(Number(r.ingredientId));
-  const rules = (pack.rules[id] || []).filter((r) => away || r.dine);
-  const own = rows.filter((r) => Number(r.qty) > 0 && r.ingredientId && (away || !pack.inside || !isPack(r)));
-  const list = [...own, ...rules.filter((r) => !own.some((o) => Number(o.ingredientId) === r.ingredientId))].map((r) => {
-    const g = data.ingredients.find((i) => i.id === Number(r.ingredientId));
-    return { name: g?.name || r.newName || 'خامة جديدة…', unit: g?.unit || r.unit || 'جرام', qty: Number(r.qty), once: r.once, pack: isPack(r), cost: (g ? g.unit_cost : Number(r.unitCost) || 0) * Number(r.qty) };
-  });
-  const packs = list.filter((r) => r.pack);
+// تغليف المنتج زي ما بيتخصم دلوقتي: من وصفته، أو تلقائي من مجموعته
+function packsOf(id, rows, pack) {
+  const own = rows.filter((r) => Number(r.qty) > 0 && pack.ids.includes(Number(r.ingredientId))).map((r) => ({ ingredientId: Number(r.ingredientId), qty: r.qty, once: false }));
+  const rules = pack.rules[id] || [];
+  const join = (first, more) => [...first, ...more.filter((r) => !first.some((o) => o.ingredientId === r.ingredientId)).map(({ ingredientId, qty, once }) => ({ ingredientId, qty, once }))];
+  return { dine: join(pack.inside || pack.own.includes(id) ? [] : own, rules.filter((r) => r.dine)), away: join(own, rules.filter((r) => r.away)) };
+}
+
+// خانتين في كل وصفة: لو داخل الكافيه بياخد تغليف إيه، ولو تيك أواي بياخد إيه
+function PackBoxes({ rows, packs, data, pack, auto, onChange, onAuto }) {
+  const of = (id) => data.ingredients.find((g) => g.id === Number(id));
+  const cost = rows.reduce((s, r) => s + (of(r.ingredientId)?.unit_cost ?? (Number(r.unitCost) || 0)) * (Number(r.qty) || 0), 0);
+  const box = (place, title) => {
+    const list = packs[place];
+    const set = (next) => onChange({ ...packs, [place]: next });
+    const change = (i, next) => set(list.map((p, j) => (j === i ? { ...p, ...next } : p)));
+    return (
+      <div className="pack-group" key={place}>
+        <h3>{title}</h3>
+        {list.map((p, i) => (
+          <div className="pack-rule" key={p.ingredientId}>
+            <b>{of(p.ingredientId)?.name}</b>
+            <input type="number" min="0" max="99" step="any" aria-label={`عدد ${of(p.ingredientId)?.name}`} value={p.qty} onChange={(e) => change(i, { qty: e.target.value })} />
+            <select aria-label="لكل" value={p.once ? '1' : ''} onChange={(e) => change(i, { once: !!e.target.value })}><option value="">لكل صنف</option><option value="1">مرة للأوردر</option></select>
+            <button type="button" className="danger" onClick={() => set(list.filter((_, j) => j !== i))}>شيل</button>
+          </div>
+        ))}
+        {!list.length && <p className="muted-line">من غير تغليف</p>}
+        <select aria-label={title} value="" onChange={(e) => set([...list, { ingredientId: Number(e.target.value), qty: 1, once: false }])}>
+          <option value="">+ تغليف</option>
+          {data.ingredients.filter((g) => pack.ids.includes(g.id) && !list.some((p) => p.ingredientId === g.id)).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+        </select>
+        <p><b>التكلفة بالتغليف: {fmt(cost + list.reduce((s, p) => s + (of(p.ingredientId)?.unit_cost || 0) * (Number(p.qty) || 0), 0))} ج</b></p>
+      </div>
+    );
+  };
   return (
-    <div className="served">
-      <div className="row"><h3>الأوردر بياخد إيه</h3><div className="chips"><button type="button" className={away ? 'on' : ''} onClick={() => setAway(true)}>تيك أواي</button><button type="button" className={away ? '' : 'on'} onClick={() => setAway(false)}>ترابيزة</button></div></div>
-      <p><b>المكونات:</b> {list.filter((r) => !r.pack).map((r) => `${r.name} ${fmtQty(r.qty)} ${r.unit}`).join('، ') || '—'}</p>
-      <p><b>التغليف:</b> {packs.map((r) => `${r.name} × ${fmtQty(r.qty)}${r.once ? ' (مرة للأوردر)' : ''}`).join('، ') || 'من غير تغليف'}</p>
-      <p><b>التكلفة: {fmt(list.reduce((s, r) => s + r.cost, 0))} ج</b> <small>التغليف بيتعدل من الوصفات ← التغليف</small></p>
+    <div className="recipe-packs">
+      <div className="pack-groups">
+        {box('dine', 'لو داخل الكافيه — التغليف')}
+        {box('away', 'لو تيك أواي — التغليف')}
+      </div>
+      {auto
+        ? <p className="muted-line">ده التغليف التلقائي حسب نوع المنتج. أي تعديل هنا بيبقى للوصفة دي بس.</p>
+        : <div className="row"><small>التغليف ده خاص بالوصفة دي.</small><button type="button" onClick={onAuto}>رجّعه تلقائي</button></div>}
     </div>
   );
 }
@@ -97,9 +125,15 @@ export default function Recipes({ sub }) {
   const openRecipe = (p) => setEdit({ kind: 'recipe', id: p.id, title: `وصفة ${p.name}`, rows: data.recipes.filter((r) => r.id === p.id) });
   const openPrep = (p) => setEdit({ kind: 'prep', id: p.id, title: `تحضير ${p.name}`, rows: p.items, yieldQty: p.yieldQty, unit: p.unit });
   const openNew = () => setEdit({ kind: 'new', title: 'وصفة جديدة', name: '', nameEn: '', category: section, price: '', rows: [{ ingredientId: '', qty: '' }] });
+  // التغليف ليه خاناته، فمبيظهرش وسط المكونات. edit.packs: من غير قيمة = متلمسش، null = تلقائي
+  const isPack = (r) => pack.ids.includes(Number(r.ingredientId));
+  const sentRows = () => (edit.packs ? edit.rows.filter((r) => !isPack(r)) : edit.rows);
+  const boxes = edit && edit.kind !== 'prep';
+  const autoPack = boxes && (edit.packs === undefined ? !pack.own.includes(edit.id) : !edit.packs);
+  const shownPacks = boxes && (edit.packs || packsOf(edit.id, edit.rows, edit.packs === null && pack.auto[edit.id] ? { ...pack, own: [], rules: pack.auto } : pack));
   const save = () => run(async () => {
-    if (edit.kind === 'new') await call('createRecipe', { name: edit.name, nameEn: edit.nameEn, category: edit.category, price: edit.price, rows: edit.rows });
-    else if (edit.kind === 'recipe') await call('saveRecipe', { productId: edit.id, rows: edit.rows });
+    if (edit.kind === 'new') await call('createRecipe', { name: edit.name, nameEn: edit.nameEn, category: edit.category, price: edit.price, rows: sentRows(), packs: edit.packs });
+    else if (edit.kind === 'recipe') await call('saveRecipe', { productId: edit.id, rows: sentRows(), packs: edit.packs });
     else await call('savePrep', { id: edit.id, yieldQty: edit.yieldQty, rows: edit.rows });
     setEdit(null);
     toast('اتحفظ');
@@ -123,7 +157,7 @@ export default function Recipes({ sub }) {
             <thead><tr><th>المنتج</th><th>English</th><th>القسم</th><th>المكونات</th><th /></tr></thead>
             <tbody>
               {data.products.filter((p) => (search ? matches(`${p.name} ${p.nameEn || ''}`, search) : inSection(p))).map((p) => (
-                <tr key={p.id}><td>{p.name}</td><td dir="ltr" data-keep="1">{p.nameEn}</td><td>{p.category}</td><td>{data.recipes.filter((r) => r.id === p.id).length}</td><td><button onClick={() => openRecipe(p)}>تعديل الوصفة</button></td></tr>
+                <tr key={p.id}><td>{p.name}</td><td dir="ltr" data-keep="1">{p.nameEn}</td><td>{p.category}</td><td>{data.recipes.filter((r) => r.id === p.id && !isPack(r)).length}</td><td><button onClick={() => openRecipe(p)}>تعديل الوصفة</button></td></tr>
               ))}
             </tbody>
           </table>
@@ -183,8 +217,10 @@ export default function Recipes({ sub }) {
             </div>
           )}
           {edit.kind === 'prep' && <Field label={`كمية الناتج من الطبخة (${edit.unit})`} type="number" min="0" step="any" value={edit.yieldQty || ''} onChange={(e) => setEdit({ ...edit, yieldQty: e.target.value })} />}
-          <Lines rows={edit.rows} setRows={(rows) => setEdit({ ...edit, rows })} ingredients={data.ingredients} />
-          {edit.kind === 'recipe' && <ServedAs id={edit.id} rows={edit.rows} data={data} pack={pack} />}
+          {boxes
+            ? <Lines rows={edit.rows.filter((r) => !isPack(r))} setRows={(rows) => setEdit({ ...edit, rows: [...rows, ...edit.rows.filter(isPack)] })} ingredients={data.ingredients.filter((g) => !pack.ids.includes(g.id))} />
+            : <Lines rows={edit.rows} setRows={(rows) => setEdit({ ...edit, rows })} ingredients={data.ingredients} />}
+          {boxes && <PackBoxes rows={edit.rows.filter((r) => !isPack(r))} packs={shownPacks} data={data} pack={pack} auto={autoPack} onChange={(packs) => setEdit({ ...edit, packs })} onAuto={() => setEdit({ ...edit, packs: null })} />}
           <button className="primary" onClick={save}>حفظ</button>
         </Modal>
       )}

@@ -12,7 +12,9 @@ module.exports = ({ db, all, get, run, log, fail, tx, money, moveStock, orderFul
   const inside = () => setting('dineInCups') !== '0';
 
   // الصنف ده في أوردر صالة والكوباية داخلية: التغليف اللي في وصفته ميتحسبش
-  const skips = (item) => !item.away && !!item.order_id && inside() && get('SELECT type FROM orders WHERE id=?', item.order_id)?.type === 'صالة';
+  // ولو تغليفه متحدد في وصفته: الصالة بتاخد خانة «داخل الكافيه» بس
+  const isOwn = (productId) => !!get('SELECT pack_own AS v FROM products WHERE id=?', productId)?.v;
+  const skips = (item) => !item.away && !!item.order_id && (inside() || isOwn(item.product_id)) && get('SELECT type FROM orders WHERE id=?', item.order_id)?.type === 'صالة';
 
   // ---- التغليف التلقائي للتيك أواي: كل منتج في مجموعة، وكل مجموعة ليها تغليفها ----
   const CUP = /^(كوب|أكواب|اكواب)/;
@@ -24,7 +26,41 @@ module.exports = ({ db, all, get, run, log, fail, tx, money, moveStock, orderFul
     if (inCup(p.id)) { const cups = get('SELECT id FROM pack_groups WHERE cups=1'); if (cups) return cups.id; }
     return get('SELECT pack_group AS g FROM products WHERE category=? AND pack_group IS NOT NULL GROUP BY pack_group ORDER BY COUNT(*) DESC LIMIT 1', p.category)?.g || 0;
   }
-  const rulesOf = (productId) => all('SELECT g.qty AS need, g.once, g.dine, i.* FROM pack_group_items g JOIN ingredients i ON i.id=g.ingredient_id WHERE g.group_id=? ORDER BY g.rowid', groupOf(get('SELECT id, category, pack_group FROM products WHERE id=?', productId)));
+  // الوصفة نفسها ليها الأولوية، ولو مش متحدد فيها يبقى تغليف المجموعة. dine: للصالة، out: للتيك أواي
+  const groupRules = (productId) => all('SELECT g.qty AS need, g.once, g.dine, 1 AS out, i.* FROM pack_group_items g JOIN ingredients i ON i.id=g.ingredient_id WHERE g.group_id=? ORDER BY g.rowid', groupOf(get('SELECT id, category, pack_group FROM products WHERE id=?', productId)));
+  const rulesOf = (productId) => (isOwn(productId)
+    ? all("SELECT g.qty AS need, g.once, g.place='dine' AS dine, g.place='away' AS out, i.* FROM product_packs g JOIN ingredients i ON i.id=g.ingredient_id WHERE g.product_id=? ORDER BY g.rowid", productId)
+    : groupRules(productId));
+  const shape = (rules) => rules.map((r) => ({ ingredientId: r.id, qty: r.need, once: !!r.once, dine: !!r.dine, away: !!r.out }));
+
+  // حفظ الخانتين مع الوصفة. packs: undefined = سيبه زي ما هو، null = رجّعه تلقائي، { dine, away } = المكتوب بالظبط
+  // الكوب (واللي كان في الوصفة) بيفضل من مكوناتها، علشان تكلفة المنتج والتسعير يفضلوا مظبوطين
+  function ownPacks(productId, packs, rows) {
+    if (packs === undefined) return rows;
+    const before = new Set(all('SELECT ingredient_id AS id FROM recipes WHERE product_id=?', productId).map((r) => r.id));
+    run('DELETE FROM product_packs WHERE product_id=?', productId);
+    run('UPDATE products SET pack_own=? WHERE id=?', packs ? 1 : 0, productId);
+    if (!packs) return rows;
+    const clean = (list) => {
+      const seen = new Set();
+      return (list || []).map((p) => {
+        const ing = get('SELECT * FROM ingredients WHERE id=?', Number(p.ingredientId));
+        if (!ing || !isPack(ing)) fail('اختار التغليف في كل سطر');
+        if (seen.has(ing.id)) fail(`${ing.name} مكرر في نفس الخانة`);
+        seen.add(ing.id);
+        const qty = Number(p.qty);
+        if (!(qty > 0) || qty > 99) fail(`عدد ${ing.name} لازم يكون من 1 لـ 99`);
+        return { id: ing.id, name: ing.name, qty, once: p.once ? 1 : 0 };
+      });
+    };
+    const away = clean(packs.away);
+    const dine = clean(packs.dine);
+    const put = (place, p) => run('INSERT INTO product_packs (product_id, place, ingredient_id, qty, once) VALUES (?,?,?,?,?)', productId, place, p.id, p.qty, p.once);
+    for (const p of dine) put('dine', p);
+    const own = [];
+    for (const p of away) if (!p.once && (before.has(p.id) || CUP.test(p.name)) && !rows.some(([id]) => id === p.id)) own.push([p.id, p.qty]); else put('away', p);
+    return [...rows, ...own];
+  }
   // total = كمية للسطر كله مهما كان العدد: اللي «مرة للأوردر» بيتحسب على أول صنف محتاجه
   // away: احسبها كأن الأوردر تيك أواي (العميل غيّر رأيه)
   function wraps(item) {
@@ -32,7 +68,7 @@ module.exports = ({ db, all, get, run, log, fail, tx, money, moveStock, orderFul
     if (!item.away && !item.order_id) return [];
     // الصالة: اللي متعلّم «والصالة» بس، زي الكفر مع الحلويات
     const table = !item.away && get('SELECT type FROM orders WHERE id=?', item.order_id)?.type === 'صالة';
-    const rules = (productId) => rulesOf(productId).filter((r) => !table || r.dine);
+    const rules = (productId) => rulesOf(productId).filter((r) => (table ? r.dine : r.out));
     return rules(item.product_id).flatMap(({ need, once, dine, ...ing }) => {
       if (!once) return [{ ...ing, qty: need }];
       if (item.away) return [{ ...ing, qty: need, total: need }]; // الشاشة بتجمعها مرة واحدة
@@ -115,16 +151,17 @@ module.exports = ({ db, all, get, run, log, fail, tx, money, moveStock, orderFul
   });
 
   return {
-    isPack, skips, wraps, amount, autoOf,
+    isPack, skips, wraps, amount, autoOf, ownPacks,
     handlers: {
       packing: ['cashier', forOrder],
       addPacking: ['cashier', addPacking],
       // للوصفات: كل منتج بياخد إيه في التيك أواي وإيه في الترابيزة
-      packingRecipes: ['accountant', () => ({ inside: inside(), ids: list().map((i) => i.id),
-        rules: Object.fromEntries(all('SELECT id FROM products').map((p) => [p.id, rulesOf(p.id).map((r) => ({ ingredientId: r.id, qty: r.need, once: !!r.once, dine: !!r.dine }))]).filter(([, r]) => r.length)) })],
+      packingRecipes: ['accountant', () => ({ inside: inside(), ids: list().map((i) => i.id), own: all('SELECT id FROM products WHERE pack_own=1').map((p) => p.id),
+        auto: Object.fromEntries(all('SELECT id FROM products WHERE pack_own=1').map((p) => [p.id, shape(groupRules(p.id))])),
+        rules: Object.fromEntries(all('SELECT id FROM products').map((p) => [p.id, shape(rulesOf(p.id))]).filter(([, r]) => r.length)) })],
       packingSetup: ['accountant', () => ({ inside: inside(),
         groups: all('SELECT id, name, cups FROM pack_groups ORDER BY id').map((g) => ({ ...g, cups: !!g.cups, items: all('SELECT ingredient_id AS id, qty, once, dine FROM pack_group_items WHERE group_id=? ORDER BY rowid', g.id).map((i) => ({ ...i, once: !!i.once, dine: !!i.dine })) })),
-        products: all('SELECT id, name, category, pack_group FROM products WHERE active=1 ORDER BY ' + MENU_ORDER).map((p) => ({ id: p.id, name: p.name, category: p.category, group: groupOf(p) })),
+        products: all('SELECT id, name, category, pack_group, pack_own FROM products WHERE active=1 ORDER BY ' + MENU_ORDER).map((p) => ({ id: p.id, name: p.name, category: p.category, group: groupOf(p), own: !!p.pack_own })),
         rows: list().map((i) => ({ ...i, used: -get("SELECT COALESCE(SUM(qty),0) AS q FROM stock_moves WHERE ingredient_id=? AND order_id IS NOT NULL AND at >= date('now','localtime','-30 days')", i.id).q })),
         others: all('SELECT id, name, unit, packing FROM ingredients ORDER BY name').filter((i) => !isPack(i)).map(({ id, name, unit }) => ({ id, name, unit })) })],
       // ids: كل الخامات اللي تعتبر تغليف
@@ -134,6 +171,7 @@ module.exports = ({ db, all, get, run, log, fail, tx, money, moveStock, orderFul
         run("INSERT INTO settings VALUES ('dineInCups',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", on ? '1' : '0');
         for (const i of all('SELECT id, name, packing FROM ingredients')) if (isPack(i) !== wanted.has(i.id)) run('UPDATE ingredients SET packing=? WHERE id=?', wanted.has(i.id) ? 1 : 0, i.id);
         for (const g of all('SELECT DISTINCT ingredient_id AS id FROM pack_group_items')) if (!wanted.has(g.id)) run('DELETE FROM pack_group_items WHERE ingredient_id=?', g.id);
+        for (const g of all('SELECT DISTINCT ingredient_id AS id FROM product_packs')) if (!wanted.has(g.id)) run('DELETE FROM product_packs WHERE ingredient_id=?', g.id);
         log('إعدادات التغليف', `${on ? 'الصالة بكوباية داخلية' : 'الصالة بتخصم الكوباية'} — ${list().map((i) => i.name).join('، ')}`);
       })],
       // groups: [{ id, name, items: [{ id, qty, once }] }] واللي مش فيهم بيتمسح. products: { رقم المنتج: رقم المجموعة أو صفر }
@@ -166,7 +204,9 @@ module.exports = ({ db, all, get, run, log, fail, tx, money, moveStock, orderFul
         }
         for (const [productId, group] of Object.entries(products)) {
           if (!ids.has(String(group))) fail('مجموعة التغليف مش موجودة — حدّث الصفحة');
-          run('UPDATE products SET pack_group=? WHERE id=?', ids.get(String(group)), Number(productId));
+          // اختيار المجموعة من هنا بيلغي اللي متحدد في الوصفة
+          run('UPDATE products SET pack_group=?, pack_own=0 WHERE id=?', ids.get(String(group)), Number(productId));
+          run('DELETE FROM product_packs WHERE product_id=?', Number(productId));
         }
         log('التغليف التلقائي', [...names].join('، ') + (Object.keys(products).length ? ` — اتعدل ${Object.keys(products).length} منتج` : ''));
       })],

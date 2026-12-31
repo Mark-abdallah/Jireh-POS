@@ -235,3 +235,44 @@ test('the cashier sees each product ingredients before adding it, without cups, 
   api.call('saveSettings', { posParts: '0' });
   assert.equal(api.call('menu').showParts, false);
 });
+
+test('a recipe sets its own packaging for inside the cafe and for takeaway, and can go back to automatic', () => {
+  const { db, api, stock, open, pay } = setup();
+  db.exec("INSERT INTO ingredients (id, name, unit, unit_cost, stock) VALUES (4, 'كفر', 'قطعة', 1, 100), (5, 'كيس تغليف', 'قطعة', 1.5, 100)");
+  api.call('savePackRules', { groups: [{ id: 'n', name: 'مشروبات', items: [{ id: 3, qty: 1 }] }], products: { 1: 'n' } });
+  const used = () => [2, 3, 4, 5].map((id) => ({ 2: 100, 3: 50, 4: 100, 5: 100 })[id] - stock(id));
+  const rows = [{ ingredientId: 1, qty: 10 }];
+  const packs = { dine: [{ ingredientId: 4, qty: 1 }], away: [{ ingredientId: 2, qty: 1 }, { ingredientId: 4, qty: 2 }, { ingredientId: 5, qty: 1, once: true }] };
+  assert.throws(() => api.call('saveRecipe', { productId: 1, rows, packs: { dine: [{ ingredientId: 1, qty: 1 }] } }), /اختار التغليف/);
+  assert.throws(() => api.call('saveRecipe', { productId: 1, rows, packs: { away: [packs.dine[0], packs.dine[0]] } }), /مكرر/);
+  api.call('saveRecipe', { productId: 1, rows, packs });
+  // الكوب فاضل في الوصفة، فتكلفة المنتج في التسعير زي ما هي
+  assert.deepEqual(api.call('kitchenData').recipes.filter((r) => r.id === 1).map((r) => [r.ingredientId, r.qty]), [[1, 10], [2, 1]]);
+  assert.equal(pay(open('صالة', 1)).cost, 11);
+  assert.deepEqual(used(), [0, 0, 1, 0]);
+  // الترابيزة غيّرت رأيها: الكفر اتاخد خلاص، والباقي بيتقترح
+  const table = open('صالة', 1);
+  assert.deepEqual(api.call('packing', { orderId: table }).lines[0].packs.map((p) => p.id), [2, 5]);
+  pay(table);
+  const away = open('تيك أواي');
+  api.call('addItem', { orderId: away, productId: 1 });
+  pay(away, 100);
+  assert.deepEqual(used(), [2, 0, 6, 1]);
+  // صالة من غير كوباية داخلية: الخانة هي اللي بتمشي
+  api.call('savePacking', { inside: false, ids: [2, 3, 4, 5] });
+  pay(open('صالة', 1));
+  assert.deepEqual(used(), [2, 0, 7, 1]);
+  // حفظ المكونات لوحدها ميلمسش التغليف، والخانات الفاضية معناها من غير تغليف
+  api.call('saveRecipe', { productId: 1, rows: [...rows, { ingredientId: 2, qty: 1 }] });
+  assert.deepEqual(api.call('packingRecipes').own, [1]);
+  api.call('saveRecipe', { productId: 1, rows, packs: { dine: [], away: [] } });
+  pay(open('تيك أواي')); pay(open('صالة', 1));
+  assert.deepEqual(used(), [2, 0, 7, 1]);
+  // تلقائي من تاني
+  api.call('saveRecipe', { productId: 1, rows, packs: null });
+  assert.deepEqual(api.call('packingRecipes').own, []);
+  pay(open('تيك أواي'));
+  assert.deepEqual(used(), [2, 1, 7, 1]);
+  const id = api.call('createRecipe', { name: 'موكا', nameEn: 'Mocha', category: 'قهوة', price: 60, rows, packs });
+  assert.deepEqual(api.call('packingRecipes').own, [id]);
+});

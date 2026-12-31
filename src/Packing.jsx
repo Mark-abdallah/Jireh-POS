@@ -167,7 +167,7 @@ function PackRules({ data, reload }) {
             {[...sections].map(([name, list]) => { const every = list.every((p) => groupOf(p) === picking); return (
               <div key={name}>
                 <b>{name} <button type="button" onClick={() => flip(list, !every)}>{every ? 'شيل الكل' : 'اختار الكل'}</button></b>
-                {list.map((p) => { const other = groupOf(p) !== picking && groups.find((x) => x.id === groupOf(p)); return <label className="check" key={p.id}><input type="checkbox" checked={groupOf(p) === picking} onChange={(e) => flip([p], e.target.checked)} /> <span>{p.name}{other && <small> ({other.name})</small>}</span></label>; })}
+                {list.map((p) => { const other = groupOf(p) !== picking && groups.find((x) => x.id === groupOf(p)); return <label className="check" key={p.id}><input type="checkbox" checked={groupOf(p) === picking} onChange={(e) => flip([p], e.target.checked)} /> <span>{p.name}{p.own && moved[p.id] === undefined ? <small> (متحدد في وصفته)</small> : other && <small> ({other.name})</small>}</span></label>; })}
               </div>
             ); })}
           </div>
