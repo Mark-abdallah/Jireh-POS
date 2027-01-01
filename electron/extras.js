@@ -17,6 +17,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
   // التحلية اللي تتسجل على الصنف: فاضية لو هي الأساسية بتاعة الوصفة، أو الصنف ملوش اختيار تحلية
   const pickSweet = (product, id) => {
     const base = id ? sugarOf(product) : null;
+    if (base && base.id !== Number(id) && sweet.hiddenIn(sweet.kinds()(product)).has(Number(id))) fail('نوع التحلية ده مش متاح للمشروب ده — حدّث الصفحة');
     return !base || base.id === Number(id) ? null : get('SELECT id, name FROM ingredients WHERE id=? AND sweetener_dose > 0', Number(id)) || fail('التحلية مش موجودة');
   };
 
@@ -24,10 +25,17 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
   const sweet = require('./sweet')({ db, all, get, run, log, fail, tx });
   const pickSugar = (product, typeId, levelId) => {
     const line = levelId || typeId ? sugarOf(product) : null;
-    const level = levelId && line ? sweet.pick(levelId) : null;
+    const level = levelId && line ? sweet.pick(levelId, sweet.kinds()(product)) : null;
     // مشروب من غير تحلية في وصفته و«سادة»: هو كده أصلاً، فمفيش حاجة تتكتب على التيكت
     if (line?.added && (!level || level.none)) return { level: null, type: null };
     return { level, type: level?.none ? null : pickSweet(product, typeId) };
+  };
+
+  // اللبن اللي العميل اختاره. milk_choice=0: المنتج ده لبنه مبيتبدلش
+  const pickMilk = (product, id) => {
+    if (!id) return null;
+    if (product.milk_choice === 0) fail(`${product.name}: اللبن فيه مبيتغيرش — حدّث الصفحة`);
+    return get(`SELECT id, name FROM ingredients WHERE id=? AND ${MILK_WHERE}`, Number(id)) || fail('نوع اللبن مش موجود');
   };
 
   // مصدر الوصفات للتسعير: من الداتا مباشرة لصنف واحد، أو متحمّل مرة واحدة للمنيو كله
@@ -35,7 +43,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     line: lineOf,
     sweetLine,
     added: () => sweet.added(),
-    milk: (id) => get(`SELECT unit_cost FROM ingredients WHERE id=? AND ${MILK_WHERE}`, id),
+    milk: (id) => get(`SELECT unit_cost, milk_extra FROM ingredients WHERE id=? AND ${MILK_WHERE}`, id),
     sweet: (id) => get('SELECT unit_cost, sweetener_dose FROM ingredients WHERE id=? AND sweetener_dose > 0', id),
   };
   function loaded() {
@@ -43,7 +51,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     for (const l of all(`SELECT r.product_id, r.qty, i.* FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE ${BASE_WHERE} ORDER BY r.rowid`)) {
       if (!lines.has(l.product_id)) lines.set(l.product_id, l);
     }
-    const milks = new Map(all(`SELECT id, unit_cost FROM ingredients WHERE ${MILK_WHERE}`).map((m) => [m.id, m]));
+    const milks = new Map(all(`SELECT id, unit_cost, milk_extra FROM ingredients WHERE ${MILK_WHERE}`).map((m) => [m.id, m]));
     const sweets = new Map(all('SELECT id, unit_cost, sweetener_dose FROM ingredients WHERE sweetener_dose > 0').map((m) => [m.id, m]));
     const sugars = new Map();
     for (const l of all(`${SWEET_LINES} ${SWEET_FIRST}`)) if (!sugars.has(l.product_id)) sugars.set(l.product_id, l);
@@ -72,10 +80,12 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
 
   function basePriceFor(product, milkId, sweetenerId, from = live) {
     let extra = 0;
+    let fixed = 0; // زيادة اللبن اللي صاحب الكافيه كاتبها بإيده: زي ما هي من غير تقريب
     const milkLine = milkId && from.line(product.id);
     if (milkLine && Number(milkId) !== milkLine.id) {
       const milk = from.milk(milkId) || fail('نوع اللبن مش موجود');
-      extra += Math.max(0, milkLine.qty * (milk.unit_cost - milkLine.unit_cost) * 1.5);
+      if (milk.milk_extra !== null) fixed = milk.milk_extra;
+      else extra += Math.max(0, milkLine.qty * (milk.unit_cost - milkLine.unit_cost) * 1.5);
     }
     const sugarLine = sweetenerId && (from.sweetLine(product.id) || from.added());
     if (sugarLine && Number(sweetenerId) !== sugarLine.id) {
@@ -84,8 +94,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
       const qty = (sugarLine.qty / sugarLine.sweetener_dose) * sweet.sweetener_dose;
       extra += Math.max(0, (qty * sweet.unit_cost - sugarLine.qty * sugarLine.unit_cost) * 1.5);
     }
-    if (!extra) return product.price;
-    return Math.max(product.price, Math.round((product.price + extra) / 5) * 5);
+    return fixed + (extra ? Math.max(product.price, Math.round((product.price + extra) / 5) * 5) : product.price);
   }
 
   // الأسماء الإنجليزي: الجاهزة مع البرنامج، واللي المحاسب يكتبه بيغلب
@@ -103,10 +112,13 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     const price = (p, m, s) => risen(basePriceFor(p, m, s, from), p.category, rise);
     const plus = addons.forMenu(en);
     const chooses = sweet.chooser();
+    const kindOf = sweet.kinds();
+    const levels = sweet.options();
+    const allowed = Object.fromEntries(['', 'turkish'].map((k) => { const no = sweet.hiddenIn(k); return [k, sweeteners.filter((s) => !no.has(s.id)).map((s) => s.id)]; }));
     const flat = all('SELECT * FROM products WHERE active=1 ORDER BY ' + MENU_ORDER).map((p) => {
-      const hasMilk = !!from.line(p.id);
+      const hasMilk = !!from.line(p.id) && p.milk_choice !== 0;
       const base = chooses(p) ? from.sweetLine(p.id) || from.added() : null;
-      const sugar = base ? { id: base.id, name: base.name, nameEn: en[base.name] || '', ...(base.added && { added: true }) } : null;
+      const sugar = base ? { id: base.id, name: base.name, nameEn: en[base.name] || '', ...(base.added && { added: true }), kind: kindOf(p), types: allowed[kindOf(p)] } : null;
       // صفحة الزبون القديمة بتعرض السكر البني على إنه الأساسي، فمتظهرلهاش غير لما يكون هو فعلاً
       const hasSugar = sugar?.name === BASE_SUGAR && !sugar.added;
       // سعر كل تركيبة لبن وتحلية، المفتاح "لبن-تحلية" و0 معناها الأساسي
@@ -118,7 +130,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
       }
       return { ...p, name_en: en[p.name] || '', hasMilk, hasSugar, sweet: sugar, prices, shown: p.price ? price(p, 0, 0) : 0, addons: plus.of(p) };
     });
-    return { flat, products: sizes.nest(flat, en), addons: plus.list, milks, baseMilk: main ? { name: main.name, nameEn: en[main.name] || '' } : null, sweeteners, levels: sweet.options(), rise: rise.length ? { since: rise.map((r) => r.since || '').sort().at(-1) } : null };
+    return { flat, products: sizes.nest(flat, en), addons: plus.list, milks, baseMilk: main ? { name: main.name, nameEn: en[main.name] || '' } : null, sweeteners, levels: levels.filter((l) => !l.kind), turkish: levels.filter((l) => l.kind), rise: rise.length ? { since: rise.map((r) => r.since || '').sort().at(-1) } : null };
   }
 
   // المطبخ بيقرا 18 جرام أسهل من 0.018 كيلو
@@ -170,7 +182,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
   function guestMenu({ table, key, lang, v }) {
     checkTable(table, key);
     noteLang(table, lang);
-    const { flat, products, addons: plus, milks, baseMilk, sweeteners, levels } = menuData();
+    const { flat, products, addons: plus, milks, baseMilk, sweeteners, levels, turkish } = menuData();
     const en = names();
     const order = openTable(table);
     const { parts, of, milkBase } = guestParts.forGuest(flat);
@@ -181,6 +193,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
       parts,
       milkBase,
       levels,
+      turkish,
       baseMilk,
       milks: milks.map((m) => ({ ...m, nameEn: en[m.name] || '' })),
       sweeteners: sweeteners.map((s) => ({ ...s, nameEn: en[s.name] || '' })),
@@ -203,7 +216,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
       if (!product || !(product.price > 0)) fail('في صنف مش متاح');
       const qty = Number(line.qty);
       if (!Number.isInteger(qty) || qty < 1 || qty > 10) fail('الكمية من 1 لـ 10');
-      const swap = line.milkId ? get(`SELECT id, name FROM ingredients WHERE id=? AND ${MILK_WHERE}`, Number(line.milkId)) : null;
+      const swap = pickMilk(product, line.milkId);
       const { type: sugar, level } = pickSugar(product, line.sweetenerId, line.sweetLevel);
       return { productId: product.id, name: product.name, milkId: swap?.id ?? null, sweetenerId: sugar?.id ?? null, sweetLevel: level?.id ?? null, qty,
         options: [sizes.label(product), swap?.name, level?.name, sugar?.name].filter(Boolean).join('، '), note: String(line.note || '').slice(0, 100) || null, price: priceFor(product, swap?.id, sugar?.id), addons: addons.pick(product, line.addons) };
@@ -331,6 +344,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     MILK_WHERE,
     milk,
     pickSugar,
+    pickMilk,
     sweet,
     partsHandlers: guestParts.handlers,
     staffMenu: () => {

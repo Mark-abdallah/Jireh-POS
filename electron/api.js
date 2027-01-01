@@ -675,11 +675,12 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       log(o.type === 'تيك أواي' ? 'إلغاء تيك أواي فاضي' : 'قفل ترابيزة فاضية', `أوردر ${orderId}${o.table_no ? ` (ترابيزة ${o.table_no})` : ''}`);
     })],
     // addons: [{ id, n }] الإضافات اللي مع الصنف، وكل واحدة بتتسجل سطر لوحدها تحته
-    addItem: ['waiter', ({ orderId, productId, milkId, sweetenerId: wanted, sweetLevel, note, addons: plus }) => tx(db, () => {
+    addItem: ['waiter', ({ orderId, productId, milkId: milkWanted, sweetenerId: wanted, sweetLevel, note, addons: plus }) => tx(db, () => {
       openOrder(orderId);
       const p = get('SELECT * FROM products WHERE id=?', productId);
       if (!p || !(p.active || addons.open(p.id))) fail('المنتج مش موجود');
       if (!(p.price > 0)) fail(`"${p.name}" ملوش سعر — المدير يحط السعر من الإعدادات`);
+      const milkId = extras.pickMilk(p, milkWanted)?.id ?? null;
       const sugar = extras.pickSugar(p, wanted, sweetLevel);
       const sweetenerId = sugar.type?.id ?? null;
       const level = sugar.level?.id ?? null;

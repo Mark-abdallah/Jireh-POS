@@ -112,7 +112,7 @@ test('a guest order carries the level to the cashier, the kitchen and the stock'
   const { table, key } = api.call('tableKeys')[0];
   const menu = api.public.guestMenu({ table, key });
   const sweet = menu.levels.find((l) => l.name === 'زيادة');
-  assert.deepEqual(Object.keys(sweet).sort(), ['base', 'id', 'name', 'nameEn', 'none']);
+  assert.deepEqual(Object.keys(sweet).sort(), ['base', 'id', 'kind', 'name', 'nameEn', 'none']);
   api.public.guestRequest({ table, key, items: [{ productId: 2, qty: 2, sweetLevel: sweet.id }] });
   for (const r of api.call('guestRequests')) api.call('decideGuest', { id: r.id, ok: true });
   const row = db.prepare('SELECT options, sweet_level, order_id, qty FROM order_items WHERE product_id=2').get();
@@ -150,4 +150,56 @@ test('every drink offers the sweetness, a plain recipe stays as it is until a le
   assert.equal(api.call('menuLayout').products.find((p) => p.id === 11).sweetened, true);
   api.call('saveProduct', api.call('menuLayout').products.find((p) => p.id === 11));
   assert.ok(product(11).sweet); // حفظ المنتج مبيضيعش الاختيار
+});
+
+test('Turkish coffee has its own levels, amounts and sweeteners; every other drink keeps the general ones', () => {
+  const { db, api, sell, product } = setup();
+  db.exec(`INSERT INTO ingredients (id, name, unit, unit_cost, stock) VALUES (20, 'بن تركي وسط', 'جرام', 1, 1000), (21, 'لبن كامل الدسم', 'مل', 1, 1000);
+    INSERT INTO products (id, name, category, price) VALUES (20, 'قهوة تركي وسط', 'قهوة', 40), (21, 'قهوة دبل وسط', 'قهوة', 60), (22, 'قهوة فرنساوي', 'قهوة', 70);
+    INSERT INTO recipes VALUES (20, 20, 10), (20, 1, 7.5), (21, 20, 15), (21, 1, 7.5), (22, 20, 10), (22, 21, 100), (22, 1, 7.5)`);
+  const menu = api.call('menu');
+  assert.deepEqual(menu.turkish.map((l) => l.name), ['سادة', 'ع الريحة', 'مظبوط', 'زيادة']);
+  assert.deepEqual([20, 21, 22, 1].map((id) => product(id).sweet.kind), ['turkish', 'turkish', '', '']);
+  const of = (list, name) => list.find((l) => l.name === name).id;
+  const sugar = (item) => item.ticket.find((g) => g.name === 'سكر بني')?.qty;
+  assert.equal(sugar(sell({ productId: 20, sweetLevel: of(menu.turkish, 'ع الريحة') })), 5);
+  // شاشة قديمة بتبعت درجة النظام التاني: بنفس الاسم، أو الأساسية
+  assert.equal(sell({ productId: 20, sweetLevel: of(menu.levels, 'زيادة') }).sweet_level, of(menu.turkish, 'زيادة'));
+  assert.equal(sell({ productId: 20, sweetLevel: of(menu.levels, 'فوق الزيادة') }).sweet_level, of(menu.turkish, 'مظبوط'));
+
+  const d = api.call('sweetness');
+  const save = (more) => api.call('saveSweetness', { levels: d.levels, turkish: d.turkish, types: d.types.map((t) => t.id), ...more });
+  const turkish = d.turkish.map((l) => (l.name === 'مظبوط' ? { ...l, qty: { ...l.qty, 1: 6 } } : l)).concat({ name: 'سكر زيادة خالص', qty: { 1: 30 } });
+  save({ turkish, turkishHidden: [2], kinds: { 21: false, 1: true } });
+  assert.deepEqual([20, 21, 1].map((id) => product(id).sweet.kind), ['turkish', '', 'turkish']);
+  assert.equal(sugar(sell({ productId: 20, sweetLevel: of(api.call('menu').turkish, 'مظبوط') })), 6);
+  assert.equal(sugar(sell({ productId: 22, sweetLevel: of(menu.levels, 'مظبوط') })), 10); // الباقي متأثرش
+  assert.ok(!product(20).sweet.types.includes(2) && product(22).sweet.types.includes(2));
+  assert.throws(() => sell({ productId: 20, sweetLevel: of(menu.turkish, 'مظبوط'), sweetenerId: 2 }), /مش متاح/);
+  assert.equal(api.call('menu').levels.length, menu.levels.length);
+  // حفظ من شاشة قديمة مبتعرفش التركي مبيمسحوش
+  api.call('saveSweetness', { levels: d.levels, types: d.types.map((t) => t.id) });
+  assert.equal(api.call('menu').turkish.length, 5);
+  assert.throws(() => save({ turkish: d.turkish.filter((l) => !l.base) }), /أساسية/);
+});
+
+test('the owner sets how much each milk adds to the price, and which products can change their milk', () => {
+  const { db, api, sell, product } = setup();
+  db.exec(`INSERT INTO ingredients (id, name, unit, unit_cost, stock) VALUES (30, 'لبن كامل الدسم', 'مل', 0.05, 9000), (31, 'لبن لوز', 'مل', 0.12, 9000), (32, 'لبن شوفان', 'مل', 0.2, 9000);
+    INSERT INTO products (id, name, category, price) VALUES (30, 'لاتيه', 'قهوة', 100), (31, 'كابتشينو', 'قهوة', 90); INSERT INTO recipes VALUES (30, 30, 200), (31, 30, 200)`);
+  const price = (id, milk) => product(id).prices[`${milk}-0`];
+  assert.equal(price(30, 31), 120); // تلقائي: 200 × 0.07 × 1.5 = 21 لأقرب 5
+  const m = api.call('milkTypes');
+  const types = m.types.map((id) => ({ id, nameEn: '', extra: { 31: 17, 32: 0 }[id] ?? '' }));
+  api.call('saveMilkTypes', { base: 30, types, choice: { 31: false } });
+  assert.deepEqual([price(30, 0), price(30, 31), price(30, 32)], [100, 117, 100]);
+  const item = sell({ productId: 30, milkId: 31 });
+  assert.deepEqual([item.price, item.options], [117, 'لبن لوز']);
+  assert.equal(product(31).hasMilk, false);
+  assert.throws(() => sell({ productId: 31, milkId: 31 }), /مبيتغيرش/);
+  api.call('saveMilkTypes', { base: 30, types: types.map(({ id }) => ({ id, nameEn: '' })) }); // نسخة قديمة مبتمسحش السعر
+  assert.equal(price(30, 31), 117);
+  assert.throws(() => api.call('saveMilkTypes', { base: 30, types: [{ id: 30 }, { id: 31, extra: -5 }] }), /راجع/);
+  api.call('saveMilkTypes', { base: 30, types: [{ id: 30 }, { id: 31, extra: '' }], choice: { 31: true } });
+  assert.deepEqual([price(30, 31), price(31, 31)], [120, 110]);
 });

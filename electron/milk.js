@@ -22,11 +22,14 @@ module.exports = ({ db, all, get, run, log, fail, tx, names }) => {
         const main = base();
         const kinds = all(`SELECT id FROM ingredients WHERE ${MILK_WHERE}`).map((m) => m.id);
         return { base: main?.id ?? null, types: main && !kinds.includes(main.id) ? [main.id, ...kinds] : kinds,
-          ingredients: all('SELECT id, name, unit, unit_cost, (SELECT COUNT(DISTINCT product_id) FROM recipes WHERE ingredient_id=ingredients.id) AS used FROM ingredients WHERE gone=0 ORDER BY name').map((i) => ({ ...i, nameEn: en[i.name] || '' })) };
+          products: all(`SELECT id, name, category, milk_choice FROM products WHERE id IN (SELECT r.product_id FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE ${BASE_WHERE}) ORDER BY ` + require('./menu').MENU_ORDER)
+            .map((p) => ({ id: p.id, name: p.name, category: p.category, choice: p.milk_choice !== 0 })),
+          ingredients: all('SELECT id, name, unit, unit_cost, milk_extra AS extra, (SELECT COUNT(DISTINCT product_id) FROM recipes WHERE ingredient_id=ingredients.id) AS used FROM ingredients WHERE gone=0 ORDER BY name').map((i) => ({ ...i, nameEn: en[i.name] || '' })) };
       }],
-      // types: [{ id, nameEn }]، وbase واحد منهم
-      saveMilkTypes: ['accountant', ({ base: main, types = [] }) => tx(db, () => {
-        const list = types.map((t) => ({ ...(get('SELECT id, name, unit FROM ingredients WHERE id=?', Number(t.id)) || fail('الخامة مش موجودة')), nameEn: String(t.nameEn || '').trim().slice(0, 60) }));
+      // types: [{ id, nameEn, extra }]، وbase واحد منهم. extra: زيادة ثابتة على سعر المشروب، والفاضي = بتتحسب من فرق التكلفة
+      // choice: { رقم المنتج: العميل يبدّل لبنه ولا لأ }
+      saveMilkTypes: ['accountant', ({ base: main, types = [], choice = {} }) => tx(db, () => {
+        const list = types.map((t) => ({ ...(get('SELECT id, name, unit FROM ingredients WHERE id=?', Number(t.id)) || fail('الخامة مش موجودة')), nameEn: String(t.nameEn || '').trim().slice(0, 60), extra: t.extra }));
         const first = list.find((i) => i.id === Number(main));
         if (list.length && !first) fail('اختار اللبن الأساسي اللي مكتوب في الوصفات');
         const other = list.find((i) => scale(i.unit) !== scale(first.unit));
@@ -36,9 +39,15 @@ module.exports = ({ db, all, get, run, log, fail, tx, names }) => {
         for (const { id } of all(`SELECT id FROM ingredients WHERE ${MILK_WHERE} OR ${BASE_WHERE}`)) if (!picked.has(id)) run('UPDATE ingredients SET milk=0 WHERE id=?', id);
         for (const i of list) {
           run('UPDATE ingredients SET milk=? WHERE id=?', i.id === first.id ? 2 : 1, i.id);
+          if (i.extra !== undefined) {
+            const auto = i.extra === null || i.extra === '' || i.id === first.id;
+            if (!auto && !(Number(i.extra) >= 0 && Number(i.extra) <= 100000)) fail(`راجع زيادة سعر ${i.name}`);
+            run('UPDATE ingredients SET milk_extra=? WHERE id=?', auto ? null : Number(i.extra), i.id);
+          }
           if (i.nameEn !== (en[i.name] || '')) run('UPDATE ingredients SET guest_name_en=? WHERE id=?', i.nameEn, i.id);
         }
-        log('أنواع اللبن', list.length ? `الأساسي ${first.name}، ومعاه: ${list.filter((i) => i !== first).map((i) => i.name).join('، ') || '—'}` : 'من غير اختيار لبن');
+        for (const [id, on] of Object.entries(choice)) run('UPDATE products SET milk_choice=? WHERE id=?', on ? 1 : 0, Number(id));
+        log('أنواع اللبن', list.length ? `الأساسي ${first.name}، ومعاه: ${list.filter((i) => i !== first).map((i) => `${i.name}${i.extra === undefined || i.extra === null || i.extra === '' ? '' : ` +${Number(i.extra)}`}`).join('، ') || '—'}` : 'من غير اختيار لبن');
       })],
     },
   };

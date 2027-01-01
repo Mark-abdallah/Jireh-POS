@@ -67,8 +67,8 @@ module.exports = ({ db, all, get, run, log, fail, tx, amountOf, isPack, isAddon,
   // حجم جديد: نسخة من الأساسي، والمكونات بتتضرب في النسبة والتغليف زي ما هو
   function create(lead, row, name, nameEn, factor) {
     nameFree(name, 0);
-    const id = Number(run('INSERT INTO products (name, name_en, category, price, active, sweet_choice, pack_group, pack_own, size_of) VALUES (?,?,?,?,1,?,?,?,?)',
-      name, nameEn, lead.category, row.price, lead.sweet_choice, lead.pack_group, lead.pack_own, lead.id).lastInsertRowid);
+    const id = Number(run('INSERT INTO products (name, name_en, category, price, active, sweet_choice, sweet_kind, milk_choice, pack_group, pack_own, size_of) VALUES (?,?,?,?,1,?,?,?,?,?,?)',
+      name, nameEn, lead.category, row.price, lead.sweet_choice, lead.sweet_kind, lead.milk_choice, lead.pack_group, lead.pack_own, lead.id).lastInsertRowid);
     for (const r of all('SELECT r.qty, i.* FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=? ORDER BY r.rowid', lead.id)) {
       run('INSERT INTO recipes VALUES (?,?,?)', id, r.id, isPack(r) ? r.qty : Math.round(r.qty * factor * 10000) / 10000);
     }

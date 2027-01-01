@@ -8,6 +8,7 @@ import { Modal, Field, PayProof, call, can, fmt, useUi, matches, same } from '..
 import { lang } from '../i18n';
 import WasteForm from './Waste';
 import EventsForm from './Events';
+import { levelsOf, sweetsOf } from '../sweet';
 
 // هالك من الأوردر: مين الموظف، كام واحد، ويتعمل تاني ولا يتشال من الحساب
 function WasteItemModal({ item, onDone, onClose }) {
@@ -49,13 +50,17 @@ function OptionsModal({ product: card, menu, onAdd, onClose }) {
   const [milk, setMilk] = useState(null);
   const milkId = product.hasMilk ? milk : null;
   const [sweetener, setSweetener] = useState(null);
-  const sweetenerId = product.sweet ? sweetener : null;
-  const [picked, setLevel] = useState(undefined);
+  const sweets = product.sweet ? sweetsOf(product, menu) : [];
+  const sweetenerId = sweets.some((s) => s.id === sweetener) ? sweetener : null;
+  const [pickedLevel, setLevel] = useState(undefined);
+  // القهوة التركي ليها درجاتها، وكل نظام ليه أنواع التحلية المتاحة فيه
+  const levels = levelsOf(product, menu);
+  const picked = levels.some((l) => l.id === pickedLevel) ? pickedLevel : undefined;
   // مشروب وصفته من غير تحلية بيبدأ سادة، والباقي مظبوط
-  const level = product.sweet ? picked ?? menu.levels?.find((l) => (product.sweet.added ? l.none : l.base))?.id ?? null : null;
+  const level = product.sweet ? picked ?? levels.find((l) => (product.sweet.added ? l.none : l.base))?.id ?? null : null;
   const plus = addonsOf(product, menu);
   const [more, setMore] = useState({});
-  const none = menu.levels?.find((l) => l.id === level)?.none;
+  const none = levels.find((l) => l.id === level)?.none;
   const sweet = none || (product.sweet?.added && !level) ? null : sweetenerId; // السادة ملهاش نوع ولا فرق سعر
   const [note, setNote] = useState('');
   // اللبن أو التحلية اللي اختارهم بيتبدلوا في المكونات
@@ -78,13 +83,13 @@ function OptionsModal({ product: card, menu, onAdd, onClose }) {
       )}
       <div className="parts-box"><h3>المكونات</h3><p>{parts.length ? parts.map((x) => (lang === 'en' && x.nameEn) || x.name).join(lang === 'en' ? ', ' : '، ') : 'لسه مفيش مكونات مكتوبة في وصفته'}</p></div>
       {product.hasMilk && chips('اللبن', [{ id: null, name: menu.baseMilk?.name || 'كامل الدسم' }, ...menu.milks], milkId, setMilk)}
-      {product.sweet && !!menu.levels?.length && (
+      {product.sweet && !!levels.length && (
         <div>
           <h3>درجة التحلية</h3>
-          <div className="chips">{menu.levels.map((l) => <button key={l.id} className={level === l.id ? 'on' : ''} aria-pressed={level === l.id} onClick={() => setLevel(l.id)}>{lang === 'en' && l.nameEn ? <span data-keep="1">{l.nameEn}</span> : l.name}</button>)}</div>
+          <div className="chips">{levels.map((l) => <button key={l.id} className={level === l.id ? 'on' : ''} aria-pressed={level === l.id} onClick={() => setLevel(l.id)}>{lang === 'en' && l.nameEn ? <span data-keep="1">{l.nameEn}</span> : l.name}</button>)}</div>
         </div>
       )}
-      {product.sweet && !none && menu.sweeteners.length > 1 && chips('نوع التحلية', [{ id: null, name: product.sweet.name }, ...menu.sweeteners.filter((s) => s.id !== product.sweet.id)], sweetenerId, setSweetener)}
+      {product.sweet && !none && sweets.length > 0 && chips('نوع التحلية', [{ id: null, name: product.sweet.name }, ...sweets], sweetenerId, setSweetener)}
       {!!plus.length && <div><h3>إضافات</h3><AddonPicker list={plus} value={more} onChange={setMore} name={(a) => (lang === 'en' && a.nameEn ? <span data-keep="1">{a.nameEn}</span> : short(a.name))} /></div>}
       <Field label="ملاحظة للمطبخ" value={note} onChange={(e) => setNote(e.target.value)} />
       <button className="primary big" autoFocus onClick={() => onAdd(product.id, { milkId, sweetenerId: sweet, sweetLevel: level, note: note.trim() || null, addons: pickedAddons(more) })}>{`اطلب — ${fmt(priceOf(milkId, sweet) + addonsPrice(plus, more))} ج`}</button>

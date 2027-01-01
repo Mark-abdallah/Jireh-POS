@@ -6,6 +6,7 @@ import { opened } from '../hello';
 import { ask } from './api';
 import Review from './Review';
 import { AddonPicker, addonsOf, addonsPrice, picked, short } from '../Addons';
+import { levelsOf, sweetsOf } from '../sweet';
 
 // كل نص عربي وتحته الإنجليزي علشان الزبون
 // الزبون اختار إنجليزي: الإنجليزي لوحده من غير تكرار
@@ -137,12 +138,12 @@ export default function Guest({ table, tableKey }) {
   const milks = [{ id: null, name: menu.baseMilk?.name || 'كامل الدسم', nameEn: menu.baseMilk ? menu.baseMilk.nameEn : 'Full-fat' }, ...menu.milks];
   // الأول تحلية الوصفة نفسها. نسخة الكافيه القديمة بتبعت hasSugar بس
   const sweetOf = (p) => p.sweet || (p.hasSugar ? { name: 'سكر بني', nameEn: 'Brown sugar' } : null);
-  const sweetsFor = (p) => { const base = sweetOf(p); return base ? [{ ...base, id: null }, ...menu.sweeteners.filter((s) => s.name !== base.name)] : []; };
+  const sweetsFor = (p) => { const base = sweetOf(p); return base ? [{ ...base, id: null }, ...sweetsOf({ sweet: base }, menu)] : []; };
   // درجات التحلية (سادة، مظبوط…). نسخة الكافيه القديمة مبتبعتهاش
-  const levelsFor = (p) => (p.sweet && menu.levels) || [];
-  const plain = (id) => !!menu.levels?.find((l) => l.id === id)?.none;
+  const levelsFor = (p) => (p.sweet ? levelsOf(p, menu) : []);
+  const plain = (id) => !![...(menu.levels || []), ...(menu.turkish || [])].find((l) => l.id === id)?.none;
   // منتج بأحجام: بيفتح على أول حجم، وكل حجم منتج بسعره ومكوناته
-  const baseOf = (p) => (menu.levels || []).find((l) => (p.sweet?.added ? l.none : l.base))?.id ?? null; // مشروب وصفته من غير تحلية بيبدأ سادة
+  const baseOf = (p) => levelsFor(p).find((l) => (p.sweet?.added ? l.none : l.base))?.id ?? null; // مشروب وصفته من غير تحلية بيبدأ سادة
   const start = (p) => ({ card: p, product: p.sizes?.[0] || p, milkId: null, sweetenerId: null, sweetLevel: baseOf(p.sizes?.[0] || p), note: '', qty: 1, more: {} });
   const clean = ({ product: p, milkId, sweetenerId, sweetLevel }) => ({ milkId: p.hasMilk ? milkId : null, sweetenerId: sweetsFor(p).length ? sweetenerId : null, sweetLevel: levelsFor(p).length ? sweetLevel : null });
   const chooseLevel = (id) => setPicking({ ...picking, sweetLevel: id, sweetenerId: plain(id) ? null : picking.sweetenerId });
@@ -238,7 +239,7 @@ export default function Guest({ table, tableKey }) {
           {!!levelsFor(picking.product).length && (
             <>
               <h3>درجة التحلية / Sweetness</h3>
-              <div className="chips">{menu.levels.map((l) => <button key={l.id} className={picking.sweetLevel === l.id ? 'on' : ''} onClick={() => chooseLevel(l.id)}><Bi ar={l.name} en={l.nameEn} /></button>)}</div>
+              <div className="chips">{levelsFor(picking.product).map((l) => <button key={l.id} className={picking.sweetLevel === l.id ? 'on' : ''} onClick={() => chooseLevel(l.id)}><Bi ar={l.name} en={l.nameEn} /></button>)}</div>
             </>
           )}
           {!plain(picking.sweetLevel) && sweetsFor(picking.product).length > 1 && (
