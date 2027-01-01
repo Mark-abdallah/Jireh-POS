@@ -342,7 +342,7 @@ const needRemote = () => { if (mode !== 'main') refuse('الشاشة دي من �
 const makeSure = (url) => readCode(makeCode({ relay: url, id: '0'.repeat(32), secret: '0'.repeat(64) }));
 const hasLocal = () => fs.existsSync(path.join(app.getPath('userData'), 'jireh.db'));
 // محتاجة جهاز الكافيه نفسه (ملف الداتا أو شبكته)
-const CAFE_ONLY = new Set(['network', 'photoQr', 'qrCodes', 'openQr', 'printQr', 'importSheet', 'backup', 'backups', 'dailyCopyInfo', 'checkBackup', 'dropBackup', 'restoreBackup']);
+const CAFE_ONLY = new Set(['network', 'photoQr', 'qrCodes', 'openQr', 'printQr', 'importSheet', 'backup', 'backups', 'dailyCopyInfo', 'checkBackup', 'dropBackup', 'restoreBackup', 'salesToClear', 'clearSales']);
 const ON_CAFE_PRINTER = new Set(['kitchen', 'void', 'remake']);
 
 // الاسترجاع بيغيّر كل حاجة: لصاحب البيزنس أو المبرمج، أو المحاسب لو مفيش حد منهم
@@ -356,6 +356,13 @@ const canRestore = () => {
   requireUser('settings');
   if (!mayRestore()) refuse('استرجاع النسخ لصاحب البيزنس أو المبرمج بس');
   return api.currentUser();
+};
+
+// مسح البيع: للأدمن بس، أو صاحب البيزنس لو البرنامج مفيهوش أدمن
+const canClear = () => {
+  requireUser('settings');
+  const { role } = api.currentUser();
+  if (role !== 'programmer' && !(role === 'owner' && !db.prepare("SELECT 1 FROM users WHERE role='programmer' AND active=1").get())) refuse('مسح عمليات البيع للأدمن بس');
 };
 
 // كل ورق غير تيكت المطبخ. call: بصلاحيات اللي طلب الطباعة، من الجهاز أو من موبايله
@@ -585,6 +592,21 @@ const native = {
     restore.stage({ db, dir: app.getPath('userData'), by: by.name, role: by.role, at: `${localDate()} ${now.toTimeString().slice(0, 8)}`, name: ready });
     ready = null;
     await begin('main');
+  },
+  salesToClear() {
+    canClear();
+    return require('./clear-sales')(db).summary();
+  },
+  // النسخة الأول: لو متاخدتش مفيش حاجة بتتمسح
+  async clearSales({ word }) {
+    canClear();
+    if (word !== 'امسح') refuse('اكتب كلمة امسح للتأكيد');
+    const name = `before-clear-${Date.now()}.db`;
+    await backups.toFile(liveFile(), path.join(app.getPath('userData'), 'backups', name));
+    canClear(); // المستخدم ممكن يكون خرج والنسخة بتتاخد
+    const was = require('./clear-sales')(db).clear();
+    api.log('مسح عمليات البيع', `${was.orders} أوردر (${was.paid} مدفوع بإجمالي ${was.total}، ${was.cancelled} ملغي) من ${String(was.from).slice(0, 10)} لـ ${String(was.to).slice(0, 10)} — النسخة قبل المسح: ${name}`);
+    return { orders: was.orders, backup: name };
   },
   async backup() {
     requireUser('settings');

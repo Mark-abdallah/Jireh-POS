@@ -7,6 +7,7 @@ import DeleteIngredient from '../DeleteIngredient';
 import MenuOrder from '../MenuOrder';
 import Sweetness from './Sweetness';
 import MilkTypes from './MilkTypes';
+import ClearSales from './ClearSales';
 import PayMethods from './PayMethods';
 import AddonSetup from './AddonSetup';
 import SizesModal from '../Sizes';
@@ -286,7 +287,7 @@ function DailyCopy() {
 }
 
 function Data() {
-  const { run, toast } = useUi();
+  const { run, toast, user } = useUi();
   const [result, setResult] = useState(null);
   return (
     <div className="card narrow">
@@ -300,6 +301,7 @@ function Data() {
       <button onClick={() => run(async () => { if (await call('backup')) toast('اتحفظت النسخة'); })}>حفظ نسخة الآن</button>
       <DailyCopy />
       <Restore />
+      {user.admin && <ClearSales />}
     </div>
   );
 }
