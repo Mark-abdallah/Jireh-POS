@@ -658,6 +658,8 @@ ipcMain.handle('api', async (_event, name, args) => {
 function deviceAlerts() {
   if (!api.can('settings')) return [];
   const list = [];
+  const { available, latest } = update.info();
+  if (available) list.push({ key: `update-${latest}`, text: `⬆️ في نسخة جديدة من البرنامج: ${latest} — دوس هنا علشان تحدّث`, go: ['settings', 'تحديث البرنامج'] });
   if (licensed?.expires && license.daysLeft(licensed.expires) <= 10) list.push(licenseAlert());
   if (mode === 'main' && copy.error && Date.now() - copy.failing > 30 * 60 * 1000) list.push({ key: `drive-${localDate()}`, text: `نسخة Google Drive واقفة: ${copy.error}`, go: ['settings', 'الدخول من بعيد'] });
   return list;
@@ -770,6 +772,9 @@ async function launch() {
   if (first === 'remote' && !store.open(saved.code)) first = 'new';
   await begin(first, { quiet: true });
   setInterval(dailyCopy, 60 * 1000);
+  // نسخة جديدة؟ بعد الفتح بنص دقيقة وكل ساعة. بيظهر تنبيه في الجرس بس، ومفيش حاجة بتنزل لوحدها
+  setTimeout(update.quietCheck, 30 * 1000);
+  setInterval(update.quietCheck, 60 * 60 * 1000);
   setTimeout(confirmLicense, 45 * 1000);
 }
 const page = (search) => win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), search ? { search } : undefined);

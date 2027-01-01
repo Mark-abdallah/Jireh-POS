@@ -37,14 +37,19 @@ module.exports = ({ version, installed, refuse, prepare, load = () => require('e
       throw e;
     }
   };
+  let checking = null; // لو البرنامج بيدوّر لوحده وحد فتح الصفحة، الاتنين بياخدوا نفس الرد
+  const look = () => during('check', async () => {
+    const found = await get().checkForUpdates();
+    latest = found?.isUpdateAvailable ? { version: found.updateInfo.version, size: found.updateInfo.files?.[0]?.size || 0 } : { version, size: 0 };
+    busy = null;
+    return info();
+  });
+  const check = () => (checking ||= look().finally(() => { checking = null; }));
   return {
     info,
-    check: () => during('check', async () => {
-      const found = await get().checkForUpdates();
-      latest = found?.isUpdateAvailable ? { version: found.updateInfo.version, size: found.updateInfo.files?.[0]?.size || 0 } : { version, size: 0 };
-      busy = null;
-      return info();
-    }),
+    check,
+    // لوحده في الخلفية: من غير نت أو والتحديث شغال بيسكت، ويجرب المرة الجاية
+    quietCheck: async () => { if (installed && !busy) await check().catch(() => {}); },
     install: () => during('download', async () => {
       if (!info().available) refuse('انت على آخر نسخة');
       percent = 0;

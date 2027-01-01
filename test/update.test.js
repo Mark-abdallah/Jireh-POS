@@ -46,3 +46,18 @@ test('update: already on the latest, no internet, a damaged file and a failed ba
   const dev = createUpdate({ version: '1.0.1', installed: false, refuse, load: () => fake(), prepare: async () => {} });
   await assert.rejects(dev.check(), /المتسطب بس/);
 });
+
+test('update: the background look finds the new version quietly, and an open page shares its answer', async () => {
+  let looks = 0;
+  let offline = true;
+  const u = fake({ async checkForUpdates() { looks += 1; if (offline) throw new Error('net::ERR_INTERNET_DISCONNECTED'); return { isUpdateAvailable: true, updateInfo: { version: '1.0.2', files: [] } }; } });
+  const update = createUpdate({ version: '1.0.1', installed: true, refuse, load: () => u, prepare: async () => {} });
+  await update.quietCheck(); // من غير نت: ولا رسالة ولا وقفة
+  assert.deepEqual([update.info().available, update.info().busy], [false, null]);
+  offline = false;
+  const [, page] = await Promise.all([update.quietCheck(), update.check()]);
+  assert.deepEqual([page.available, page.latest, looks], [true, '1.0.2', 2]);
+  assert.equal(u.steps.length, 0);
+  const dev = createUpdate({ version: '1.0.1', installed: false, refuse, load: () => { throw new Error('x'); }, prepare: async () => {} });
+  await dev.quietCheck();
+});

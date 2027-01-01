@@ -7,7 +7,7 @@ export default function Update() {
   const [state, setState] = useState(null);
   const [checked, setChecked] = useState(false);
   const check = () => run(async () => { setChecked(false); setState((s) => ({ ...s, busy: 'check' })); try { setState(await call('checkUpdate')); setChecked(true); } catch (e) { setState(await call('updateInfo')); throw e; } });
-  useEffect(() => { run(async () => { const s = await call('updateInfo'); setState(s); if (s.installed && !s.busy) check(); }); }, []);
+  useEffect(() => { run(async () => { const s = await call('updateInfo'); setState(s); if (s.installed && (!s.busy || s.busy === 'check')) check(); }); }, []);
   // نسبة التنزيل
   const going = state?.busy === 'download';
   useEffect(() => {
