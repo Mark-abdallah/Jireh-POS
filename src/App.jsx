@@ -167,15 +167,9 @@ const TABS = [
 ];
 const visible = (tab, user) => (tab.owner ? (user?.admin ?? ['owner', 'programmer'].includes(user?.role)) : can(user, tab.feature) || (!!tab.also && can(user, tab.also)));
 // الإيجارات لمين يقدر يصرف بس
-// الجهاز البعيد مبيظهرش له اللي بيتعمل من جهاز الكافيه نفسه بس
-const CAFE_ONLY = ['الموبايل والتابلت', 'أكواد QR', 'الدخول من بعيد', 'البيانات'];
 // صفحات جوه شاشة بتتبع صلاحية تانية غير صلاحية الشاشة
 const SUB_FEATURE = { payroll: { 'الإيجارات': 'payroll_pay' }, recipes: { 'الأسعار والمكسب': 'recipes', 'أسعار الخامات': 'inventory', 'الجرد': 'inventory', 'هالك أخطاء': 'waste', 'هالك وتواريخ صلاحية': 'waste' } };
-// الترخيص والاستيراد واسترجاع النسخ: للأدمن بس
-const hiddenSub = (tab, sub, user) => tab.id === 'settings' && sub === 'البيانات' && user?.role !== 'programmer';
-const subsOf = (tab, user, mode) => (tab.id === 'settings' && ['remote', 'copy', 'tablet'].includes(mode) ? tab.subs.filter((s) => !CAFE_ONLY.includes(s)) : tab.subs)
-  .filter((s) => s !== 'تحديث البرنامج' || mode !== 'tablet')
-  .filter((s) => !hiddenSub(tab, s, user))
+const subsOf = (tab, user) => tab.subs
   .filter((s) => { const f = SUB_FEATURE[tab.id]?.[s]; return !f || can(user, f); }).filter((s) => !user?.hidden?.includes(`${tab.id}/${s}`));
 
 function AskModal({ ask, done }) {
@@ -292,7 +286,7 @@ export default function App() {
   const ready = !!status || cut || conn?.mode === 'new';
   useEffect(() => { if (ready) opened(); }, [ready]);
 
-  const tabs = TABS.filter((t) => visible(t, status?.user)).map((t) => (t.subs ? { ...t, subs: subsOf(t, status.user, conn?.mode) } : t)).filter((t) => !t.subs || t.subs.length);
+  const tabs = TABS.filter((t) => visible(t, status?.user)).map((t) => (t.subs ? { ...t, subs: subsOf(t, status.user) } : t)).filter((t) => !t.subs || t.subs.length);
   const current = tabs.find((t) => t.id === nav.tab) ?? tabs[0] ?? TABS[0];
   const { Screen } = current;
   const go = (tab, sub = null) => {
@@ -383,7 +377,7 @@ export default function App() {
               })}>🖨️ A4</button>}
               {status.user.role !== 'waiter' && <Alerts key={status.user.name} run={run} toast={toast} rings={can(status.user, 'pay') && ['main', 'tablet'].includes(conn?.mode)} onGo={([id, sub]) => { const t = tabs.find((x) => x.id === id); if (t) { go(t, sub || null); setExpanded(t.subs ? t.id : null); } }} />}
             </header>
-            <main><Screen key={current.id} sub={nav.tab === current.id ? nav.sub : null} {...(['permissions', 'orders'].includes(current.id) ? { screens: TABS.map((t) => (t.subs ? { ...t, subs: t.subs.filter((s) => !hiddenSub(t, s, status.user)) } : t)), tabs, reload: refresh, onGo: (id, sub) => { const t = tabs.find((x) => x.id === id); if (t) { go(t, sub); setExpanded(t.subs ? t.id : null); } } } : {})} /></main>
+            <main><Screen key={current.id} {...(current.id === 'settings' ? { mode: conn?.mode } : {})} sub={nav.tab === current.id ? nav.sub : null} {...(['permissions', 'orders'].includes(current.id) ? { screens: TABS, tabs, reload: refresh, onGo: (id, sub) => { const t = tabs.find((x) => x.id === id); if (t) { go(t, sub); setExpanded(t.subs ? t.id : null); } } } : {})} /></main>
           </section>
           <div className={ask ? 'floating off' : 'floating'}>
             {current.id !== 'pos' && can(status.user, 'guest_orders') && conn?.mode !== 'copy' && <GuestRequests key={status.user.name} every={conn?.mode === 'remote' ? 12000 : 3000} />}

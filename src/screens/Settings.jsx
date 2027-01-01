@@ -388,12 +388,17 @@ const SECTIONS = { 'تحديث البرنامج': Update, 'الدخول من ب�
 
 export const SUBS = ['الإيصال والطابعات', 'تحديث البرنامج', 'طرق الدفع', 'الضريبة والخدمة', 'الهالك', 'المنتجات', 'الإضافات', 'أنواع اللبن', 'التحلية', 'التغليف', 'المخزن', 'المستخدمين', 'الموبايل والتابلت', 'أكواد QR', 'الدخول من بعيد', 'البيانات'];
 
-export default function Settings({ sub }) {
+// بتشتغل على كمبيوتر الكافيه نفسه بس: ملف الداتا وشبكته وطابعاته. الصفحة بتظهر في كل مكان، وبره الكمبيوتر بتقول تتعمل منين
+const CAFE_ONLY = ['الموبايل والتابلت', 'أكواد QR', 'الدخول من بعيد', 'البيانات'];
+const AtCafe = ({ name }) => <div className="card narrow"><h3>{name}</h3><p>الصفحة دي بتتعمل من كمبيوتر الكافيه نفسه: الإعدادات ← {name}</p></div>;
+
+export default function Settings({ sub, mode }) {
   const section = sub || SUBS[0];
-  const Section = SECTIONS[section];
+  const away = (['remote', 'copy', 'tablet'].includes(mode) && CAFE_ONLY.includes(section)) || (mode === 'tablet' && section === 'تحديث البرنامج');
+  const Section = away ? AtCafe : SECTIONS[section];
   return (
     <div className="page">
-      <Section />
+      <Section key={section} {...(away ? { name: section } : {})} />
     </div>
   );
 }

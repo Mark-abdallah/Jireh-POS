@@ -3018,6 +3018,8 @@
   "بيتسطب دلوقتي — البرنامج هيقفل ويفتح لوحده": "Installing now — the program will close and open by itself",
   "نزّل وسطّب التحديث": "Download and install",
   "دوّر على تحديث": "Check for updates",
+  "الصفحة دي بتتعمل من كمبيوتر الكافيه نفسه: الإعدادات ←": "This page is done on the café computer itself: Settings ←",
+  "من كمبيوتر الكافيه بس": "From the café computer only",
   "⬆️ في نسخة جديدة من البرنامج: {0} — دوس هنا علشان تحدّث": "⬆️ A new version of the program is out: {0} — click here to update",
   "وكل يوم في الساعة دي بتتحفظ نسخة جنب ملف الداتا نفسه، والجديدة بتاخد مكان القديمة. لو البرنامج مقفول وقتها بتتاخد أول ما يفتح.": "Every day at this time a copy is saved beside the database file itself, and the new one replaces the old one. If the program is closed then, the copy is taken as soon as it opens.",
   "ساعة النسخة اليومية": "Daily backup time",

@@ -127,6 +127,7 @@ export default function Permissions({ screens = [], tabs = [], onGo, reload }) {
     });
   };
   const field = ([key, label, type]) => {
+    if (['remote', 'tablet'].includes(conn?.mode) && CAFE_ONLY.includes(key)) return <div className="ctl-line" key={key}><span>{label}</span><small>من كمبيوتر الكافيه بس</small></div>;
     const set = (value) => put({ settings: { ...settings, [key]: value } });
     if (type === 'flag') return <div className="ctl-line" key={key}><span>{label}</span><Switch label={label} on={settings[key] === '1'} onChange={() => set(settings[key] === '1' ? '0' : '1')} /></div>;
     if (type === 'ring') return <label className="ctl-line" key={key}><span>{label}</span><select value={settings[key]} onChange={(e) => { playRing(e.target.value); set(e.target.value); }}>{['1', '2', '3', '0'].map((k) => <option key={k} value={k}>{RINGS[k]}</option>)}</select></label>;
@@ -160,7 +161,7 @@ export default function Permissions({ screens = [], tabs = [], onGo, reload }) {
         const off = g.features.filter((id) => !isOpen(id)).length;
         const gone = hidden.filter((h) => g.screens.includes(h.split('/')[0])).length;
         const canClose = g.features.some((id) => !feature(id).core);
-        const fields = (SETTINGS[g.id] || []).filter(([key]) => !['remote', 'tablet'].includes(conn?.mode) || !CAFE_ONLY.includes(key));
+        const fields = SETTINGS[g.id] || [];
         const links = LINKS[g.id].map(([id, sub]) => [tabs.find((t) => t.id === id), sub]).filter(([t, sub]) => t && (!sub || t.subs?.includes(sub)));
         const pages = g.screens.map((id) => screens.find((t) => t.id === id)).filter(Boolean);
         return (
