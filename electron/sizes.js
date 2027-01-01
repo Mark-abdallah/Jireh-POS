@@ -4,7 +4,7 @@ const flat = (v) => String(v ?? '').replace(/[أإآ]/g, 'ا').replace(/\s+/g, '
 const CUP = /^(كوب|أكواب|اكواب)/;
 const MAX = 8;
 
-module.exports = ({ db, all, get, run, log, fail, tx, amountOf, isPack, isAddon, names }) => {
+module.exports = ({ db, all, get, run, log, fail, tx, amountOf, isPack, isAddon, names, copySweet }) => {
   const product = (id) => get('SELECT * FROM products WHERE id=?', Number(id)) || fail('المنتج مش موجود');
   const leadOf = (id) => { const p = product(id); return p.size_of ? product(p.size_of) : p; };
   const kidsOf = (id) => all('SELECT * FROM products WHERE size_of=? ORDER BY COALESCE(size_sort,0), id', id);
@@ -72,6 +72,7 @@ module.exports = ({ db, all, get, run, log, fail, tx, amountOf, isPack, isAddon,
     for (const r of all('SELECT r.qty, i.* FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=? ORDER BY r.rowid', lead.id)) {
       run('INSERT INTO recipes VALUES (?,?,?)', id, r.id, isPack(r) ? r.qty : Math.round(r.qty * factor * 10000) / 10000);
     }
+    copySweet(lead.id, id, factor);
     run('INSERT INTO product_packs (product_id, place, ingredient_id, qty, once) SELECT ?, place, ingredient_id, qty, once FROM product_packs WHERE product_id=?', id, lead.id);
     return id;
   }

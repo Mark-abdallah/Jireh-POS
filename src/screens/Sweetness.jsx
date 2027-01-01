@@ -60,7 +60,7 @@ export default function Sweetness() {
   const missing = data.types.some((t) => !(dose(t.id) > 0)) || [...data.levels, ...data.turkish].some((l) => !l.name.trim());
   const isTurkish = (p) => kinds[p.id] ?? p.turkish;
   const move = (id, on) => { setKinds({ ...kinds, [id]: on }); setDirty(true); };
-  const offered = data.products.filter((p) => choice[p.id] ?? p.choice);
+  const offered = data.products.filter((p) => !p.own && (choice[p.id] ?? p.choice)); // اللي متحدد من وصفته ملوش دعوة بالجداول دي
   const save = () => run(async () => {
     setBusy(true);
     try {
@@ -80,6 +80,7 @@ export default function Sweetness() {
           {dirty && <span className="warn-line">في تعديلات لسه متحفظتش</span>}
         </div>
         <p className="muted-line">اكتب كمية كل نوع في كل درجة للمشروب الواحد. الكمية دي هي اللي بتتخصم من المخزن وتتكتب في تيكت المطبخ.</p>
+        <p className="muted-line">الكميات دي للوصفات اللي لسه متحددتش تحليتها. المنتج اللي حددت تحليته من وصفته (الوصفات ← تعديل) بيمشي على كميات وصفته.</p>
         {missing && <p className="warn-line">{`لازم اسم لكل درجة، وكمية لكل نوع في درجة ${base.name} بتاعة باقي المشروبات`}</p>}
       </div>
       <Levels title="تحلية القهوة التركي" hint="الدرجات دي بتظهر في القهوة التركي بس." levels={data.turkish} types={data.types} hidden={data.turkishHidden} dose={dose}

@@ -202,7 +202,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
           const s = item.sweetener_id ? get('SELECT * FROM ingredients WHERE id=?', item.sweetener_id) : row;
           if (!(s?.sweetener_dose > 0)) return row;
           // التحلية المختارة بكمية الدرجة المختارة بدل تحلية الوصفة
-          return { ...s, qty: extras.sweet.qtyFor(row, s, item.sweet_level) };
+          return { ...s, qty: extras.sweet.amountFor(item.product_id, row, s, item.sweet_level) };
         }
         return row;
       });
@@ -210,7 +210,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
     if ((item.sweet_level || item.sweetener_id) && !base && !rows.some((r) => r.sweetener_dose > 0)) {
       const line = extras.sweet.added();
       const s = item.sweetener_id ? get('SELECT * FROM ingredients WHERE id=? AND sweetener_dose > 0', item.sweetener_id) : line;
-      if (line && s) own.push({ ...s, qty: extras.sweet.qtyFor(line, s, item.sweet_level) });
+      if (line && s) own.push({ ...s, qty: extras.sweet.amountFor(item.product_id, line, s, item.sweet_level) });
     }
     const used = own.filter((row) => row.qty !== 0 && !(inside && packing.isPack(row)));
     // التيك أواي: تغليف المجموعة (كب هولدر، كيس، طبق…) على اللي في الوصفة
@@ -1305,7 +1305,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
 
   Object.assign(handlers, events.handlers);
   const policy = require('./policy')({ get, run, fail });
-  Object.assign(handlers, require('./back-office')({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, policy, can, payProof, sectionOf: (c) => menu.resolve(c), ownPacks: (...a) => packing.ownPacks(...a), pinMilk: (id) => extras.milk.pin(id), isBaseMilk: (id) => extras.milk.base()?.id === id, sizes: () => sizes, addons: () => addons }));
+  Object.assign(handlers, require('./back-office')({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, policy, can, payProof, sectionOf: (c) => menu.resolve(c), ownPacks: (...a) => packing.ownPacks(...a), pinMilk: (id) => extras.milk.pin(id), sweet: () => extras.sweet, isBaseMilk: (id) => extras.milk.base()?.id === id, sizes: () => sizes, addons: () => addons }));
   const purchases = require('./purchases')({ db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, isBoss: () => can('expenses'), can, policy, setCost, proof, payProof });
   Object.assign(handlers, purchases.handlers);
 
@@ -1412,7 +1412,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
   };
   const packing = require('./packing')({ db, all, get, run, log, fail, tx, money, moveStock, orderFull, currentShift, recipeOf });
   const addons = require('./addons')({ db, all, get, run, log, fail, tx, amountOf, priceFor: (p) => extras.priceFor(p, null, null), resolve: (c) => menu.resolve(c), saveRecipe: (a) => handlers.saveRecipe[1](a), deleteProduct: (a) => handlers.deleteProduct[1](a), hasSizes: (id) => sizes.hasSizes(id) });
-  const sizes = require('./sizes')({ db, all, get, run, log, fail, tx, amountOf, isPack: packing.isPack, isAddon: addons.is, names: () => extras.names() });
+  const sizes = require('./sizes')({ db, all, get, run, log, fail, tx, amountOf, isPack: packing.isPack, isAddon: addons.is, names: () => extras.names(), copySweet: (...a) => extras.sweet.copy(...a) });
   Object.assign(handlers, supply.handlers, packing.handlers);
   const extras = require('./extras')({ db, all, get, run, log, fail, stamp, localDate, currentShift, recipeOf, tx, asUser, hashPin, photos, sizes, addons, english: pays.english });
   Object.assign(handlers, pays.handlers, extras.milk.handlers);

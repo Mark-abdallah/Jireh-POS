@@ -25,6 +25,14 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
   const sweet = require('./sweet')({ db, all, get, run, log, fail, tx });
   const pickSugar = (product, typeId, levelId) => {
     const line = levelId || typeId ? sugarOf(product) : null;
+    const own = line && sweet.own(product.id);
+    if (own) {
+      const level = levelId ? own.pick(levelId) : null;
+      if (!level || level.none) return { level: line.added ? null : level, type: null };
+      const want = Number(typeId) || own.first(line.id);
+      if (!own.types.includes(want)) fail('نوع التحلية ده مش متاح للمشروب ده — حدّث الصفحة');
+      return { level, type: want === line.id ? null : get('SELECT id, name FROM ingredients WHERE id=?', want) };
+    }
     const level = levelId && line ? sweet.pick(levelId, sweet.kinds()(product)) : null;
     // مشروب من غير تحلية في وصفته و«سادة»: هو كده أصلاً، فمفيش حاجة تتكتب على التيكت
     if (line?.added && (!level || level.none)) return { level: null, type: null };
@@ -43,6 +51,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     line: lineOf,
     sweetLine,
     added: () => sweet.added(),
+    own: (id) => sweet.own(id),
     milk: (id) => get(`SELECT unit_cost, milk_extra FROM ingredients WHERE id=? AND ${MILK_WHERE}`, id),
     sweet: (id) => get('SELECT unit_cost, sweetener_dose FROM ingredients WHERE id=? AND sweetener_dose > 0', id),
   };
@@ -56,7 +65,8 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     const sugars = new Map();
     for (const l of all(`${SWEET_LINES} ${SWEET_FIRST}`)) if (!sugars.has(l.product_id)) sugars.set(l.product_id, l);
     const extra = sweet.added();
-    return { added: () => extra, line: (id) => lines.get(id), sweetLine: (id) => sugars.get(id), milk: (id) => milks.get(id), sweet: (id) => sweets.get(id) };
+    const mine = sweet.ownAll();
+    return { own: (id) => mine.get(id) || null, added: () => extra, line: (id) => lines.get(id), sweetLine: (id) => sugars.get(id), milk: (id) => milks.get(id), sweet: (id) => sweets.get(id) };
   }
 
   // رفع الأسعار: شغال لو متفعل ووقتنا جوه المدة (لو متحددة). السعر الأصلي في المنتج عمره ما بيتغير
@@ -88,7 +98,11 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
       else extra += Math.max(0, milkLine.qty * (milk.unit_cost - milkLine.unit_cost) * 1.5);
     }
     const sugarLine = sweetenerId && (from.sweetLine(product.id) || from.added());
-    if (sugarLine && Number(sweetenerId) !== sugarLine.id) {
+    const own = sugarLine && from.own(product.id);
+    if (own) {
+      const cost = (id) => own.worth(id) * (from.sweet(id)?.unit_cost || 0);
+      extra += Math.max(0, (cost(Number(sweetenerId)) - cost(own.first(sugarLine.id))) * 1.5);
+    } else if (sugarLine && Number(sweetenerId) !== sugarLine.id) {
       const sweet = from.sweet(sweetenerId) || fail('التحلية مش موجودة');
       // نفس عدد الجرعات اللي في الوصفة
       const qty = (sugarLine.qty / sugarLine.sweetener_dose) * sweet.sweetener_dose;
@@ -117,15 +131,18 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     const allowed = Object.fromEntries(['', 'turkish'].map((k) => { const no = sweet.hiddenIn(k); return [k, sweeteners.filter((s) => !no.has(s.id)).map((s) => s.id)]; }));
     const flat = all('SELECT * FROM products WHERE active=1 ORDER BY ' + MENU_ORDER).map((p) => {
       const hasMilk = !!from.line(p.id) && p.milk_choice !== 0;
-      const base = chooses(p) ? from.sweetLine(p.id) || from.added() : null;
-      const sugar = base ? { id: base.id, name: base.name, nameEn: en[base.name] || '', ...(base.added && { added: true }), kind: kindOf(p), types: allowed[kindOf(p)] } : null;
+      const line = chooses(p) ? from.sweetLine(p.id) || from.added() : null;
+      const own = line && from.own(p.id);
+      // الوصفة ممكن تفتح نوع غير اللي مكتوب في مكوناتها، فبتبدأ بيه
+      const base = own && own.first(line.id) !== line.id ? { ...sweeteners.find((s) => s.id === own.first(line.id)), added: line.added } : line;
+      const sugar = base ? { id: base.id, name: base.name, nameEn: en[base.name] || '', ...(base.added && { added: true }), kind: kindOf(p), types: own ? own.types : allowed[kindOf(p)], ...(own && { levels: own.levels }), ...(base !== line && { line: line.id }) } : null;
       // صفحة الزبون القديمة بتعرض السكر البني على إنه الأساسي، فمتظهرلهاش غير لما يكون هو فعلاً
       const hasSugar = sugar?.name === BASE_SUGAR && !sugar.added;
       // سعر كل تركيبة لبن وتحلية، المفتاح "لبن-تحلية" و0 معناها الأساسي
       const prices = {};
       if (p.price) {
         for (const m of hasMilk ? [0, ...milks.map((x) => x.id)] : [0]) {
-          for (const s of sugar ? [0, ...sweeteners.map((x) => x.id)] : [0]) prices[`${m}-${s}`] = price(p, m, s);
+          for (const s of sugar ? [0, ...(own ? own.types : sweeteners.map((x) => x.id))] : [0]) prices[`${m}-${s}`] = price(p, m, s);
         }
       }
       return { ...p, name_en: en[p.name] || '', hasMilk, hasSugar, sweet: sugar, prices, shown: p.price ? price(p, 0, 0) : 0, addons: plus.of(p) };
@@ -177,6 +194,8 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     return c && Date.now() - c.at < 30 * 60000 ? c.lang : null;
   }
 
+  // المكونات المعروضة: النوع اللي الوصفة بتبدأ بيه مكان السكر المكتوب فيها
+  const inside = (ids, sugar) => (sugar?.line ? ids.map((id) => (id === sugar.line ? sugar.id : id)) : ids);
   const guestParts = require('./guest-parts')({ db, all, get, run, log, fail, tx, names, baseMilk: milk.base });
   // v2: الصفحة اللي بتعرف الأحجام والإضافات. اللي قبلها بيوصلها كل حجم منتج لوحده
   function guestMenu({ table, key, lang, v }) {
@@ -186,7 +205,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     const en = names();
     const order = openTable(table);
     const { parts, of, milkBase } = guestParts.forGuest(flat);
-    const card = ({ id, name, name_en, category, shown, hasMilk, hasSugar, sweet, prices, size, sizeEn, sizes: all, addons: with_ }) => ({ id, name, nameEn: name_en, category, price: shown, hasMilk, hasSugar, sweet, prices, parts: of(id),
+    const card = ({ id, name, name_en, category, shown, hasMilk, hasSugar, sweet, prices, size, sizeEn, sizes: all, addons: with_ }) => ({ id, name, nameEn: name_en, category, price: shown, hasMilk, hasSugar, sweet, prices, parts: inside(of(id), sweet),
       ...(v >= 2 && { size, sizeEn, sizes: all?.map(card), addons: with_ }) });
     return {
       table,
@@ -350,7 +369,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     staffMenu: () => {
       const { flat, ...menu } = menuData();
       const { parts, of, milkBase } = guestParts.forGuest(flat, true);
-      return { ...menu, parts, milkBase, products: menu.products.map((p) => ({ ...p, parts: of(p.id), ...(p.sizes && { sizes: p.sizes.map((s) => ({ ...s, parts: of(s.id) })) }) })) };
+      return { ...menu, parts, milkBase, products: menu.products.map((p) => ({ ...p, parts: inside(of(p.id), p.sweet), ...(p.sizes && { sizes: p.sizes.map((s) => ({ ...s, parts: inside(of(s.id), s.sweet) })) }) })) };
     },
     names,
     menuData,

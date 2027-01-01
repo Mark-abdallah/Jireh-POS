@@ -8,7 +8,7 @@ import { Modal, Field, PayProof, call, can, fmt, useUi, matches, same } from '..
 import { lang } from '../i18n';
 import WasteForm from './Waste';
 import EventsForm from './Events';
-import { levelsOf, sweetsOf } from '../sweet';
+import { levelsOf, startLevel, sweetsOf } from '../sweet';
 
 // هالك من الأوردر: مين الموظف، كام واحد، ويتعمل تاني ولا يتشال من الحساب
 function WasteItemModal({ item, onDone, onClose }) {
@@ -57,7 +57,7 @@ function OptionsModal({ product: card, menu, onAdd, onClose }) {
   const levels = levelsOf(product, menu);
   const picked = levels.some((l) => l.id === pickedLevel) ? pickedLevel : undefined;
   // مشروب وصفته من غير تحلية بيبدأ سادة، والباقي مظبوط
-  const level = product.sweet ? picked ?? levels.find((l) => (product.sweet.added ? l.none : l.base))?.id ?? null : null;
+  const level = product.sweet ? picked ?? startLevel(product, levels)?.id ?? null : null;
   const plus = addonsOf(product, menu);
   const [more, setMore] = useState({});
   const none = levels.find((l) => l.id === level)?.none;

@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS suppliers (id INTEGER PRIMARY KEY, name TEXT UNIQUE N
 CREATE TABLE IF NOT EXISTS supplier_txns (id INTEGER PRIMARY KEY, supplier_id INTEGER NOT NULL, item TEXT NOT NULL, qty REAL, total REAL NOT NULL, paid REAL NOT NULL, method TEXT, expense_id INTEGER, note TEXT, at TEXT NOT NULL, by TEXT, voided INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS menu_sections (name TEXT PRIMARY KEY, name_en TEXT NOT NULL DEFAULT '', sort INTEGER);
 CREATE TABLE IF NOT EXISTS sweet_levels (id INTEGER PRIMARY KEY, name TEXT NOT NULL, name_en TEXT NOT NULL DEFAULT '', ratio REAL NOT NULL DEFAULT 1, base INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS product_sweets (product_id INTEGER NOT NULL, ingredient_id INTEGER NOT NULL, level_id INTEGER NOT NULL, qty REAL NOT NULL, PRIMARY KEY (product_id, ingredient_id, level_id));
 CREATE TABLE IF NOT EXISTS sweet_hidden (kind TEXT NOT NULL, ingredient_id INTEGER NOT NULL, PRIMARY KEY (kind, ingredient_id));
 CREATE TABLE IF NOT EXISTS sweet_level_qty (level_id INTEGER NOT NULL, ingredient_id INTEGER NOT NULL, qty REAL NOT NULL, PRIMARY KEY (level_id, ingredient_id));
 CREATE TABLE IF NOT EXISTS product_packs (product_id INTEGER NOT NULL, place TEXT NOT NULL, ingredient_id INTEGER NOT NULL, qty REAL NOT NULL DEFAULT 1, once INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (product_id, place, ingredient_id));
@@ -130,7 +131,7 @@ function openDb(file) {
   }
   // درجات القهوة التركي لوحدها. الدرجة اللي ليها نفس الاسم في العادي بتبدأ بنفس كمياته، فمفيش كمية بتتغير مع التحديث
   if (!db.prepare("SELECT 1 FROM sweet_levels WHERE kind='turkish'").get()) {
-    for (const [name, en, ratio, base, sort] of [['سادة', 'No sugar', 0, 0, 1], ['ع الريحة', 'A hint of sugar', 0.5, 0, 2], ['مظبوط', 'Medium', 1, 2, 3], ['زيادة', 'Sweet', 1.5, 0, 4]]) {
+    for (const [name, en, ratio, base, sort] of [['سادة', 'No sugar', 0, 0, 1], ['ع الريحة', 'A hint of sugar', 0.5, 0, 2], ['مانو', 'Mano', 0.75, 0, 3], ['مظبوط', 'Medium', 1, 2, 4], ['زيادة', 'Sweet', 1.5, 0, 5]]) {
       const same = db.prepare("SELECT id, ratio, base FROM sweet_levels WHERE kind='' AND name=?").get(name);
       const id = Number(db.prepare("INSERT INTO sweet_levels (name, name_en, ratio, base, sort, kind) VALUES (?,?,?,?,?,'turkish')").run(name, en, same && !same.base ? same.ratio : ratio, base, sort).lastInsertRowid);
       if (same) db.prepare('INSERT INTO sweet_level_qty SELECT ?, ingredient_id, qty FROM sweet_level_qty WHERE level_id=?').run(id, same.id);

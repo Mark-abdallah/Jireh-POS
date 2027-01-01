@@ -6,7 +6,7 @@ import { opened } from '../hello';
 import { ask } from './api';
 import Review from './Review';
 import { AddonPicker, addonsOf, addonsPrice, picked, short } from '../Addons';
-import { levelsOf, sweetsOf } from '../sweet';
+import { levelsOf, startLevel, sweetsOf } from '../sweet';
 
 // كل نص عربي وتحته الإنجليزي علشان الزبون
 // الزبون اختار إنجليزي: الإنجليزي لوحده من غير تكرار
@@ -141,14 +141,14 @@ export default function Guest({ table, tableKey }) {
   const sweetsFor = (p) => { const base = sweetOf(p); return base ? [{ ...base, id: null }, ...sweetsOf({ sweet: base }, menu)] : []; };
   // درجات التحلية (سادة، مظبوط…). نسخة الكافيه القديمة مبتبعتهاش
   const levelsFor = (p) => (p.sweet ? levelsOf(p, menu) : []);
-  const plain = (id) => !![...(menu.levels || []), ...(menu.turkish || [])].find((l) => l.id === id)?.none;
+  const plain = (p, id) => !!levelsFor(p).find((l) => l.id === id)?.none;
   // منتج بأحجام: بيفتح على أول حجم، وكل حجم منتج بسعره ومكوناته
-  const baseOf = (p) => levelsFor(p).find((l) => (p.sweet?.added ? l.none : l.base))?.id ?? null; // مشروب وصفته من غير تحلية بيبدأ سادة
+  const baseOf = (p) => startLevel(p, levelsFor(p))?.id ?? null; // مشروب وصفته من غير تحلية بيبدأ سادة
   const start = (p) => ({ card: p, product: p.sizes?.[0] || p, milkId: null, sweetenerId: null, sweetLevel: baseOf(p.sizes?.[0] || p), note: '', qty: 1, more: {} });
   const clean = ({ product: p, milkId, sweetenerId, sweetLevel }) => ({ milkId: p.hasMilk ? milkId : null, sweetenerId: sweetsFor(p).length ? sweetenerId : null, sweetLevel: levelsFor(p).length ? sweetLevel : null });
-  const chooseLevel = (id) => setPicking({ ...picking, sweetLevel: id, sweetenerId: plain(id) ? null : picking.sweetenerId });
+  const chooseLevel = (id) => setPicking({ ...picking, sweetLevel: id, sweetenerId: plain(picking.product, id) ? null : picking.sweetenerId });
   // مكونات الصنف، وبعد اختيار اللبن أو التحلية المكوّن بيتبدل باللي اختاره
-  const partsOf = (p, milkId, sweetenerId, sweetLevel) => [...new Set([...(p.parts || []), ...(p.sweet?.added && sweetLevel && !plain(sweetLevel) ? [p.sweet.id] : [])].filter((id) => !(id === p.sweet?.id && plain(sweetLevel))).map((id) => (milkId && id === menu.milkBase ? milkId : sweetenerId && id === p.sweet?.id ? sweetenerId : id)))].map((id) => menu.parts[id]).filter(Boolean);
+  const partsOf = (p, milkId, sweetenerId, sweetLevel) => [...new Set([...(p.parts || []), ...(p.sweet?.added && sweetLevel && !plain(p, sweetLevel) ? [p.sweet.id] : [])].filter((id) => !(id === p.sweet?.id && plain(p, sweetLevel))).map((id) => (milkId && id === menu.milkBase ? milkId : sweetenerId && id === p.sweet?.id ? sweetenerId : id)))].map((id) => menu.parts[id]).filter(Boolean);
   const line = (list, en) => list.map((x) => (en && x.nameEn) || x.name).join(en ? ', ' : '، ');
   const q = search.trim().toLowerCase();
   const shown = q ? menu.products.filter((p) => matches(`${p.name} ${p.nameEn || ''} ${p.category} ${menu.categoryEn[p.category] || ''} ${(p.sizes || []).map((s) => `${s.name} ${s.size} ${s.sizeEn}`).join(' ')}`, q)) : menu.products.filter((p) => p.category === current);
@@ -242,7 +242,7 @@ export default function Guest({ table, tableKey }) {
               <div className="chips">{levelsFor(picking.product).map((l) => <button key={l.id} className={picking.sweetLevel === l.id ? 'on' : ''} onClick={() => chooseLevel(l.id)}><Bi ar={l.name} en={l.nameEn} /></button>)}</div>
             </>
           )}
-          {!plain(picking.sweetLevel) && sweetsFor(picking.product).length > 1 && (
+          {!plain(picking.product, picking.sweetLevel) && sweetsFor(picking.product).length > 1 && (
             <>
               <h3>نوع التحلية / Sweetener</h3>
               <div className="chips">{sweetsFor(picking.product).map((s) => <button key={s.id ?? 0} className={picking.sweetenerId === s.id ? 'on' : ''} onClick={() => set('sweetenerId', s.id)}><Bi ar={s.name} en={s.nameEn} /><small>{fmt(priceOf(picking.product, picking.milkId, s.id))} ج</small></button>)}</div>
