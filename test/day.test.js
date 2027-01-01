@@ -246,7 +246,7 @@ test('a full day: 600 orders, two shifts, suppliers, waste, payroll, stock count
 
   // عجز الدرج على يوسف، ومكافأة لكريم، وخصم جزء من هالك أحمد
   const month = today.slice(0, 7);
-  api.call('addAdjustment', { employeeId: emp['يوسف'], month, kind: 'خصم', amount: 75, note: 'عجز في الدرج' });
+  assert.deepEqual({ ...closed1.charged }, { name: 'يوسف', amount: 75 }); // نزل لوحده وقت التقفيل
   api.call('addAdjustment', { employeeId: emp['كريم'], month, kind: 'مكافأة', amount: 400, method: 'كاش', note: 'شغل كويس' });
   const ahmedWaste = api.call('wasteReport', { from: today, to: today, kind: 'خطأ' }).rows.find((w) => w.employee_name === 'أحمد' && w.charge > 0);
   api.call('deductWaste', { id: ahmedWaste.id, amount: 10 });

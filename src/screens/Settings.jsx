@@ -185,7 +185,7 @@ function WasteRules() {
   useEffect(() => { run(async () => setS(await call('settings'))); }, []);
   if (!s) return null;
   const set = (key) => (e) => setS({ ...s, [key]: e.target.type === 'checkbox' ? (e.target.checked ? '1' : '0') : e.target.value });
-  const save = () => run(async () => { await call('saveSettings', { wasteCharge: s.wasteCharge || '0', wasteBasis: s.wasteBasis || 'price', wasteFirstPct: s.wasteFirstPct ?? '0', wasteSecondPct: s.wasteSecondPct ?? '50', wasteThirdPct: s.wasteThirdPct ?? '100', expiryAlertDays: s.expiryAlertDays ?? '7', countCharge: s.countCharge ?? '1', countReviewPct: s.countReviewPct ?? '20' }); toast('اتحفظ'); });
+  const save = () => run(async () => { await call('saveSettings', { wasteCharge: s.wasteCharge || '0', wasteBasis: s.wasteBasis || 'price', wasteFirstPct: s.wasteFirstPct ?? '0', wasteSecondPct: s.wasteSecondPct ?? '50', wasteThirdPct: s.wasteThirdPct ?? '100', expiryAlertDays: s.expiryAlertDays ?? '7', countCharge: s.countCharge ?? '1', cashierCharge: s.cashierCharge ?? '1', countReviewPct: s.countReviewPct ?? '20' }); toast('اتحفظ'); });
   return (
     <div className="card narrow">
       <label className="check"><input type="checkbox" checked={s.wasteCharge === '1'} onChange={set('wasteCharge')} /> تحميل الهالك على الموظف</label>
@@ -197,6 +197,8 @@ function WasteRules() {
       <Field label="أول مرة (% من الأساس)" type="number" min="0" max="100" value={s.wasteFirstPct ?? '0'} onChange={set('wasteFirstPct')} />
       <Field label="تاني مرة (%)" type="number" min="0" max="100" value={s.wasteSecondPct ?? '50'} onChange={set('wasteSecondPct')} />
       <Field label="تالت مرة وأكتر (%)" type="number" min="0" max="100" value={s.wasteThirdPct ?? '100'} onChange={set('wasteThirdPct')} />
+      <label className="check"><input type="checkbox" checked={(s.cashierCharge ?? '1') === '1'} onChange={set('cashierCharge')} /> عجز الدرج ينزل خصم على الكاشير اللي قفل اليوم</label>
+      <p className="muted-line">عجز الكاش بس، وبينزل على الموظف المربوط بالحساب المفتوح وقت التقفيل. الربط من الإعدادات ← المستخدمين.</p>
       <label className="check"><input type="checkbox" checked={(s.countCharge ?? '1') === '1'} onChange={set('countCharge')} /> عجز الجرد يتحمّل على الباريستا</label>
       <p className="muted-line">العجز (بالتكلفة) بيتقسم بالتساوي على الباريستا اللي حضروا يوم الجرد، وبيتسجل خصم على مرتبهم.</p>
       <Field label="الجرد: فرق أكبر من كام % لازم يتعد تاني" type="number" min="1" max="100" value={s.countReviewPct ?? '20'} onChange={set('countReviewPct')} />
@@ -210,7 +212,8 @@ function Users() {
   const { run, toast, prompt } = useUi();
   const [list, setList] = useState([]);
   const [form, setForm] = useState({ name: '', pin: '', role: 'cashier' });
-  const load = () => run(async () => setList(await call('users')));
+  const [people, setPeople] = useState([]);
+  const load = () => run(async () => { setList(await call('users')); setPeople(await call('userEmployees')); });
   const oneAdmin = list.some((u) => u.fixed);
   useEffect(() => { load(); }, []);
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
@@ -218,15 +221,16 @@ function Users() {
     <div className="card">
       <h3>الباسوردات وتفاصيلها</h3>
       <p className="muted-line">الباسورد نفسه بيتخزن مشفر ومبيتعرضش لحد — اللي بيتعرض تفاصيله: مين غيّره وإمتى وقوته وآخر دخول. لو حد نسي، غيّره من تحت وشوف اللي بتكتبه بالعين.</p>
-      <table><thead><tr><th>المستخدم</th><th>الصلاحية</th><th>آخر تغيير</th><th>بواسطة</th><th>القوة</th><th>آخر دخول</th><th /></tr></thead><tbody>
+      <table><thead><tr><th>المستخدم</th><th>الصلاحية</th><th>الموظف</th><th>آخر تغيير</th><th>بواسطة</th><th>القوة</th><th>آخر دخول</th><th /></tr></thead><tbody>
         {list.map((u) => (
           <tr key={u.id} className={u.active ? '' : 'muted'}>
-            <td>{u.name}{!u.active && <small> (موقوف)</small>}</td><td>{ROLE_NAMES[u.role]}</td><td>{u.pw_changed_at || 'قديم'}</td><td>{u.pw_changed_by || '—'}</td>
+            <td>{u.name}{!u.active && <small> (موقوف)</small>}</td><td>{ROLE_NAMES[u.role]}</td><td>{u.fixed || !u.active ? '—' : <select aria-label={`الموظف صاحب حساب ${u.name}`} value={u.employeeId} onChange={(e) => run(async () => { await call('linkUser', { id: u.id, employeeId: Number(e.target.value) }); toast('اتحفظ'); load(); })}><option value={0}>مش مربوط</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}</td><td>{u.pw_changed_at || 'قديم'}</td><td>{u.pw_changed_by || '—'}</td>
             <td className={u.pw_strength === 'ضعيف' || !u.pw_strength ? 'neg' : ''}>{u.pw_strength || 'ضعيف (قديم) — غيّره'}</td><td>{u.last_login || '—'}</td>
             <td>{u.fixed ? <small>ثابت</small> : !!u.active && <><button onClick={() => setForm({ name: u.name, pin: '', role: u.role })}>غيّر الباسورد</button> <button className="danger" onClick={async () => { if (await prompt(`إيقاف ${u.name}؟`, false)) run(async () => { await call('disableUser', { id: u.id }); load(); }); }}>إيقاف</button></>}</td>
           </tr>
         ))}
       </tbody></table>
+      <p className="muted-line">«الموظف»: الحساب ده بتاع مين من الموظفين. عجز الدرج بينزل خصم على مرتبه لو هو اللي قفل اليوم.</p>
       <h3>مستخدم جديد أو تغيير باسورد (بنفس الاسم)</h3>
       <Field label="الاسم" value={form.name} onChange={set('name')} />
       <PasswordInput label="الباسورد (8 حروف على الأقل: حرف ورقم ورمز، عربي أو إنجليزي)" value={form.pin} onChange={set('pin')} />

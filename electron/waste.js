@@ -86,7 +86,7 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
   };
 
   return {
-    rules,
+    rules, salaryMonth,
     record,
     expiringSoon: () => {
       const r = rules();

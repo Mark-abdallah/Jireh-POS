@@ -3224,5 +3224,18 @@
   "شيت الوصفات": "Recipe sheet",
   "مراجعة شيت الوصفات": "Review recipe sheet",
   "اكتب نسبة {0} — من غيرها مش هتتحسب على العميل": "Type the {0} rate — without it the customer is not charged",
-  "{0} مفتوحة من غير نسبة، فمش محسوبة على العميل. النسبة تتكتب من الإعدادات ← الضريبة والخدمة.": "{0} is on without a rate, so the customer is not charged for it. Type the rate in Settings → Tax and service."
+  "{0} مفتوحة من غير نسبة، فمش محسوبة على العميل. النسبة تتكتب من الإعدادات ← الضريبة والخدمة.": "{0} is on without a rate, so the customer is not charged for it. Type the rate in Settings → Tax and service.",
+  "عجز الدرج ينزل خصم على الكاشير اللي قفل اليوم": "A cash shortage is deducted from the cashier who closed the day",
+  "عجز الكاش بس، وبينزل على الموظف المربوط بالحساب المفتوح وقت التقفيل. الربط من الإعدادات ← المستخدمين.": "Cash shortage only. It goes to the employee linked to the account that is signed in at closing. Link accounts in Settings → Users.",
+  "«الموظف»: الحساب ده بتاع مين من الموظفين. عجز الدرج بينزل خصم على مرتبه لو هو اللي قفل اليوم.": "“Employee”: who this account belongs to. A cash shortage is deducted from their salary if they closed the day.",
+  "مش مربوط": "Not linked",
+  "الموظف صاحب حساب {0}": "Employee for account {0}",
+  "العجز {0} ج هينزل خصم على مرتب {1}": "The {0} EGP shortage will be deducted from {1}'s salary",
+  "العجز {0} ج مش هينزل على حد، لأن حسابك مش مربوط بموظف": "The {0} EGP shortage will not be charged to anyone, because your account is not linked to an employee",
+  "تقفيل اليوم؟ {0}. مش هينفع يتعدل بعد كده": "Close the day? {0}. This cannot be changed later",
+  "عجز الدرج {0} ج يوم {1} منزلش على حد: حساب {2} مش مربوط بموظف (الإعدادات ← المستخدمين)": "Drawer shortage of {0} EGP on {1} was not charged to anyone: account {2} is not linked to an employee (Settings → Users)",
+  "تحميل عجز الدرج على الكاشير": "Charge drawer shortage to the cashier",
+  "ربط حساب بموظف": "Link account to employee",
+  "موظفين المستخدمين": "User employees",
+  "عجز الدرج": "Drawer shortage"
 }

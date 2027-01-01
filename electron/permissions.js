@@ -25,7 +25,7 @@ const FEATURES = [
   { id: 'recipes', label: 'الوصفات والمخزن والمنتجات والأسعار', handlers: ['recipeSheet', 'checkRecipes', 'importRecipes', 'milkTypes', 'saveMilkTypes', 'kitchenData', 'addToRecipes', 'pricingData', 'saveRise', 'saveMinMargin', 'setProductPrice', 'saveEventPricing', 'saveEventPolicy', 'saveRecipe', 'createRecipe', 'addIngredient', 'savePrep', 'makeBatch', 'deleteBatch', 'renameIngredient', 'unitPlan', 'changeUnit', 'ingredientUse', 'deleteIngredient', 'deleteProduct', 'recipe', 'stock', 'saveIngredient', 'saveProduct', 'productSizes', 'saveSizes', 'addonSetup', 'saveAddon', 'addAddons', 'saveAddonTargets', 'removeAddon', 'guestParts', 'saveGuestParts', 'recipeSweet', 'recipeMilk', 'sweetness', 'saveSweetness', 'packingSetup', 'packingRecipes', 'savePacking', 'savePackRules', 'menuLayout', 'saveMenuOrder', 'saveSection', 'deleteSection'] },
   { id: 'reviews', label: 'تقييمات العملاء وأسئلتها', handlers: ['reviews', 'saveReviewTopics'] },
   { id: 'chef', label: 'شغل الشيف: الوصفات والتحضيرات والطبخات والتغليف، من غير أسعار البيع', handlers: [] },
-  { id: 'settings', label: 'الإعدادات والمستخدمين والطابعات والنسخ الاحتياطي', handlers: ['payMethods', 'savePayMethods', 'users', 'saveUser', 'disableUser', 'saveSettings', 'tableKeys', 'counterKey', 'supplierList'] },
+  { id: 'settings', label: 'الإعدادات والمستخدمين والطابعات والنسخ الاحتياطي', handlers: ['payMethods', 'savePayMethods', 'users', 'userEmployees', 'linkUser', 'saveUser', 'disableUser', 'saveSettings', 'tableKeys', 'counterKey', 'supplierList'] },
   { id: 'remote', label: 'الدخول من بعيد (من جهاز بره الكافيه)', handlers: [] },
 ];
 const ALL = FEATURES.map((f) => f.id);

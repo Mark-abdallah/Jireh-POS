@@ -55,9 +55,11 @@ export default function Drawer() {
     });
   };
 
+  const blame = diff < 0 && drawer.chargesCashier ? (drawer.chargeTo ? `العجز ${fmt(-diff)} ج هينزل خصم على مرتب ${drawer.chargeTo}` : `العجز ${fmt(-diff)} ج مش هينزل على حد، لأن حسابك مش مربوط بموظف`) : '';
+
   const close = async () => {
     if (!NOTES.some((d) => count[d] !== undefined && count[d] !== '')) return toast('اجرد الدرج الأول (اكتب العدد، ولو فاضي اكتب 0)', true);
-    if (!(await prompt(`تقفيل اليوم؟ الفرق ${fmt(diff)} ج — مش هينفع يتعدل بعد كده`, false))) return undefined;
+    if (!(await prompt(blame ? `تقفيل اليوم؟ ${blame}. مش هينفع يتعدل بعد كده` : `تقفيل اليوم؟ الفرق ${fmt(diff)} ج — مش هينفع يتعدل بعد كده`, false))) return undefined;
     return run(async () => {
       const closed = await call('closeShift', { count, actualCash: counted, actualElectronic: electronic || 0, note });
       setClosedId(closed.id);
@@ -236,6 +238,7 @@ export default function Drawer() {
           </table>
           <div className="total">المعدود: {fmt(counted)} ج</div>
           {Object.values(count).some((v) => v !== '') && <div className={`total${diff ? ' warn' : ''}`}>{diff === 0 ? 'مظبوط' : diff > 0 ? `زيادة ${fmt(diff)} ج` : `عجز ${fmt(-diff)} ج`}</div>}
+          {blame && Object.values(count).some((v) => v !== '') && <p className="warn-line">{blame}</p>}
           <Field label="الإلكتروني الفعلي (كل الطرق غير الكاش)" type="number" min="0" step="any" value={electronic} onChange={(e) => setElectronic(e.target.value)} />
           <Field label="ملاحظات" value={note} onChange={(e) => setNote(e.target.value)} />
           {drawer.heldTotal > 0 && (

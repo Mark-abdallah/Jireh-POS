@@ -18,6 +18,7 @@ const money = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const passwords = require('./passwords');
 const { labelOf, QUIET } = require('./audit');
 const { hashPin, ensureAdmin } = require('./admin');
+const { simple } = require('./plain-text');
 
 function fail(message) {
   const e = new Error(message);
@@ -36,7 +37,7 @@ function amountOf(value, label) {
 const SETTING_LABELS = { guestReviews: 'تقييم العملاء من الموبايل', posParts: 'المكونات تظهر للكاشير قبل الإضافة', orderCycleDays: 'طلبية الموردين تكفي كام يوم', generalOrderDay: 'يوم طلبية التوريد العام', serviceOn: 'الخدمة', serviceRate: 'نسبة الخدمة', serviceTakeaway: 'الخدمة على التيك أواي', taxOn: 'الضريبة', taxRate: 'نسبة الضريبة', taxOnService: 'الضريبة على الخدمة', eventTaxed: 'الخدمة والضريبة على رسوم الحجز',
   requirePhotos: 'صور الإثبات إجبارية', payPhotos: 'صورة كل دفع إلكتروني إجبارية', tableCount: 'عدد الترابيزات', cafeName: 'اسم الكافيه', footer: 'آخر الإيصال', footerEn: 'آخر الإيصال (إنجليزي)', width: 'عرض الورق', cashierPrinter: 'طابعة الكاشير', kitchenPrinter: 'طابعة المطبخ', a4Printer: 'طابعة A4',
   tablets: 'الموبايل والتابلت', staffOnline: 'دخول الفريق من أي مكان', port: 'المنفذ', hostIp: 'عنوان الجهاز', guestOrders: 'طلب الزبون من الموبايل', guestOnline: 'طلب الزبون من باقة الموبايل', guestRing: 'رنة أوردر الترابيزة', waiterRing: 'رنة موبايل الويتر', guestApproval: 'موافقة الكاشير على طلبات الموبايل', dueAlertDays: 'أيام تنبيه السداد', expiryAlertDays: 'أيام تنبيه الصلاحية', wasteCharge: 'تحميل الهالك على الموظف', wasteBasis: 'أساس تحميل الهالك',
-  wasteFirstPct: 'تحميل أول مرة %', wasteSecondPct: 'تحميل تاني مرة %', wasteThirdPct: 'تحميل تالت مرة %', countCharge: 'تحميل عجز الجرد', countReviewPct: 'نسبة مراجعة الجرد', backupAt: 'ساعة النسخة اليومية' };
+  wasteFirstPct: 'تحميل أول مرة %', wasteSecondPct: 'تحميل تاني مرة %', wasteThirdPct: 'تحميل تالت مرة %', countCharge: 'تحميل عجز الجرد', cashierCharge: 'تحميل عجز الدرج على الكاشير', countReviewPct: 'نسبة مراجعة الجرد', backupAt: 'ساعة النسخة اليومية' };
 
 // admin: حساب الأدمن الواحد اللي نازل مع النسخة. من غيره (نسخة التطوير) صاحب البيزنس والمبرمج الاتنين فوق الكل
 function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, { admin = null } = {}) {
@@ -332,6 +333,25 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
   // اللي اتحصّل فعلاً في الفترة بكل طريقة: مدفوعات الأوردرات + الديبوزيت
   const collected = (orders, deposits) => pays.within([...orders, ...deposits]).map((method) => ({ method, amount: money([...orders, ...deposits].filter((r) => r.method === method).reduce((s, r) => s + r.amount, 0)) })).filter((r) => [...orders, ...deposits].some((x) => x.method === r.method));
 
+  // الموظف صاحب الحساب: اللي اتربط بيه من المستخدمين، ولو متربطش فالموظف اللي بنفس الاسم. 0 = الحساب مش لموظف
+  function employeeOf(name) {
+    const u = get('SELECT employee_id FROM users WHERE name=?', name);
+    if (!u || u.employee_id === 0) return null;
+    if (u.employee_id) return get('SELECT id, name FROM employees WHERE id=? AND active=1', u.employee_id) || null;
+    const same = all('SELECT id, name FROM employees WHERE active=1').filter((e) => simple(e.name).trim() === simple(name).trim());
+    return same.length === 1 ? same[0] : null;
+  }
+  const chargesCashier = () => settingsObject().cashierCharge !== '0';
+  // عجز كاش الدرج بينزل خصم على مرتب اللي فاتح الحساب وقت التقفيل. الإلكتروني لأ: فرقه غالباً خانة اتسابت فاضية
+  function chargeShort(shift, short) {
+    const who = short > 0 && chargesCashier() && employeeOf(user.name);
+    if (!who) return null;
+    const id = Number(run("INSERT INTO adjustments (employee_id, month, kind, amount, note, at, by) VALUES (?,?,'خصم',?,?,?,?)", who.id, waste.salaryMonth(who.id), short, `عجز درج ${shift.business_date}`, stamp(), user.name).lastInsertRowid);
+    run('UPDATE shifts SET charge_id=? WHERE id=?', id, shift.id);
+    log('عجز الدرج', `${short} ج يوم ${shift.business_date} على ${who.name}`);
+    return who;
+  }
+
   function shiftSummary(shiftId) {
     const shift = get('SELECT * FROM shifts WHERE id=?', shiftId);
     const paid = all("SELECT p.method, SUM(p.amount) AS amount FROM payments p JOIN orders o ON o.id=p.order_id WHERE o.shift_id=? AND o.status='paid' GROUP BY p.method", shiftId);
@@ -350,6 +370,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
     const held = all("SELECT id FROM orders WHERE status='hosp' AND shift_id=? ORDER BY id", shiftId).map((o) => orderFull(o.id));
     return {
       ...shift,
+      charged: shift?.charge_id ? get('SELECT e.name, a.amount FROM adjustments a JOIN employees e ON e.id=a.employee_id WHERE a.id=? AND a.voided=0', shift.charge_id) || null : null,
       ownerCash,
       held: held.map((o) => ({ id: o.id, table_no: o.table_no, type: o.type, due: o.due, reason: o.hosp_reason, by: o.hosp_by })),
       heldTotal: money(held.reduce((s, o) => s + o.due, 0)),
@@ -1076,6 +1097,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       run('UPDATE shifts SET closed_at=?, closed_by=?, expected_cash=?, actual_cash=?, expected_electronic=?, actual_electronic=?, note=? WHERE id=?',
         stamp(), user.name, s.expectedCash, cash, s.expectedElectronic, electronic, note || '', s.id);
       log('تقفيل اليوم', `كاش ${cash}/${s.expectedCash} — إلكتروني ${electronic}/${s.expectedElectronic}${s.heldTotal ? ` — ضيافة معلقة على الكاشير ${s.heldTotal}` : ''}${s.ownerCash ? ` — مسحوبات صاحب الكافيه ${s.ownerCash}` : ''}${s.creditTotal ? ` — آجل النهارده ${s.creditTotal}` : ''}`);
+      chargeShort(s, money(s.expectedCash - cash));
       return shiftSummary(s.id);
     })],
 
@@ -1130,6 +1152,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       const s = shiftSummary(currentShift().id);
       const rows = all('SELECT id, category, supplier, amount, note, at, by, photo FROM expenses WHERE shift_id=? AND voided=0 AND from_drawer=1 AND method=\'كاش\' AND by=? ORDER BY id DESC', s.id, user.name);
       return { receipts: receiptsOf(s.id), deposits: s.deposits, depositCash: s.depositCash, credits: s.credits, creditTotal: s.creditTotal, collections: s.collections, collectedCash: s.collectedCash, owing: credit.owing(), id: s.id, business_date: s.business_date, opening_cash: s.opening_cash, payments: s.payments, cashSales: s.cashSales, cashSpent: s.cashSpent,
+        chargesCashier: chargesCashier(), chargeTo: employeeOf(user.name)?.name || null,
         expectedCash: s.expectedCash, expectedElectronic: s.expectedElectronic, openOrders: s.openOrders, expenses: rows, held: s.held, heldTotal: s.heldTotal,
         owner: ownerRows(s.id), ownerCash: s.ownerCash,
         otherSpent: money(s.cashSpent - rows.reduce((sum, r) => sum + r.amount, 0)),
@@ -1303,7 +1326,16 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       else log('تعديل منتج', `${was.name}${was.name !== row[0] ? ` ← ${row[0]}` : ''}: السعر ${was.price} ← ${row[2]}${was.category !== row[1] ? `، القسم ${was.category} ← ${row[1]}` : ''}${was.active !== row[3] ? `، ${row[3] ? 'اتفتح للبيع' : 'اتوقف من البيع'}` : ''}`);
     }],
     // تفاصيل الباسوردات لصاحب الكافيه: مين، إمتى اتغير وبواسطة مين، قوته، وآخر دخول (الباسورد نفسه مشفر ومبيتعرضش)
-    users: ['accountant', () => all('SELECT id, name, role, active, pw_changed_at, pw_changed_by, pw_strength, last_login FROM users ORDER BY active DESC, name').map((u) => ({ ...u, fixed: !!admin && top(u) }))],
+    users: ['accountant', () => all('SELECT id, name, role, active, pw_changed_at, pw_changed_by, pw_strength, last_login FROM users ORDER BY active DESC, name').map((u) => ({ ...u, fixed: !!admin && top(u), employeeId: employeeOf(u.name)?.id || 0 }))],
+    userEmployees: ['accountant', () => all('SELECT id, name, job FROM employees WHERE active=1 ORDER BY name')],
+    // الحساب ده بتاع أنهي موظف: عجز الدرج بينزل عليه
+    linkUser: ['accountant', ({ id, employeeId }) => {
+      const target = get('SELECT * FROM users WHERE id=?', Number(id)) || fail('المستخدم مش موجود — حدّث الصفحة');
+      mayManage(target);
+      const e = Number(employeeId) ? get('SELECT id, name FROM employees WHERE id=? AND active=1', Number(employeeId)) || fail('اختار الموظف من القايمة الأول') : null;
+      run('UPDATE users SET employee_id=? WHERE id=?', e ? e.id : 0, target.id);
+      log('ربط حساب بموظف', `${target.name}: ${e ? e.name : 'مش موظف'}`);
+    }],
     saveUser: ['accountant', (u) => { addUser(u); log('حفظ مستخدم', u.name); }],
     disableUser: ['accountant', ({ id }) => {
       const target = get('SELECT * FROM users WHERE id=?', id) || fail('المستخدم مش موجود — حدّث الصفحة');
@@ -1332,7 +1364,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       if ('backupAt' in values && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(values.backupAt))) fail('اكتب ساعة النسخة اليومية');
       if ('guestRing' in values && !['0', '1', '2', '3'].includes(String(values.guestRing))) fail('اختار الرنة من القايمة');
       if ('dueAlertDays' in values && !(Number.isInteger(Number(values.dueAlertDays)) && Number(values.dueAlertDays) >= 0 && Number(values.dueAlertDays) <= 60)) fail('أيام التنبيه من 0 لـ 60');
-      for (const key of ['posParts', 'guestReviews', 'dueAlertDays', 'guestOrders', 'guestOnline', 'staffOnline', 'guestApproval', 'guestRing', 'waiterRing', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'footerEn', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount', 'serviceOn', 'serviceRate', 'serviceTakeaway', 'taxOn', 'taxRate', 'taxOnService', 'requirePhotos', 'payPhotos', 'wasteCharge', 'wasteBasis', 'wasteFirstPct', 'wasteSecondPct', 'wasteThirdPct', 'expiryAlertDays', 'countCharge', 'countReviewPct', 'eventTaxed', 'backupAt']) {
+      for (const key of ['cashierCharge', 'posParts', 'guestReviews', 'dueAlertDays', 'guestOrders', 'guestOnline', 'staffOnline', 'guestApproval', 'guestRing', 'waiterRing', 'hostIp', 'tablets', 'port', 'cafeName', 'footer', 'footerEn', 'width', 'cashierPrinter', 'kitchenPrinter', 'a4Printer', 'tableCount', 'serviceOn', 'serviceRate', 'serviceTakeaway', 'taxOn', 'taxRate', 'taxOnService', 'requirePhotos', 'payPhotos', 'wasteCharge', 'wasteBasis', 'wasteFirstPct', 'wasteSecondPct', 'wasteThirdPct', 'expiryAlertDays', 'countCharge', 'countReviewPct', 'eventTaxed', 'backupAt']) {
         if (key in values) run('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(values[key] ?? ''));
       }
       const now = settingsObject();
@@ -1389,6 +1421,8 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
     if (on('reports')) {
       const last = get('SELECT * FROM shifts WHERE closed_at IS NOT NULL ORDER BY id DESC LIMIT 1');
       const diff = last ? money(last.actual_cash - last.expected_cash + last.actual_electronic - last.expected_electronic) : 0;
+      const short = last ? money(last.expected_cash - last.actual_cash) : 0;
+      if (short > 0 && chargesCashier() && !last.charge_id) add(`short-${last.id}`, `عجز الدرج ${short} ج يوم ${last.business_date} منزلش على حد: حساب ${last.closed_by} مش مربوط بموظف (الإعدادات ← المستخدمين)`);
       if (diff) add(`close-${last.id}`, `تقفيل ${last.business_date} فيه ${diff < 0 ? 'عجز' : 'زيادة'} ${Math.abs(diff)} ج (${last.closed_by})`);
     }
     const unpaid = all("SELECT id, table_no FROM orders WHERE status='open' AND billed < datetime('now','localtime','-30 minutes')");
