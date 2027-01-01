@@ -772,9 +772,8 @@ async function launch() {
   if (first === 'remote' && !store.open(saved.code)) first = 'new';
   await begin(first, { quiet: true });
   setInterval(dailyCopy, 60 * 1000);
-  // نسخة جديدة؟ بعد الفتح بنص دقيقة وكل ساعة. بيظهر تنبيه في الجرس بس، ومفيش حاجة بتنزل لوحدها
+  // نسخة جديدة؟ مرة واحدة بعد الفتح بنص دقيقة. بيظهر تنبيه في الجرس بس، ومفيش حاجة بتنزل لوحدها
   setTimeout(update.quietCheck, 30 * 1000);
-  setInterval(update.quietCheck, 60 * 60 * 1000);
   setTimeout(confirmLicense, 45 * 1000);
 }
 const page = (search) => win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), search ? { search } : undefined);
