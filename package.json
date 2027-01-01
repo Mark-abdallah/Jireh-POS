@@ -1,7 +1,7 @@
 {
   "name": "jireh-pos",
   "productName": "Jireh POS",
-  "version": "1.0.10",
+  "version": "1.0.11",
   "description": "Jireh cafe point of sale",
   "author": "Jireh",
   "private": true,
