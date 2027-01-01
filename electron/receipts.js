@@ -8,9 +8,10 @@ const n = (v) => (Number(v) || 0).toFixed(2);
 
 function page(body, settings, dir = 'rtl') {
   const width = settings.width === '58' ? 48 : 72; // عرض الطباعة الفعلي بالملي
+  // في نص الرول، ولو الطابعة قالت إن ورقها أعرض الكلام بيفضل على الشمال فوق الرول نفسه
   return `<!doctype html><html lang="${dir === 'rtl' ? 'ar' : 'en'}" dir="${dir}"><meta charset="utf-8"><style>
 @page{margin:0}
-body{width:${width}mm;margin:0 auto;padding:2mm 0 6mm;font-family:Tahoma,Arial,sans-serif;font-size:${width < 60 ? 11 : 13}px;color:#000}
+body{width:${width}mm;margin:0 auto 0 max(0px,min(${width < 60 ? 5 : 4}mm,calc((100% - ${width}mm) / 2)));padding:2mm 0 6mm;font-family:Tahoma,Arial,sans-serif;font-size:${width < 60 ? 11 : 13}px;color:#000}
 h1{font-size:1.6em;text-align:center;margin:0 0 4px}
 .ing{font-size:${width < 60 ? 10 : 12}px;font-weight:normal;padding-inline-start:4mm}.plus{font-size:1.25em;font-weight:bold;padding-inline-start:4mm}.c{text-align:center}.big{font-size:1.5em;font-weight:bold}
 table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}td.v{text-align:end;white-space:nowrap}

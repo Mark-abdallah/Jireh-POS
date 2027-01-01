@@ -76,7 +76,8 @@ const within = (job, ms = 20000) => {
 };
 
 const sendToPrinter = (contents, printer, pageSize, landscape = false) => new Promise((resolve, reject) => {
-  contents.print({ silent: !!printer, deviceName: printer || undefined, landscape, ...(pageSize ? { pageSize } : { margins: { marginType: 'none' } }) },
+  // ورق الريسيت بمقاس الرول المتحدد في الطابعة. من غيرها Electron بيعتبره A4 والكلام بيقع بره الرول، فالورقة بتطلع فاضية
+  contents.print({ silent: !!printer, deviceName: printer || undefined, landscape, ...(pageSize ? { pageSize } : { usePrinterDefaultPageSize: true, margins: { marginType: 'none' } }) },
     (ok, reason) => (ok || reason === 'Print job canceled' ? resolve() : reject(new Error(reason))));
 });
 
