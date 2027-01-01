@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import InvoiceView from '../InvoiceView';
 import { PackModal } from '../Packing';
 import { AddonPicker, addonsOf, addonsPrice, picked as pickedAddons, short } from '../Addons';
+import { CustomerPicker } from '../Credit';
 import { Modal, Field, PayProof, call, can, fmt, useUi, matches, same } from '../ui';
 import { lang } from '../i18n';
 import WasteForm from './Waste';
@@ -170,9 +171,12 @@ function DiscountModal({ order, onSave, onClose }) {
 // الحساب اتغير بعد ما اتطبع للعميل
 const stale = (order) => order.billed && order.billed_total !== null && order.billed_total !== order.due;
 
+const CREDIT = 'آجل';
 function PayModal({ order, methods, rates, canDiscount, hospOpen, onDiscount, onPack, onPay, onRequestHosp, onEvent, onClose }) {
   const { run, user } = useUi();
-  const [amounts, setAmounts] = useState({});
+  const [amounts, setAmounts] = useState({}); // مبلغ كل طريقة، ومعاهم الآجل
+  const [customer, setCustomer] = useState(null); // العميل اللي الآجل هيتكتب عليه
+  const [choosing, setChoosing] = useState(false);
   const [proofs, setProofs] = useState({});
   const [asked, setAsked] = useState({}); // الكود اتفتح لأنهي طريقة
   // ضيافة العاملين: رصيد كل موظف على قد أيام شغله
@@ -191,11 +195,15 @@ function PayModal({ order, methods, rates, canDiscount, hospOpen, onDiscount, on
   // الديبوزيت اتدفع وقت الحجز، فبيتحصّل الباقي بس
   const deposit = event?.deposit || 0;
   const total = Math.round((gross - deposit) * 100) / 100;
-  const paid = methods.reduce((s, m) => s + (Number(amounts[m]) || 0), 0);
+  const credit = customer ? Number(amounts[CREDIT]) || 0 : 0;
+  const paid = methods.reduce((s, m) => s + (Number(amounts[m]) || 0), 0) + credit;
   const rest = Math.round((total - paid) * 100) / 100;
   // الكاش لو زاد عن المطلوب بيتسجل المطلوب بس والباقي بيرجع للعميل
   const change = rest < 0 && -rest <= (Number(amounts['كاش']) || 0) ? -rest : 0;
   const payments = methods.map((m) => ({ method: m, amount: (Number(amounts[m]) || 0) - (m === 'كاش' ? change : 0), photo: proofs[m] || undefined }));
+  const data = { payments, ...(credit > 0 ? { customerId: customer.id, credit } : {}) };
+  // الآجل بياخد اللي لسه مدفوعش، أو الحساب كله لو مفيش حاجة اتكتبت
+  const pick = (c) => { const left = Math.round((total - (paid - credit)) * 100) / 100; setCustomer(c); setChoosing(false); setAmounts(left > 0 ? { ...amounts, [CREDIT]: String(left) } : { [CREDIT]: String(total) }); };
   return (
     <Modal title={`تسجيل دفع أوردر #${order.id}`} onClose={onClose}>
       {picked && <div className="total">ضيافة {picked.name}: {fmt(covered)} ج من الحساب <button onClick={() => { setPicked(null); setAmounts({}); }}>إلغاء</button></div>}
@@ -221,9 +229,17 @@ function PayModal({ order, methods, rates, canDiscount, hospOpen, onDiscount, on
           {m !== 'كاش' && Number(amounts[m]) > 0 && <PayProof method={m} auto={asked[m] || false} value={proofs[m]} onChange={(v) => setProofs({ ...proofs, [m]: v })} />}
         </div>
       ))}
+      {can(user, 'credit') && total > 0 && !choosing && (
+        <div className="pay-row">
+          <button onClick={() => setChoosing(true)}>{customer ? `آجل على ${customer.name}` : 'آجل على عميل'}</button>
+          {customer && <input type="number" min="0" aria-label="مبلغ الآجل" value={amounts[CREDIT] ?? ''} onChange={(e) => setAmounts({ ...amounts, [CREDIT]: e.target.value })} />}
+        </div>
+      )}
+      {choosing && <CustomerPicker onPick={pick} onClose={() => setChoosing(false)} />}
+      {credit > 0 && <p className="muted-line">{customer.balance > 0 ? `عليه ${fmt(customer.balance)} ج من قبل كده، وهيبقى عليه ${fmt(customer.balance + credit)} ج. ` : ''}التحصيل من «حسابات العملاء (الآجل)» أو من شاشة الدرج.</p>}
       <div className="total">{change ? `الباقي للعميل: ${fmt(change)} ج` : `المتبقي: ${fmt(rest)} ج`}</div>
       <div className="row">
-        <button className="primary" disabled={rest !== 0 && !change} onClick={() => onPay(picked ? { staffId: picked.id, payments } : { payments })}>تم الدفع</button>
+        <button className="primary" disabled={rest !== 0 && !change} onClick={() => onPay(picked ? { staffId: picked.id, ...data } : data)}>{credit > 0 && credit >= total ? 'تسجيل آجل' : 'تم الدفع'}</button>
         {canDiscount ? <button onClick={() => onPay({ hospitality: true })}>ضيافة</button> : hospOpen && <button onClick={onRequestHosp}>طلب ضيافة (بموافقة المدير)</button>}
         <button onClick={() => run(async () => setStaff(await call('staffAllowances')))}>ضيافة عاملين</button>
         {order.items.length > 0 && <button onClick={onPack}>تغليف</button>}
@@ -391,7 +407,7 @@ export default function Pos() {
     setPaying(false);
     setOrder(null);
     if (unsent.length) await call('print', { kind: 'kitchen', orderId: paid.id, items: unsent });
-    toast(`اتسجل دفع أوردر #${paid.id}`);
+    toast(paid.credit > 0 ? `اتسجل ${fmt(paid.credit)} ج آجل على ${paid.customer} — أوردر #${paid.id}` : `اتسجل دفع أوردر #${paid.id}`);
   });
 
   const decideGuest = (r, ok) => act(async () => {
@@ -588,7 +604,7 @@ export default function Pos() {
               {history.map((o) => (
                 <tr key={o.id} className="click" onClick={() => setInvoice(o.id)}>
                   <td>{o.id}</td><td>{o.paid_at || o.created_at}</td><td>{o.type}</td><td>{fmt(o.total)}</td>
-                  <td>{o.status === 'paid' ? 'مدفوع' : o.status === 'hosp' ? 'ضيافة معلقة' : 'ملغي'}</td>
+                  <td>{o.status === 'paid' ? (o.credit > 0 ? `آجل على ${o.customer}` : 'مدفوع') : o.status === 'hosp' ? 'ضيافة معلقة' : 'ملغي'}</td>
                   <td>
                     {o.status === 'paid' && <button onClick={(e) => { e.stopPropagation(); run(() => call('print', { kind: 'customer', orderId: o.id })); }}>إعادة طباعة</button>}
                     {o.status === 'paid' && <button onClick={(e) => { e.stopPropagation(); setPacking(o.id); }}>تغليف</button>}

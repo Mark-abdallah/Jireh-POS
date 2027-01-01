@@ -114,6 +114,7 @@ const kpiList = (data) => {
     ['عدد الأوردرات', data.orders, 'qty'], ['متوسط الأوردر', avg], ['إجمالي المبيعات', data.gross], ['الخصومات', data.discount],
     ['الضيافة', data.hospitality], ...(data.events ? [['رسوم حجز ومناسبات', data.events]] : []), ['تكلفة الخامات', data.cost], ['المشتريات (كاش)', data.purchases], ['آجل علينا للموردين', data.owed],
     ...(data.deposits ? [['ديبوزيت دخل في الفترة', data.deposits]] : []),
+    ...(data.creditGiven || data.creditCollected || data.creditOwed ? [['آجل على العملاء في الفترة', data.creditGiven], ['آجل اتحصّل من العملاء', data.creditCollected], ['باقي على العملاء دلوقتي', data.creditOwed]] : []),
     ['فرق الكاش', data.cashDiff], ['فرق الإلكتروني', data.electronicDiff],
   ];
 };
@@ -275,7 +276,7 @@ const DAILY = [
 ];
 const DAILY_FULL = [
   ['التاريخ', (d) => d.day], ['الوحدات', (d) => d.units, 'qty', true], ['المبيعات', (d) => d.gross, 'money', true], ['الخصومات', (d) => d.discount, 'money', true],
-  ['الضيافة', (d) => d.hospitality, 'money', true], ['رسوم حجز', (d) => d.events, 'money', true], ['صافي المبيعات', (d) => d.net, 'money', true], ['ديبوزيت دخل', (d) => d.deposits, 'money', true], ['المفروض كاش', (d) => d.cash, 'money', true],
+  ['الضيافة', (d) => d.hospitality, 'money', true], ['رسوم حجز', (d) => d.events, 'money', true], ['صافي المبيعات', (d) => d.net, 'money', true], ['ديبوزيت دخل', (d) => d.deposits, 'money', true], ['آجل على العملاء', (d) => d.creditGiven, 'money', true], ['آجل اتحصّل', (d) => d.creditCollected, 'money', true], ['المفروض كاش', (d) => d.cash, 'money', true],
   ['المفروض إلكتروني', (d) => d.electronic, 'money', true], ['تكلفة الخامات', (d) => d.cost, 'money', true], ['مشتريات المناسبات', (d) => d.eventCost, 'money', true], ['المصروفات', (d) => d.expenses, 'money', true],
   ['المشتريات', (d) => d.purchases, 'money', true], ['كاش فعلي', (d) => d.actualCash, 'money', true], ['إلكتروني فعلي', (d) => d.actualElectronic, 'money', true],
   ['المحصل', (d) => (d.closed ? d.actualCash + d.actualElectronic : null), 'money', true], ['عجز / زيادة', (d) => (d.closed ? d.cashDiff + d.electronicDiff : null), 'money', true],

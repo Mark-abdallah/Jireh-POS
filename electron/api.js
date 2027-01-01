@@ -131,7 +131,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
     const open = get('SELECT * FROM shifts WHERE closed_at IS NULL ORDER BY id DESC LIMIT 1');
     if (open) {
       // وردية فاضية اتفتحت بعد تقفيل امبارح تاخد تاريخ النهارده
-      const used = open.opening_cash || get('SELECT 1 FROM orders WHERE shift_id=?', open.id) || get('SELECT 1 FROM expenses WHERE shift_id=?', open.id) || get('SELECT 1 FROM event_deposits WHERE shift_id=?', open.id);
+      const used = open.opening_cash || get('SELECT 1 FROM orders WHERE shift_id=?', open.id) || get('SELECT 1 FROM expenses WHERE shift_id=?', open.id) || get('SELECT 1 FROM event_deposits WHERE shift_id=?', open.id) || get('SELECT 1 FROM customer_payments WHERE shift_id=?', open.id);
       if (used || open.business_date === localDate()) return open;
       run('UPDATE shifts SET business_date=?, opened_at=?, opened_by=? WHERE id=?', localDate(), stamp(), user.name, open.id);
       return get('SELECT * FROM shifts WHERE id=?', open.id);
@@ -169,6 +169,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
     order.payments = all('SELECT method, amount, photo FROM payments WHERE order_id=?', id);
     order.subtotal = money(order.items.reduce((s, i) => s + i.price * i.qty, 0));
     order.event = events.forOrder(order);
+    order.customer = credit.nameOf(order.customer_id);
     if (order.status === 'open' || order.status === 'hosp') {
       order.event_fee = order.event?.fee || 0;
       // الخصم المتسجل على الأوردر قبل الطباعة: النسبة بتتحسب من جديد لو الأصناف اتغيرت
@@ -335,6 +336,10 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
     const deposits = depositsOf(shiftId);
     const depositCash = sum(deposits, (m) => m === 'كاش');
     const depositElectronic = sum(deposits, (m) => m !== 'كاش');
+    const collections = credit.collectionsOf(shiftId);
+    const collectedCash = sum(collections, (m) => m === 'كاش');
+    const collectedElectronic = sum(collections, (m) => m !== 'كاش');
+    const credits = credit.billsOf(shiftId);
     const ownerCash = money(get("SELECT COALESCE(SUM(amount),0) AS v FROM owner_draws WHERE shift_id=? AND voided=0 AND kind='مسحوبات شخصية'", shiftId).v);
     const held = all("SELECT id FROM orders WHERE status='hosp' AND shift_id=? ORDER BY id", shiftId).map((o) => orderFull(o.id));
     return {
@@ -345,11 +350,16 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       payments: paid,
       deposits,
       depositCash,
+      credits,
+      creditTotal: credit.total(credits),
+      collections,
+      collectedCash,
+      collectedElectronic,
       depositElectronic,
       cashSales,
       cashSpent,
-      expectedCash: money(shift.opening_cash + cashSales + depositCash - cashSpent - ownerCash),
-      expectedElectronic: money(sum(paid, (m) => m !== 'كاش') + depositElectronic),
+      expectedCash: money(shift.opening_cash + cashSales + depositCash + collectedCash - cashSpent - ownerCash),
+      expectedElectronic: money(sum(paid, (m) => m !== 'كاش') + depositElectronic + collectedElectronic),
       openOrders: get("SELECT COUNT(*) AS n FROM orders WHERE status='open' AND (event_main=1 OR EXISTS (SELECT 1 FROM order_items WHERE order_id=orders.id))").n,
     };
   }
@@ -388,7 +398,10 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       cashDiff: money(shortage.cash),
       electronicDiff: money(shortage.electronic),
       owed: money(openDues().reduce((s, d) => s + d.remaining, 0)),
-      byMethod: collected(all(`SELECT p.method, SUM(p.amount) AS amount FROM payments p JOIN orders o ON o.id=p.order_id JOIN shifts s ON s.id=o.shift_id WHERE ${paidWhere} GROUP BY p.method`, ...range), depositsBy(...range)),
+      byMethod: collected(all(`SELECT p.method, SUM(p.amount) AS amount FROM payments p JOIN orders o ON o.id=p.order_id JOIN shifts s ON s.id=o.shift_id WHERE ${paidWhere} GROUP BY p.method`, ...range), [...depositsBy(...range), ...credit.collectedBy(...range)]),
+      creditGiven: credit.given(...range),
+      creditCollected: credit.total(credit.collectedBy(...range)),
+      creditOwed: credit.total(credit.owing().map((c) => ({ amount: c.balance }))),
       deposits: money(depositsBy(...range).reduce((s, r) => s + r.amount, 0)),
       byType: all(`SELECT o.type, COUNT(*) AS orders, SUM(o.total - o.service - o.tax) AS amount FROM ${join} WHERE ${paidWhere} GROUP BY o.type`, ...range),
       products: all(`SELECT i.name, SUM(i.qty) AS qty, SUM(i.price*i.qty) AS sales, SUM(i.price*i.qty - i.cost) AS profit
@@ -478,7 +491,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
     const days = new Map();
     const day = (d) => {
       if (!days.has(d)) {
-        days.set(d, { day: d, units: 0, gross: 0, discount: 0, hospitality: 0, events: 0, net: 0, cash: 0, electronic: 0, deposits: 0, cost: 0, eventCost: 0, expenses: 0, purchases: 0,
+        days.set(d, { day: d, units: 0, gross: 0, discount: 0, hospitality: 0, events: 0, net: 0, cash: 0, electronic: 0, deposits: 0, creditGiven: 0, creditCollected: 0, cost: 0, eventCost: 0, expenses: 0, purchases: 0,
           closed: false, actualCash: null, actualElectronic: null, cashDiff: 0, electronicDiff: 0, closedBy: '', note: '' });
       }
       return days.get(d);
@@ -496,6 +509,12 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
     for (const r of all(`SELECT s.business_date AS d, d.method, SUM(d.amount) AS amount ${DEPOSITS} AND s.business_date BETWEEN ? AND ? GROUP BY s.business_date, d.method`, ...range)) {
       day(r.d)[r.method === 'كاش' ? 'cash' : 'electronic'] += r.amount;
       day(r.d).deposits += r.amount;
+    }
+    // آجل العملاء: اللي اتكتب عليهم في اليوم، واللي اتحصّل منهم فيه (بيدخل درج يوم التحصيل)
+    for (const r of all(`SELECT s.business_date AS d, SUM(o.credit) AS amount ${credit.BILLS} AND s.business_date BETWEEN ? AND ? GROUP BY d`, ...range)) day(r.d).creditGiven = money(r.amount);
+    for (const r of all(`SELECT s.business_date AS d, c.method, SUM(c.amount) AS amount ${credit.PAID} AND s.business_date BETWEEN ? AND ? GROUP BY s.business_date, c.method`, ...range)) {
+      day(r.d)[r.method === 'كاش' ? 'cash' : 'electronic'] += r.amount;
+      day(r.d).creditCollected = money(day(r.d).creditCollected + r.amount);
     }
     for (const r of all('SELECT s.business_date AS d, SUM(e.kept) AS v FROM events e JOIN shifts s ON s.id=e.kept_shift WHERE e.kept>0 AND s.business_date BETWEEN ? AND ? GROUP BY d', ...range)) { day(r.d).events += r.v; day(r.d).net += r.v; }
     for (const r of all('SELECT s.business_date AS d, SUM(p.total) AS v FROM purchases p JOIN shifts s ON s.id=p.shift_id WHERE p.voided=0 AND p.event_id IS NOT NULL AND s.business_date BETWEEN ? AND ? GROUP BY d', ...range)) day(r.d).eventCost = r.v;
@@ -546,8 +565,8 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       monthly,
       spend: [...spend.values()].sort((a, b) => b.total - a.total),
       sales: all(`SELECT o.paid_at AS at, o.id AS orderId, o.type, o.table_no AS tableNo, i.name, i.qty, i.price, i.qty*i.price AS total, i.options, i.cost,
-        (SELECT GROUP_CONCAT(method, ' + ') FROM payments WHERE order_id=o.id) AS methods
-        FROM order_items i JOIN orders o ON o.id=i.order_id JOIN shifts s ON s.id=o.shift_id WHERE ${paid} ORDER BY o.paid_at DESC, i.id LIMIT 2000`, ...range),
+        (SELECT GROUP_CONCAT(method, ' + ') FROM payments WHERE order_id=o.id) AS methods, o.credit
+        FROM order_items i JOIN orders o ON o.id=i.order_id JOIN shifts s ON s.id=o.shift_id WHERE ${paid} ORDER BY o.paid_at DESC, i.id LIMIT 2000`, ...range).map(({ credit: owed, ...r }) => ({ ...r, methods: [r.methods, owed > 0 && credit.CREDIT].filter(Boolean).join(' + ') || null })),
       products: productSheet(from, to),
       stock: stockSheet(),
     };
@@ -600,6 +619,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
 
   const { audit } = require('./audit')({ all, get });
   const events = require('./events')({ all, get, run, log, fail, money, amountOf, stamp, localDate, tx: (fn) => tx(db, fn), user: () => user, can: (f) => can(f), METHODS, payProof, currentShift, addPurchase: (a) => purchases.addPurchase(a), voidPurchase: (a) => handlers.voidPurchase[1](a) });
+  const credit = require('./credit')({ db, all, get, run, log, fail, money, amountOf, stamp, tx, currentShift, user: () => user, on: (f) => on(f), METHODS, payProof });
   const settingText = (v) => (v === undefined || v === '' ? 'فاضي' : v === '1' ? 'مفتوح / 1' : v === '0' ? 'مقفول / 0' : v);
 
   const supply = require('./supply')({ all, get, run, log, fail, money, amountOf, stamp, localDate, tx: (fn) => tx(db, fn), user: () => user });
@@ -748,7 +768,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       log('إرسال للمطبخ', `أوردر ${orderId}`);
       return { order: orderFull(orderId), items: extras.withIngredients(items) };
     })],
-    pay: ['cashier', ({ orderId, discount = 0, discountPct = 0, discountReason = '', hospitality = false, payments = [], staffId = null }) => tx(db, () => {
+    pay: ['cashier', ({ orderId, discount = 0, discountPct = 0, discountReason = '', hospitality = false, payments = [], staffId = null, customerId = null, credit: onCredit = 0 }) => tx(db, () => {
       openOrder(orderId);
       const order = orderFull(orderId);
       if (order.items.some((i) => i.special)) for (const i of order.items) i.supply_cost = get('SELECT supply_cost FROM order_items WHERE id=?', i.id).supply_cost;
@@ -783,7 +803,9 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       if (lines.some((p) => !METHODS.includes(p.method))) fail('طريقة دفع غير معروفة');
       const deposit = fee ? order.deposit : 0;
       const rest = money(total - deposit);
-      if (money(lines.reduce((s, p) => s + p.amount, 0)) !== rest) fail(`المدفوع لازم يساوي ${rest}${deposit ? ` (${total} ناقص ديبوزيت ${deposit})` : ''} — راجع المبالغ المكتوبة قدام طرق الدفع`);
+      // الآجل مش فلوس دخلت، فبيتسجل على الأوردر نفسه مش مع المدفوعات
+      const owed = credit.part(customerId, covered >= order.subtotal && !fee ? 0 : onCredit);
+      if (money(lines.reduce((s, p) => s + p.amount, 0) + owed.amount) !== rest) fail(`المدفوع لازم يساوي ${rest}${deposit ? ` (${total} ناقص ديبوزيت ${deposit})` : ''} — راجع المبالغ المكتوبة قدام طرق الدفع`);
       let cost = 0;
       for (const item of order.items) {
         let itemCost = item.special ? item.supply_cost * item.qty : 0;
@@ -798,14 +820,14 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       for (const p of lines) run('INSERT INTO payments (order_id, method, amount, photo) VALUES (?,?,?,?)', orderId, p.method, p.amount, payProof(p.photo, p.method));
       run("UPDATE orders SET status='paid', paid_at=?, subtotal=?, discount=?, hospitality=?, service=?, tax=?, event_fee=?, total=?, cost=?, shift_id=?, paid_by=? WHERE id=?",
         stamp(), order.subtotal, disc, covered, service, tax, fee, total, money(cost), currentShift().id, user.name, orderId);
-      run('UPDATE orders SET deposit=? WHERE id=?', deposit, orderId);
+      run('UPDATE orders SET deposit=?, customer_id=?, credit=? WHERE id=?', deposit, owed.customer?.id ?? null, owed.amount, orderId);
       run('UPDATE orders SET discount_reason=?, discount_pct=? WHERE id=?', disc ? reason : null, disc && pct ? pct : null, orderId);
       if (staff) {
         run('UPDATE orders SET staff_id=? WHERE id=?', staff.id, orderId);
         log('ضيافة عاملين', `أوردر ${orderId}: ${staff.name} ${covered}${total ? ` والباقي ${total} اتدفع` : ''} (رصيده بعدها ${money(staff.remaining - covered)})`);
       } else if (hospitality) log('ضيافة', `أوردر ${orderId}: ${order.subtotal}`);
       else if (disc && !saved) log('خصم على أوردر', `أوردر ${orderId}: ${disc}${pct ? ` (${pct}%)` : ''} — ${reason}`);
-      log('دفع', `أوردر ${orderId}: ${total}${fee ? ` منها رسوم حجز ${fee}` : ''}${deposit ? `، ديبوزيت ${deposit} والباقي ${rest}` : ''} (${lines.map((p) => `${p.method} ${p.amount}`).join('، ')})`);
+      log('دفع', `أوردر ${orderId}: ${total}${fee ? ` منها رسوم حجز ${fee}` : ''}${deposit ? `، ديبوزيت ${deposit} والباقي ${rest}` : ''} (${[...lines.map((p) => `${p.method} ${p.amount}`), ...(owed.amount ? [`آجل على ${owed.customer.name} ${owed.amount}`] : [])].join('، ')})`);
       return orderFull(orderId);
     })],
     // خصم على الأوردر قبل طباعة الحساب: نسبة أو مبلغ بسببه، وصفر = شيل الخصم
@@ -864,6 +886,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       if (order.status === 'cancelled') fail('الأوردر ملغي بالفعل');
       if (!reason) fail('اكتب سبب الإلغاء');
       if (order.status === 'paid' && get('SELECT closed_at FROM shifts WHERE id=?', order.shift_id).closed_at) fail('اليوم ده اتقفل، مينفعش يتلغي');
+      credit.beforeCancel(order);
       reverseMoves('order_id', orderId);
       run("UPDATE orders SET status='cancelled', note=? WHERE id=?", reason, orderId);
       log('إلغاء أوردر', `أوردر ${orderId} (${order.total || order.subtotal}) — ${reason}`);
@@ -874,11 +897,12 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
         ? all("SELECT * FROM orders WHERE status<>'open' AND shift_id=? ORDER BY id DESC", currentShift().id)
         : all("SELECT * FROM orders WHERE status<>'open' ORDER BY paid_at DESC, id DESC LIMIT 200");
       if (!isBoss()) rows.forEach((r) => delete r.cost);
+      rows.forEach((r) => { r.customer = credit.nameOf(r.customer_id); });
       return rows;
     }],
     salesReport: ['manager', (range) => {
       const r = report(range);
-      return { orders: r.orders, gross: r.gross, discount: r.discount, hospitality: r.hospitality, events: r.events, net: r.net, byMethod: r.byMethod, byType: r.byType,
+      return { orders: r.orders, gross: r.gross, discount: r.discount, hospitality: r.hospitality, events: r.events, net: r.net, byMethod: r.byMethod, creditGiven: r.creditGiven, creditCollected: r.creditCollected, byType: r.byType,
         products: r.products.map(({ name, qty, sales }) => ({ name, qty, sales })), ...team(range) };
     }],
 
@@ -1045,7 +1069,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       const electronic = amountOf(actualElectronic, 'الإلكتروني الفعلي');
       run('UPDATE shifts SET closed_at=?, closed_by=?, expected_cash=?, actual_cash=?, expected_electronic=?, actual_electronic=?, note=? WHERE id=?',
         stamp(), user.name, s.expectedCash, cash, s.expectedElectronic, electronic, note || '', s.id);
-      log('تقفيل اليوم', `كاش ${cash}/${s.expectedCash} — إلكتروني ${electronic}/${s.expectedElectronic}${s.heldTotal ? ` — ضيافة معلقة على الكاشير ${s.heldTotal}` : ''}${s.ownerCash ? ` — مسحوبات صاحب الكافيه ${s.ownerCash}` : ''}`);
+      log('تقفيل اليوم', `كاش ${cash}/${s.expectedCash} — إلكتروني ${electronic}/${s.expectedElectronic}${s.heldTotal ? ` — ضيافة معلقة على الكاشير ${s.heldTotal}` : ''}${s.ownerCash ? ` — مسحوبات صاحب الكافيه ${s.ownerCash}` : ''}${s.creditTotal ? ` — آجل النهارده ${s.creditTotal}` : ''}`);
       return shiftSummary(s.id);
     })],
 
@@ -1099,7 +1123,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
     drawer: ['cashier', () => {
       const s = shiftSummary(currentShift().id);
       const rows = all('SELECT id, category, supplier, amount, note, at, by, photo FROM expenses WHERE shift_id=? AND voided=0 AND from_drawer=1 AND method=\'كاش\' AND by=? ORDER BY id DESC', s.id, user.name);
-      return { receipts: receiptsOf(s.id), deposits: s.deposits, depositCash: s.depositCash, id: s.id, business_date: s.business_date, opening_cash: s.opening_cash, payments: s.payments, cashSales: s.cashSales, cashSpent: s.cashSpent,
+      return { receipts: receiptsOf(s.id), deposits: s.deposits, depositCash: s.depositCash, credits: s.credits, creditTotal: s.creditTotal, collections: s.collections, collectedCash: s.collectedCash, owing: credit.owing(), id: s.id, business_date: s.business_date, opening_cash: s.opening_cash, payments: s.payments, cashSales: s.cashSales, cashSpent: s.cashSpent,
         expectedCash: s.expectedCash, expectedElectronic: s.expectedElectronic, openOrders: s.openOrders, expenses: rows, held: s.held, heldTotal: s.heldTotal,
         owner: ownerRows(s.id), ownerCash: s.ownerCash,
         otherSpent: money(s.cashSpent - rows.reduce((sum, r) => sum + r.amount, 0)),
@@ -1211,7 +1235,9 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       const products = all(`SELECT i.name, SUM(i.qty) AS qty, SUM(i.price*i.qty) AS sales FROM order_items i JOIN orders o ON o.id=i.order_id JOIN shifts s ON s.id=o.shift_id
         WHERE o.status='paid' AND s.business_date BETWEEN ? AND ? GROUP BY i.name ORDER BY MAX(i.pack_id IS NULL) DESC, qty DESC`, from, to);
       const deposits = all(`SELECT d.at, d.event_id, e.kind, e.customer, d.amount, d.method, d.by, d.photo, d.note, s.business_date ${DEPOSITS} AND s.business_date BETWEEN ? AND ? ORDER BY d.id`, from, to);
-      return { from, to, methods: pays.within([...orders.flatMap((o) => o.payments), ...deposits]), orders, expenses, products, deposits };
+      const collections = all(`SELECT c.at, u.name AS customer, u.phone, c.amount, c.method, c.by, c.photo, c.note, s.business_date ${credit.PAID} AND s.business_date BETWEEN ? AND ? ORDER BY c.id`, from, to);
+      for (const o of orders) o.customer = credit.nameOf(o.customer_id);
+      return { from, to, methods: pays.within([...orders.flatMap((o) => o.payments), ...deposits, ...collections]), orders, expenses, products, deposits, collections };
     }],
     // صورة من الموبايل: الكاشير بيفتح كود، والموبايل بيصوّر ويبعت الصورة على نفس الكود
     photoSlot: [['waiter', 'hr'], () => {
@@ -1230,9 +1256,10 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
     walletPayments: ['accountant', ({ from, to }) => all(`SELECT p.id, p.order_id, p.method, p.amount, p.photo, o.paid_at, o.paid_by, o.table_no, o.type FROM payments p JOIN orders o ON o.id=p.order_id
       WHERE o.status='paid' AND p.method<>'كاش' AND p.amount>0 AND o.paid_at BETWEEN ? AND ? || '~'
       UNION ALL SELECT 'd' || d.id, NULL, d.method, d.amount, d.photo, d.at, d.by, NULL, 'ديبوزيت حجز ' || e.customer ${DEPOSITS} AND d.method<>'كاش' AND d.at BETWEEN ? AND ? || '~'
+      UNION ALL SELECT 'c' || c.id, NULL, c.method, c.amount, c.photo, c.at, c.by, NULL, 'تحصيل آجل ' || u.name ${credit.PAID} AND c.method<>'كاش' AND c.at BETWEEN ? AND ? || '~'
       UNION ALL SELECT 'e' || x.id, NULL, x.method, -x.amount, COALESCE(x.photo, u.photo), x.at, x.by, NULL, x.category || CASE WHEN COALESCE(x.supplier,'')<>'' THEN ' — ' || x.supplier ELSE '' END
         FROM expenses x LEFT JOIN purchases u ON u.id=x.purchase_ref WHERE x.voided=0 AND x.method NOT IN ('كاش','آجل') AND x.at BETWEEN ? AND ? || '~' ${can('payroll_view') ? '' : "AND x.category NOT IN ('مرتبات','سلف')"}
-      ORDER BY 6 DESC, 1 DESC`, from, to, from, to, from, to)],
+      ORDER BY 6 DESC, 1 DESC`, from, to, from, to, from, to, from, to)],
     // الكاشير بيعمل العمليات كلها، والمحاسب أو صاحب الكافيه بيراجعها (البيع العادي والدخول مش محتاجين مراجعة)
     cashierOps: ['accountant', ({ from, to, pending = true } = {}) => all(`SELECT a.* FROM audit_log a ${OPS_WHERE} AND a.at BETWEEN ? AND ? || '~' AND (? = 0 OR a.reviewed_at IS NULL) ORDER BY a.id DESC LIMIT 1000`, from || '2000-01-01', to || '2999-12-31', pending ? 1 : 0)],
     reviewOps: ['accountant', ({ ids }) => tx(db, () => {
@@ -1303,7 +1330,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
     }],
   };
 
-  Object.assign(handlers, events.handlers);
+  Object.assign(handlers, events.handlers, credit.handlers);
   const policy = require('./policy')({ get, run, fail });
   Object.assign(handlers, require('./back-office')({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, policy, can, payProof, sectionOf: (c) => menu.resolve(c), ownPacks: (...a) => packing.ownPacks(...a), pinMilk: (id) => extras.milk.pin(id), sweet: () => extras.sweet, isBaseMilk: (id) => extras.milk.base()?.id === id, sizes: () => sizes, addons: () => addons }));
   const purchases = require('./purchases')({ db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, isBoss: () => can('expenses'), can, policy, setCost, proof, payProof });

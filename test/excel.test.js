@@ -88,7 +88,7 @@ test('sales sheet: a row per order, a column per payment method, receipt photos 
   await exportSales(data, file, () => jpeg);
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.readFile(file);
-  assert.deepEqual(wb.worksheets.map((w) => w.name), ['المبيعات', 'طرق الدفع', 'الأصناف', 'المصروفات والمشتريات', 'ديبوزيت الحجوزات']);
+  assert.deepEqual(wb.worksheets.map((w) => w.name), ['المبيعات', 'طرق الدفع', 'الأصناف', 'المصروفات والمشتريات', 'ديبوزيت الحجوزات', 'تحصيل الآجل']);
   const ws = wb.getWorksheet('المبيعات');
   const head = ws.getRow(1).values.slice(1);
   for (const m of ['كاش', 'فيزا', 'انستاباي', 'فودافون كاش', 'صور الدفع']) assert.ok(head.includes(m), m);

@@ -306,7 +306,7 @@ test('permissions saved before a new feature keep working and get its default, a
   const { api, db } = setup();
   db.prepare("INSERT OR REPLACE INTO settings VALUES ('permissions', ?)").run(JSON.stringify({ roles: { cashier: ['pos', 'pay'] }, users: {} }));
   const u = api.call('login', { name: 'كاشير', pin: '5555' });
-  assert.deepEqual(u.features, ['pos', 'pay', 'special', 'guest_orders']);
+  assert.deepEqual(u.features, ['pos', 'pay', 'credit', 'special', 'guest_orders']);
   api.call('login', { name: 'مدير', pin: '1234' });
   db.prepare("UPDATE users SET role='owner' WHERE name='مدير'").run();
   api.call('login', { name: 'مدير', pin: '1234' });

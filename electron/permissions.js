@@ -2,6 +2,7 @@
 const FEATURES = [
   { id: 'pos', label: 'البيع والأوردرات', handlers: ['menu', 'waiterCalls', 'answerWaiter', 'openOrders', 'order', 'eventsToday', 'newOrder', 'addItem', 'setQty', 'sendKitchen', 'setWaiter', 'waiters', 'closeEmptyOrder'] },
   { id: 'pay', label: 'تحصيل الحساب والأوردرات السابقة وضيافة العاملين', handlers: ['pay', 'toTable', 'packing', 'addPacking', 'guestPing', 'billableEvents', 'setOrderEvent', 'markBilled', 'recentOrders', 'staffAllowances', 'requestHospitality'] },
+  { id: 'credit', label: 'آجل العملاء: تسجيل حساب على عميل وتحصيله', handlers: ['customers', 'saveCustomer', 'deleteCustomer', 'collectCredit', 'voidCollection'] },
   { id: 'special', label: 'منتج اسبيشيال: إضافة منتج مش في المنيو بسعره وتوريده', handlers: ['addSpecial'] },
   { id: 'discount', label: 'الخصم والضيافة والموافقة على طلبات الضيافة', handlers: ['setOrderDiscount', 'hospitalityRequests', 'decideHospitality'] },
   { id: 'guest_orders', label: 'الموافقة على طلبات الزباين من الموبايل', handlers: ['guestRequests', 'decideGuest'] },
@@ -30,7 +31,7 @@ const FEATURES = [
 const ALL = FEATURES.map((f) => f.id);
 // المجموعات اللي بتظهر في شاشة الصلاحيات. screens: الشاشات اللي جواها صفحات ينفع تتخفي
 const GROUPS = [
-  { id: 'sell', label: 'البيع والطلبات', features: ['pos', 'pay', 'special', 'discount', 'manage', 'sales', 'reviews'], screens: ['sales'] },
+  { id: 'sell', label: 'البيع والطلبات', features: ['pos', 'pay', 'credit', 'special', 'discount', 'manage', 'sales', 'reviews'], screens: ['sales'] },
   { id: 'events', label: 'الحجوزات والمناسبات', features: ['events'], screens: [] },
   { id: 'buy', label: 'المشتريات والموردين', features: ['orders', 'purchases', 'suppliers'], screens: ['orders'] },
   { id: 'stock', label: 'المخزن والوصفات والهالك', features: ['recipes', 'chef', 'inventory', 'waste_add', 'waste'], screens: ['recipes'] },
@@ -47,8 +48,8 @@ const SHARED = new Set(['proofPhoto', 'saveAccount', 'mergeAccount', 'deleteAcco
 const DEFAULTS = {
   owner: ALL,
   waiter: ['pos'],
-  cashier: ['pos', 'pay', 'guest_orders', 'special', 'events', 'purchases', 'drawer', 'waste_add'],
-  manager: ['pos', 'pay', 'guest_orders', 'special', 'discount', 'manage', 'events', 'sales', 'reviews', 'attendance', 'waste_add'],
+  cashier: ['pos', 'pay', 'credit', 'guest_orders', 'special', 'events', 'purchases', 'drawer', 'waste_add'],
+  manager: ['pos', 'pay', 'credit', 'guest_orders', 'special', 'discount', 'manage', 'events', 'sales', 'reviews', 'attendance', 'waste_add'],
   accountant: ALL.filter((f) => f !== 'remote'),
   hr: ['payroll_view', 'employees', 'attendance', 'waste'],
   chef: ['chef'],
@@ -57,7 +58,7 @@ const DEFAULTS = {
 // ميزة ملهاش شاشة لوحدها: لازم معاها واحدة من دول، وإلا بتتضاف أول واحدة
 const NEEDS = { pay: ['pos'], special: ['pos'], discount: ['pos'], manage: ['pos'], guest_orders: ['pos'], payroll_pay: ['payroll_view'], inventory: ['chef', 'recipes'] };
 // صلاحيات اتضافت بعد أول نسخة: لو الصلاحيات متسجلة من قبلها، بتاخد الوضع الافتراضي لحد ما تتحفظ تاني
-const ADDED = ['special', 'remote', 'guest_orders', 'orders', 'chef', 'reviews'];
+const ADDED = ['credit', 'special', 'remote', 'guest_orders', 'orders', 'chef', 'reviews'];
 const ROLE_LABELS = { programmer: 'أدمن', owner: 'صاحب البيزنس', accountant: 'محاسب', manager: 'مدير', cashier: 'كاشير', waiter: 'ويتر', hr: 'شؤون العاملين', chef: 'شيف', custom: 'صلاحيات خاصة' };
 // اللي الشيف يقدر يعمله من شاشة الوصفات
 const CHEF = new Set(['kitchenData', 'recipeSweet', 'recipe', 'saveRecipe', 'addToRecipes', 'addIngredient', 'savePrep', 'makeBatch', 'deleteBatch', 'packingRecipes', 'packingSetup', 'savePacking', 'savePackRules']);

@@ -27,6 +27,7 @@ import Recipes, { SUBS as recipeSubs } from './screens/Recipes';
 import Reviews from './screens/Reviews';
 import Staff from './screens/Staff';
 import Suppliers from './screens/Suppliers';
+import Customers from './screens/Customers';
 import { playRing } from './ring';
 import WaiterCalls from './WaiterCalls';
 import GuestRequests from './GuestRequests';
@@ -139,6 +140,7 @@ const ICONS = {
   orders: 'M9 3h6v3H9zM7 4H5v17h14V4h-2M8 11h8M8 15h5',
   hr: 'M12 3a3 3 0 1 0 0 .1M5 21v-3a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v3M12 14v7',
   events: 'M3 5h18v16H3zM3 10h18M8 2v5M16 2v5M12 13v5M9.500 15.500h5',
+  customers: 'M9 4a3.500 3.500 0 1 0 0 .1M2 20a7 7 0 0 1 12-5M15 17h7M18.500 13.500v7',
   permissions: 'M12 2l8 4v6c0 5-3.5 9-8 10c-4.5-1-8-5-8-10V6zM9 12l2 2 4-4',
 };
 const Icon = ({ d }) => <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
@@ -146,6 +148,7 @@ const Icon = ({ d }) => <svg className="icon" viewBox="0 0 24 24" fill="none" st
 // كل شاشة بتظهر لمين عنده صلاحيتها (من شاشة الصلاحيات)
 const TABS = [
   { id: 'pos', label: 'البيع', Screen: Pos, feature: 'pos' },
+  { id: 'customers', label: 'حسابات العملاء (الآجل)', Screen: Customers, feature: 'credit' },
   { id: 'purchases', label: 'فواتير المشتريات', Screen: Purchases, feature: 'purchases' },
   { id: 'orders', label: 'طلبات الموردين', Screen: SupplyOrders, subs: orderSubs, feature: 'orders' },
   { id: 'sales', label: 'المبيعات والفريق', Screen: Sales, subs: salesSubs, feature: 'sales' },

@@ -2,7 +2,8 @@
 import { Loader } from '../Logo';
 import { useEffect, useState } from 'react';
 import InvoiceView from '../InvoiceView';
-import { SupplierSelect, Field, ProofPhoto, ProofView, call, fmt, useUi } from '../ui';
+import { SupplierSelect, Field, ProofPhoto, ProofView, call, can, fmt, useUi } from '../ui';
+import { CollectModal } from '../Credit';
 
 const NOTES = [200, 100, 50, 20, 10, 5, 1, 0.5];
 
@@ -11,7 +12,8 @@ const SALARY = 'مرتبات';
 const STATUS = { pending: 'مستني موافقة', approved: 'اتوافق عليه', rejected: 'اترفض', paid: 'اتصرف' };
 
 export default function Drawer() {
-  const { run, toast, prompt } = useUi();
+  const { run, toast, prompt, user } = useUi();
+  const [collect, setCollect] = useState(null);
   const [drawer, setDrawer] = useState(null);
   const [opening, setOpening] = useState('');
   const [expense, setExpense] = useState(EMPTY);
@@ -77,11 +79,13 @@ export default function Drawer() {
             {row('العهدة', drawer.opening_cash)}
             {row('مبيعات كاش', drawer.cashSales)}
             {drawer.depositCash !== 0 && row('ديبوزيت حجوزات كاش', drawer.depositCash)}
+            {drawer.collectedCash > 0 && row('تحصيل آجل كاش', drawer.collectedCash)}
             {row('مصروفاتي ومشترياتي من الدرج', drawer.expenses.reduce((s, e) => s + e.amount, 0))}
             {drawer.otherSpent > 0 && row('مسحوبات من الدرج (غيرك)', drawer.otherSpent)}
             {drawer.ownerCash > 0 && row('مسحوبات صاحب الكافيه (كاش)', drawer.ownerCash)}
             {row('المفروض في الدرج', drawer.expectedCash, true)}
             {row('المفروض إلكتروني', drawer.expectedElectronic)}
+            {drawer.creditTotal > 0 && row('آجل النهارده على العملاء (مش في الدرج)', drawer.creditTotal)}
           </tbody></table>
           <div className="row">
             <input type="number" min="0" placeholder="العهدة (فكة أول اليوم)" value={opening} onChange={(e) => setOpening(e.target.value)} />
@@ -173,15 +177,32 @@ export default function Drawer() {
               ))}
             </tbody>
           </table>
-          {!drawer.receipts.length && !drawer.deposits.length && <p>لسه مفيش</p>}
+          {!drawer.receipts.length && !drawer.deposits.length && !drawer.collections?.length && <p>لسه مفيش</p>}
           {drawer.deposits.length > 0 && (
             <>
               <h3>ديبوزيت الحجوزات</h3>
               <table><tbody>{drawer.deposits.map((d) => <tr key={d.id}><td>{d.at.slice(11, 16)}</td><td>حجز #{d.event_id} {d.customer}</td><td>{d.method}</td><td>{fmt(d.amount)}</td><td>{d.by}</td></tr>)}</tbody></table>
             </>
           )}
+          {drawer.collections?.length > 0 && (
+            <>
+              <h3>تحصيل آجل من العملاء</h3>
+              <table><tbody>{drawer.collections.map((c) => <tr key={c.id}><td>{c.at.slice(11, 16)}</td><td>{c.customer}</td><td>{c.method}</td><td>{fmt(c.amount)}</td><td>{c.by}</td></tr>)}</tbody></table>
+            </>
+          )}
           {drawer.payments.map((p) => <div className="line" key={p.method}><span>إجمالي {p.method}</span><b>{fmt(p.amount)} ج</b></div>)}
         </div>
+
+        {drawer.owing?.length > 0 && (
+          <div className="card">
+            <h2>عملاء عليهم حساب (آجل)</h2>
+            <p><small>حاسبهم قبل التقفيل. اللي مدفعش حسابه بيفضل عليه لتاني يوم، والتقفيل بيمشي عادي.</small></p>
+            <table><tbody>
+              {drawer.owing.map((c) => <tr key={c.id}><td>{c.name}{c.phone && <small> {c.phone}</small>}</td><td><b>{fmt(c.balance)} ج</b></td><td>{can(user, 'credit') && <button className="primary" onClick={() => setCollect(c)}>تحصيل</button>}</td></tr>)}
+            </tbody></table>
+            <div className="total">الإجمالي: {fmt(drawer.owing.reduce((s, c) => s + c.balance, 0))} ج</div>
+          </div>
+        )}
 
         <div className="card">
           <h2>خاص بصاحب الكافيه</h2>
@@ -224,6 +245,7 @@ export default function Drawer() {
           <button className="primary big" disabled={drawer.openOrders > 0} onClick={close}>تقفيل اليوم وطباعة</button>
         </div>
       </div>
+      {collect && <CollectModal customer={collect} onClose={() => setCollect(null)} onDone={() => { setCollect(null); load(); }} />}
       {invoice && <InvoiceView id={invoice} onClose={() => setInvoice(null)} />}
     </div>
   );

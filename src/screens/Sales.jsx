@@ -81,7 +81,7 @@ export default function Sales({ sub }) {
           </div>
           <div className="grid">
             <BarList title="الأصناف (بالكمية)" rows={data.products.map((p) => ({ label: p.name, value: p.qty }))} />
-            <BarList title="طرق الدفع" rows={data.byMethod.map((m) => ({ label: m.method, value: m.amount }))} />
+            <BarList title="طرق الدفع" rows={[...data.byMethod, ...(data.creditGiven ? [{ method: 'آجل على العملاء', amount: data.creditGiven }] : [])].map((m) => ({ label: m.method, value: m.amount }))} />
             <BarList title="صالة / تيك أواي" rows={data.byType.map((t) => ({ label: t.type, value: t.amount }))} />
           </div>
         </>

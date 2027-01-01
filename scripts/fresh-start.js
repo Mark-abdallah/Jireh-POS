@@ -7,12 +7,12 @@ const { DatabaseSync } = require('node:sqlite');
 
 const OPERATIONS = ['order_items', 'payments', 'orders', 'shifts', 'stock_moves', 'expenses', 'purchase_lines', 'purchases', 'supplier_txns',
   'adjustments', 'salaries', 'rents', 'attendance', 'leaves', 'audit_log', 'owner_draws', 'waste', 'expiry_lots', 'payout_requests',
-  'stock_counts', 'price_history', 'batches', 'events', 'event_deposits',
+  'stock_counts', 'price_history', 'batches', 'events', 'event_deposits', 'customer_payments',
   'guest_requests', 'reviews', 'review_scores', 'supply_lines', 'supply_orders'];
 
 // "المنيو بس": بيمسح كمان المستخدمين والموظفين والموردين والويترز وأنواع المصروفات والإعدادات،
 // ويفضل المنيو والوصفات والتحضيرات والخامات اللي الوصفات مبنية عليها. البرنامج بيفتح على شاشة أول تشغيل
-const PEOPLE_AND_SETTINGS = ['users', 'employees', 'suppliers', 'waiters', 'expense_types', 'settings', 'assets'];
+const PEOPLE_AND_SETTINGS = ['users', 'employees', 'suppliers', 'customers', 'waiters', 'expense_types', 'settings', 'assets'];
 
 function freshStart(dir, stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-'), { menuOnly = false } = {}) {
   const file = path.join(dir, 'jireh.db');
