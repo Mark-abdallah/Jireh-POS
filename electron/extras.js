@@ -235,7 +235,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
       baseMilk,
       milks: milks.map((m) => ({ ...m, nameEn: en[m.name] || '' })),
       sweeteners: sweeteners.map((s) => ({ ...s, nameEn: en[s.name] || '' })),
-      notice: ['serviceOn', 'taxOn'].some((k) => get('SELECT value FROM settings WHERE key=?', k)?.value === '1'),
+      notice: [['serviceOn', 'serviceRate'], ['taxOn', 'taxRate']].some(([on, rate]) => get('SELECT value FROM settings WHERE key=?', on)?.value === '1' && Number(get('SELECT value FROM settings WHERE key=?', rate)?.value) > 0),
       categoryEn: Object.fromEntries(products.map((p) => [p.category, en[p.category] || ''])),
       // الزبون يشوف الأسعار بس، من غير تكلفة ولا مكونات
       products: (v >= 2 ? products : flat).filter((p) => p.price > 0).map(card),

@@ -220,6 +220,7 @@ function PayModal({ order, methods, rates, canDiscount, hospOpen, onDiscount, on
         </div>
       )}
       <div className="total">المطلوب: {fmt(total)} ج</div>
+      {rates.noRate?.map((name) => <p key={name} className="warn-line">{`${name} مفتوحة من غير نسبة، فمش محسوبة على العميل. النسبة تتكتب من الإعدادات ← الضريبة والخدمة.`}</p>)}
       {stale(order) && !picked && <p className="warn-line">الحساب اتغيّر بعد الطباعة: المطبوع {fmt(order.billed_total)} ج. اطبع الحساب للعميل تاني قبل الدفع.</p>}
       {!picked && off > 0 && <div className="line"><span>الخصم{order.discount_pct ? ` ${order.discount_pct}%` : ''} — {order.discount_reason}</span><b>{fmt(off)} ج</b></div>}
       {canDiscount && !picked && order.items.length > 0 && <button onClick={() => { setAmounts({}); onDiscount(); }}>{off > 0 ? 'تعديل الخصم' : 'الخصم'}</button>}
@@ -477,7 +478,7 @@ export default function Pos() {
             </div>
             <h3>تيك أواي مفتوح</h3>
             <div className="chips">
-              {open.filter((o) => !o.table_no).map((o) => <button key={o.id} onClick={() => setOrder(o)}>#{o.id} — {fmt(o.subtotal)} ج</button>)}
+              {open.filter((o) => !o.table_no).map((o) => <button key={o.id} onClick={() => setOrder(o)}>#{o.id} — {fmt(o.due ?? o.subtotal)} ج</button>)}
             </div>
           </>
         ) : (
@@ -547,7 +548,7 @@ export default function Pos() {
             )}
             {!isWaiter && order.items.length > 0 && <button onClick={() => setPacking(order.id)}>تغليف</button>}
             {!isWaiter && <button className="big" disabled={!order.items.length && !order.event_fee} onClick={() => act(async () => { await call('print', { kind: 'customer', orderId: order.id }); setOrder(await call('order', { id: order.id })); })}>طباعة الحساب للعميل</button>}
-            {!isWaiter && <button className="primary big" onClick={() => setPaying(true)}>تسجيل الدفع</button>}
+            {!isWaiter && <button className="primary big" onClick={() => act(async () => { setOrder(await call('order', { id: order.id })); setPaying(true); })}>تسجيل الدفع</button>}
             {isManager && (order.items.length > 0 || !takeaway(order)) && <button className="danger" onClick={() => cancel(order.id, takeaway(order))}>{takeaway(order) ? 'إلغاء أوردر التيك أواي' : 'إلغاء الأوردر'}</button>}
           </>
         )}
@@ -579,7 +580,7 @@ export default function Pos() {
       }} />}
       {wasteForm && <Modal title="هالك" wide onClose={() => setWasteForm(false)}><WasteForm /></Modal>}
       {eventsForm && <Modal title="الحجوزات والمناسبات" wide onClose={() => { setEventsForm(false); run(reload); }}><EventsForm /></Modal>}
-      {paying && <PayModal order={order} methods={menu.methods} rates={menu.rates} canDiscount={canDiscount} hospOpen={!user.closed?.includes('discount')} onDiscount={() => setDiscounting(true)} onPack={() => setPacking(order.id)} onClose={() => setPaying(false)} onPay={pay} onRequestHosp={requestHosp} onEvent={async (eventId) => { setOrder(await call('setOrderEvent', { orderId: order.id, eventId })); await reload(); }} />}
+      {paying && <PayModal order={order} methods={menu.methods} rates={order.rates || menu.rates} canDiscount={canDiscount} hospOpen={!user.closed?.includes('discount')} onDiscount={() => setDiscounting(true)} onPack={() => setPacking(order.id)} onClose={() => setPaying(false)} onPay={pay} onRequestHosp={requestHosp} onEvent={async (eventId) => { setOrder(await call('setOrderEvent', { orderId: order.id, eventId })); await reload(); }} />}
       {special && order && <SpecialModal order={order} onClose={() => setSpecial(false)} onAdd={(f) => act(async () => { setOrder(await call('addSpecial', { orderId: order.id, ...f })); setSpecial(false); toast('اتضاف على الحساب'); })} />}
       {discounting && <DiscountModal order={order} onClose={() => setDiscounting(false)} onSave={(data) => act(async () => { setOrder(await call('setOrderDiscount', { orderId: order.id, ...data })); setDiscounting(false); })} />}
       {packing && <PackModal orderId={packing} onClose={() => setPacking(null)} onDone={(r) => { setPacking(null); if (order?.id === r.order.id) setOrder(r.order); run(reload); }} />}

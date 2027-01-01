@@ -52,7 +52,7 @@ ${order.tax ? line(`${w.tax} ${esc(settings.taxRate)}%`, n(order.tax)) : ''}
 ${order.deposit ? line(w.gross, n(order.gross_due)) + line(w.deposit, `−${n(order.deposit)}`) : ''}
 ${line(`<b>${w.due}</b>`, `<b>${n(order.due ?? (order.status === 'paid' ? order.total : order.subtotal))} ${w.egp}</b>`, 'big')}
 ${order.status === 'paid' && order.credit ? line(`${w.credit} ${esc(order.customer)}`, n(order.credit)) : ''}
-</table>${settings.serviceOn === '1' || settings.taxOn === '1' ? `<div class="c"><small>${w.notice}</small></div>` : ''}<hr><div class="c">${esc((names ? settings.footerEn : settings.footer) || w.thanks)}</div>`, settings, names ? 'ltr' : 'rtl');
+</table>${(settings.serviceOn === '1' && Number(settings.serviceRate) > 0) || (settings.taxOn === '1' && Number(settings.taxRate) > 0) ? `<div class="c"><small>${w.notice}</small></div>` : ''}<hr><div class="c">${esc((names ? settings.footerEn : settings.footer) || w.thanks)}</div>`, settings, names ? 'ltr' : 'rtl');
 }
 
 const BOOKING = {

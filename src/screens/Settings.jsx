@@ -69,11 +69,11 @@ function Taxes() {
     <form className="card narrow" onSubmit={(e) => { e.preventDefault(); run(async () => { await call('saveSettings', form); toast('اتحفظ'); }); }}>
       <h3>الخدمة</h3>
       {flag('serviceOn', 'شغّل الخدمة')}
-      <Field label="نسبة الخدمة %" type="number" min="0" max="100" step="any" value={form.serviceRate} onChange={set('serviceRate')} />
+      <Field label="نسبة الخدمة %" type="number" required={form.serviceOn === '1'} min={form.serviceOn === '1' ? 0.01 : 0} max="100" step="any" value={form.serviceRate} onChange={set('serviceRate')} />
       {flag('serviceTakeaway', 'احسب الخدمة على التيك أواي كمان (الأساسي: أوردرات الصالة بس)')}
       <h3>الضريبة</h3>
       {flag('taxOn', 'شغّل الضريبة')}
-      <Field label="نسبة الضريبة %" type="number" min="0" max="100" step="any" value={form.taxRate} onChange={set('taxRate')} />
+      <Field label="نسبة الضريبة %" type="number" required={form.taxOn === '1'} min={form.taxOn === '1' ? 0.01 : 0} max="100" step="any" value={form.taxRate} onChange={set('taxRate')} />
       {flag('taxOnService', 'الضريبة تتحسب على المبلغ + الخدمة', true)}
       {flag('eventTaxed', 'الخدمة والضريبة تتحسب على رسوم الحجوزات والمناسبات كمان')}
       <p className="muted-line">الأسعار في المنيو والإيصال بتتكتب إنها غير شاملة الضريبة والخدمة. لو قفلت الاتنين الجملة دي بتختفي.</p>

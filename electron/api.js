@@ -151,6 +151,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       tax: s.taxOn === '1' ? Number(s.taxRate) || 0 : 0,
       taxOnService: s.taxOnService !== '0',
       eventTaxed: s.eventTaxed === '1',
+      noRate: [['serviceOn', 'serviceRate', 'الخدمة'], ['taxOn', 'taxRate', 'الضريبة']].filter(([on, rate]) => s[on] === '1' && !(Number(s[rate]) > 0)).map((x) => x[2]), // مفتوحة ومن غير نسبة
     };
   };
   // رسوم الحجز بتدخل في حساب الخدمة والضريبة لو الإعداد مفتوح بس
@@ -175,6 +176,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       // الخصم المتسجل على الأوردر قبل الطباعة: النسبة بتتحسب من جديد لو الأصناف اتغيرت
       order.discount = order.status === 'hosp' ? 0 : order.discount_pct ? money((order.subtotal * order.discount_pct) / 100) : Math.min(order.discount || 0, order.subtotal);
       Object.assign(order, chargesOf(order.type, money(order.subtotal - order.discount), order.event_fee));
+      order.rates = rates(); // شاشة الدفع تحسب بالنسبة الشغالة دلوقتي، حتى لو الشاشة مفتوحة من قبل تغييرها
     }
     // الديبوزيت اتدفع وقت الحجز، فالمطلوب دلوقتي هو الباقي بس
     if (order.status !== 'paid') order.deposit = order.event?.deposit || 0;
@@ -1322,6 +1324,11 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       if ('countReviewPct' in values && !(Number(values.countReviewPct) >= 1 && Number(values.countReviewPct) <= 100)) fail('نسبة مراجعة الجرد من 1 لـ 100');
       if ('expiryAlertDays' in values && !(Number.isInteger(Number(values.expiryAlertDays)) && Number(values.expiryAlertDays) >= 0 && Number(values.expiryAlertDays) <= 365)) fail('أيام تنبيه الصلاحية من 0 لـ 365');
       for (const key of ['serviceRate', 'taxRate']) if (key in values && values[key] !== '' && !(Number(values[key]) >= 0 && Number(values[key]) <= 100)) fail('النسبة من 0 لـ 100');
+      // مفتوحة من غير نسبة = صفر على كل حساب من غير ما حد ياخد باله
+      for (const [on, rate, label] of [['serviceOn', 'serviceRate', 'الخدمة'], ['taxOn', 'taxRate', 'الضريبة']]) {
+        const next = { ...was, ...values };
+        if ([on, rate].some((k) => k in values && String(values[k] ?? '') !== (was[k] ?? '')) && next[on] === '1' && !(Number(next[rate]) > 0)) fail(`اكتب نسبة ${label} — من غيرها مش هتتحسب على العميل`);
+      }
       if ('backupAt' in values && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(values.backupAt))) fail('اكتب ساعة النسخة اليومية');
       if ('guestRing' in values && !['0', '1', '2', '3'].includes(String(values.guestRing))) fail('اختار الرنة من القايمة');
       if ('dueAlertDays' in values && !(Number.isInteger(Number(values.dueAlertDays)) && Number(values.dueAlertDays) >= 0 && Number(values.dueAlertDays) <= 60)) fail('أيام التنبيه من 0 لـ 60');

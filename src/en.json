@@ -3222,5 +3222,7 @@
   "استيراد وصفات من إكسيل": "Import recipes from Excel",
   "تصدير الوصفات لإكسيل": "Export recipes to Excel",
   "شيت الوصفات": "Recipe sheet",
-  "مراجعة شيت الوصفات": "Review recipe sheet"
+  "مراجعة شيت الوصفات": "Review recipe sheet",
+  "اكتب نسبة {0} — من غيرها مش هتتحسب على العميل": "Type the {0} rate — without it the customer is not charged",
+  "{0} مفتوحة من غير نسبة، فمش محسوبة على العميل. النسبة تتكتب من الإعدادات ← الضريبة والخدمة.": "{0} is on without a rate, so the customer is not charged for it. Type the rate in Settings → Tax and service."
 }
