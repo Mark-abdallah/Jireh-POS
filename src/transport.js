@@ -31,7 +31,7 @@ if (isTablet) {
       if (!POLLED.has(name)) seen.clear();
       if (name === 'printers') return []; // شاشة الإعدادات بتفتح من غير رسالة غلط
       // الملفات والطابعات والأكواد على جهاز الكاشير بس
-      if (['exportReport', 'backup', 'importSheet', 'network', 'qrCodes', 'printQr', 'openQr', 'photoQr', 'exportCount', 'importCount', 'exportSales', 'exportTable', 'remoteAccess', 'saveRemoteAccess', 'connectTo', 'openCopy', 'licenseInfo', 'renewLicense'].includes(name)) {
+      if (['exportReport', 'backup', 'importSheet', 'network', 'qrCodes', 'printQr', 'openQr', 'photoQr', 'exportCount', 'importCount', 'exportRecipes', 'readRecipes', 'exportSales', 'exportTable', 'remoteAccess', 'saveRemoteAccess', 'connectTo', 'openCopy', 'licenseInfo', 'renewLicense'].includes(name)) {
         throw new Error('العملية دي من جهاز الكاشير بس');
       }
       let reply;

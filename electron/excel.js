@@ -197,6 +197,63 @@ async function readCount(file) {
   return out;
 }
 
+// شيت الوصفات: كل خامة في سطر، وصفحة تانية فيها أسماء الخامات ووحداتها
+const RECIPE_HEADS = ['الكود', 'المنتج', 'الاسم بالإنجليزي', 'القسم', 'سعر البيع', 'الخامة', 'الكمية', 'الوحدة'];
+async function exportRecipes({ recipes, ingredients }, file) {
+  const wb = workbook();
+  const sheet = (name, heads, widths) => {
+    const ws = wb.addWorksheet(name, { views: [{ rightToLeft: true, state: 'frozen', ySplit: 1 }] });
+    const head = ws.addRow(heads);
+    head.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF97432A' } };
+    widths.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+    return ws;
+  };
+  const ws = sheet('الوصفات', RECIPE_HEADS, [8, 30, 28, 20, 12, 30, 12, 10]);
+  for (const r of recipes) for (const [name, qty, unit] of r.items.length ? r.items : [['', '', '']]) ws.addRow([r.id, r.name, r.nameEn, r.category, r.price, name, qty, unit]);
+  ws.autoFilter = { from: 'A1', to: 'H1' };
+  const list = sheet('الخامات', ['الخامة', 'الوحدة'], [34, 12]);
+  ingredients.forEach((i) => list.addRow([i.name, i.unit]));
+  const help = sheet('طريقة الاستخدام', ['الشرح'], [110]);
+  ['كل خامة في سطر لوحدها.',
+    'وصفة جديدة: اكتبها تحت آخر سطر، وسيب خانة الكود فاضية، واكتب الاسم بالعربي وبالإنجليزي والقسم وسعر البيع والخامات.',
+    'لو الوصفة فيها كذا خامة، اكتب اسم المنتج في أول سطر، وممكن تسيبه فاضي في اللي تحته.',
+    'تعديل وصفة موجودة: غيّر الكمية، أو زوّد سطر بخامة، أو امسح سطر الخامة. الوصفة بتتسجل بالخامات اللي في الملف بالظبط.',
+    'الوصفة اللي تمسحها كلها من الملف مبتتمسحش من البرنامج، بتفضل زي ما هي.',
+    'اسم وقسم وسعر المنتج الموجود مبيتغيروش من هنا، بيتغيروا من البرنامج.',
+    'اسم الخامة لازم يكون من صفحة «الخامات»، والكمية بنفس وحدتها.',
+  ].forEach((line) => help.addRow([line]));
+  await save(wb, file);
+}
+
+async function readRecipes(file) {
+  const refuse = (userMessage) => { throw Object.assign(new Error(), { userMessage }); };
+  const wb = workbook();
+  try { await wb.xlsx.readFile(file); } catch { refuse('الملف مش بيتفتح — لازم يكون إكسيل بصيغة xlsx'); }
+  const ws = wb.worksheets.find((s) => simple(s.name).trim() === simple('الوصفات')) || wb.worksheets[0];
+  const at = {};
+  ws?.getRow(1).eachCell((c, i) => { at[simple(text(valueOf(c)))] ??= i; });
+  const col = Object.fromEntries(['id', 'name', 'nameEn', 'category', 'price', 'ingredient', 'qty', 'unit'].map((k, i) => [k, at[simple(RECIPE_HEADS[i])]]));
+  if (!col.name || !col.ingredient || !col.qty) refuse('الملف لازم يكون فيه أعمدة «المنتج» و«الخامة» و«الكمية» — صدّر الوصفات من البرنامج واكتب في نفس الملف');
+  const recipes = [];
+  ws.eachRow((row, n) => {
+    if (n === 1) return;
+    const v = (k) => (col[k] ? text(valueOf(row.getCell(col[k]))) : '');
+    const [id, name, ingredient, qty, unit] = ['id', 'name', 'ingredient', 'qty', 'unit'].map(v);
+    if (!id && !name && !ingredient && !qty) return;
+    let r = recipes.at(-1);
+    // الاسم فاضي = لسه في نفس الوصفة اللي فوق. والوصفة ممكن سطورها تكون متفرقة في الملف
+    if (id || name || !r) {
+      const same = recipes.find((x) => x.id === id && x.name === name);
+      if (same) r = same;
+      else recipes.push(r = { row: n, id, name, nameEn: v('nameEn'), category: v('category'), price: v('price'), items: [] });
+    }
+    if (ingredient || qty) r.items.push([ingredient, qty, unit, n]);
+  });
+  if (!recipes.length) refuse('الملف فاضي');
+  return recipes;
+}
+
 // شيت المبيعات: كل أوردر في سطر، وعمود لكل طريقة دفع، وصورة الدفع جنبه. والمصروفات والمشتريات بصورها
 async function exportSales(data, file, readPhoto) {
   const wb = workbook();
@@ -292,4 +349,4 @@ async function exportTables(doc, file) {
   await save(wb, file);
 }
 
-module.exports = { exportTables, importWorkbook, importPreps, exportReport, exportCount, readCount, exportSales };
+module.exports = { exportTables, importWorkbook, importPreps, exportReport, exportCount, readCount, exportSales, exportRecipes, readRecipes };

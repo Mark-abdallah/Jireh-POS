@@ -4,7 +4,7 @@ const path = require('node:path');
 const { openDb } = require('./db');
 const { createApi, localDate } = require('./api');
 const { readAdmin } = require('./admin');
-const { importWorkbook, importPreps, exportReport, exportCount, readCount, exportSales, exportTables } = require('./excel');
+const { importWorkbook, importPreps, exportReport, exportCount, readCount, exportSales, exportTables, exportRecipes, readRecipes } = require('./excel');
 const receipts = require('./receipts');
 const crypto = require('node:crypto');
 const os = require('node:os');
@@ -536,6 +536,25 @@ const native = {
     }
     return { actual: found, unknown };
   },
+  async exportRecipes() {
+    requireUser('recipes');
+    const data = await api.call('recipeSheet');
+    const picked = await dialog.showSaveDialog(win, { defaultPath: `الوصفات-${localDate()}.xlsx`, filters: [{ name: 'Excel', extensions: ['xlsx'] }] });
+    if (picked.canceled) return null;
+    await exportRecipes(data, picked.filePath);
+    return picked.filePath;
+  },
+  async readRecipes() {
+    requireUser('recipes');
+    const picked = await dialog.showOpenDialog(win, { filters: [{ name: 'Excel', extensions: ['xlsx'] }], properties: ['openFile'] });
+    return picked.canceled ? null : readRecipes(picked.filePaths[0]);
+  },
+  // نسخة قبل الحفظ، لأن ملف واحد ممكن يغيّر وصفات كتير
+  async importRecipes(args) {
+    requireUser('recipes');
+    if (mode === 'main') await backups.toFile(liveFile(), path.join(app.getPath('userData'), 'backups', `before-import-${Date.now()}.db`));
+    return api.call('importRecipes', args);
+  },
   async exportSales({ from, to }) {
     const data = await api.call('salesSheet', { from, to });
     const picked = await dialog.showSaveDialog(win, { defaultPath: `شيت-المبيعات-${from}-${to}.xlsx`, filters: [{ name: 'Excel', extensions: ['xlsx'] }] });
@@ -625,7 +644,7 @@ const NATIVE_LOG = {
   print: { text: (a) => [PRINT_KINDS[a.kind] || a.kind, a.orderId ? `أوردر ${a.orderId}` : '', a.kind === 'booking' ? `حجز #${a.id}` : ''].filter(Boolean).join(' — ') },
   printReport: { text: (a) => [a.doc?.title, a.doc?.range].filter(Boolean).join(' — ') },
   printQr: { text: (a) => (a.kind === 'staff' ? 'الفريق' : 'الترابيزات') },
-  exportReport: { file: true, text: saved }, exportSales: { file: true, text: saved }, exportCount: { file: true, text: saved }, exportTable: { file: true, text: saved },
+  exportRecipes: { file: true, text: saved }, exportReport: { file: true, text: saved }, exportSales: { file: true, text: saved }, exportCount: { file: true, text: saved }, exportTable: { file: true, text: saved },
 };
 
 // الشاشة وقفت شوية وكملت: بتبلغ عن نفسها

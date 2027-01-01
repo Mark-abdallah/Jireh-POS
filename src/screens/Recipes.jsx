@@ -5,6 +5,7 @@ import { UNITS } from '../UnitChange';
 import NewIngredient from '../NewIngredient';
 import RecipeSweet from '../RecipeSweet';
 import RecipeMilk from '../RecipeMilk';
+import RecipeSheet from '../RecipeSheet';
 import BulkIngredient from '../BulkIngredient';
 import { PackingSetup } from '../Packing';
 import { Sections, SectionNames, useSection } from '../Sections';
@@ -154,6 +155,7 @@ export default function Recipes({ sub }) {
             {can(user, 'recipes') && <button className="primary" onClick={openNew}>+ وصفة جديدة</button>}
             <button onClick={() => setIngredient(true)}>+ خامة جديدة</button>
             <button onClick={() => setBulk(true)}>+ خامة لقسم أو كذا منتج</button>
+            {can(user, 'recipes') && <RecipeSheet onDone={load} />}
           </div>
           <Sections list={data.products} section={section} />
           <table>
