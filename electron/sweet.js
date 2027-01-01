@@ -1,6 +1,20 @@
 // درجات التحلية (سادة، مظبوط، زيادة…): كمية كل نوع تحلية في كل درجة
 // كمية الدرجة الأساسية (مظبوط) هي sweetener_dose بتاعة الخامة نفسها
+const plain = (v) => String(v ?? '').replace(/[أإآ]/g, 'ا');
+// بيتاكل مش بيتشرب، أو مياه: مفيش اختيار تحلية غير لو حد فتحه بنفسه
+const EATEN = /حلويات|الحلو|سينابون|وافل|كيك|دونات|كرواسون|كوكيز|اضافات|مخبوزات|ماكولات|ساندوتش|فطار|سناك/;
+const NEVER = /افوجاتو|مياه/;
+const FIRST = 'سكر بني';
+
 module.exports = ({ db, all, get, run, log, fail, tx }) => {
+  // products.sweet_choice: 0 مقفول بإيد حد، 2 مفتوح بإيد حد، 1 تلقائي = كل اللي بيتشرب
+  function chooser() {
+    const food = new Set(all('SELECT id FROM pack_groups WHERE cups=0').map((g) => g.id));
+    const extra = new Set(all('SELECT product_id FROM addons').map((a) => a.product_id));
+    return (p) => p.sweet_choice === 2 || (p.sweet_choice !== 0 && !extra.has(p.id) && !food.has(p.pack_group) && !EATEN.test(plain(p.category)) && !NEVER.test(plain(p.name)));
+  }
+  // المشروب اللي وصفته مفيهاش تحلية: بينزل زي وصفته، ولو العميل اختار درجة بتتزود عليه. added بتفرقه عن تحلية الوصفة
+  const added = () => { const s = get(`SELECT * FROM ingredients WHERE sweetener_dose > 0 ORDER BY name='${FIRST}' DESC, id`); return s ? { ...s, qty: s.sweetener_dose, added: true } : null; };
   const round = (n) => Math.round(n * 1e6) / 1e6;
   const levels = () => all('SELECT id, name, name_en AS nameEn, ratio, base FROM sweet_levels ORDER BY sort, id');
   const typesOf = () => all('SELECT id, name, unit, sweetener_dose AS dose FROM ingredients WHERE sweetener_dose > 0 ORDER BY name');
@@ -19,14 +33,16 @@ module.exports = ({ db, all, get, run, log, fail, tx }) => {
   };
 
   return {
-    options, pick, qtyFor,
+    options, pick, qtyFor, chooser, added,
     handlers: {
       sweetness: ['accountant', () => {
         const types = typesOf();
+        const chooses = chooser();
         return { types: types.map(({ id, name, unit }) => ({ id, name, unit })),
           levels: levels().map((l) => ({ ...l, base: !!l.base, qty: Object.fromEntries(types.map((t) => [t.id, amount(l, t)])) })),
           ingredients: all('SELECT id, name, unit FROM ingredients ORDER BY name'),
-          products: all('SELECT id, name, category, sweet_choice AS choice FROM products WHERE EXISTS(SELECT 1 FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=products.id AND i.sweetener_dose>0) ORDER BY ' + require('./menu').MENU_ORDER) };
+          products: all('SELECT id, name, category, sweet_choice, pack_group FROM products WHERE id NOT IN (SELECT product_id FROM addons) ORDER BY ' + require('./menu').MENU_ORDER)
+            .map((p) => ({ id: p.id, name: p.name, category: p.category, choice: chooses(p) })) };
       }],
       // levels بترتيب ظهورهم، وqty فيها كمية كل نوع. types: أرقام الخامات. choice: { رقم المنتج: 0 أو 1 }
       saveSweetness: ['accountant', ({ levels: rows = [], types = [], choice = {} }) => tx(db, () => {
@@ -67,7 +83,7 @@ module.exports = ({ db, all, get, run, log, fail, tx }) => {
             run('INSERT INTO sweet_level_qty VALUES (?,?,?)', id, t, q);
           }
         });
-        for (const [id, on] of Object.entries(choice)) run('UPDATE products SET sweet_choice=? WHERE id=?', on ? 1 : 0, Number(id));
+        for (const [id, on] of Object.entries(choice)) run('UPDATE products SET sweet_choice=? WHERE id=?', on ? 2 : 0, Number(id));
         log('التحلية ودرجاتها', `${[...seen].join('، ')} — ${mine.name}: ${notes.join('، ')}`.slice(0, 400));
       })],
     },

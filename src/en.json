@@ -876,7 +876,7 @@
   "لازم اسم لكل درجة، وكمية لكل نوع في درجة {0}": "Every level needs a name, and every type needs an amount at the {0} level",
   "المنتج اللي وصفته فيها تحلية أكتر من الدرجة الأساسية، زي عصير الليمون، كميته بتزيد وتقل بنفس النسبة من وصفته.": "If a recipe has more sweetener than the standard level, such as lemon juice, its amount goes up and down in the same proportion.",
   "المنتجات اللي العميل يختار تحليتها": "Products where the customer chooses the sweetener",
-  "دي المنتجات اللي في وصفتها نوع تحلية. شيل العلامة من اللي التحلية فيه جزء من الوصفة ومش بتتغير.": "These products have a sweetener in the recipe. Untick any where it is part of the recipe and does not change.",
+  "كل اللي بيتشرب عليه علامة، والحلويات لأ. المشروب اللي وصفته مفيهاش تحلية بينزل زي ما هو، ولو العميل اختار درجة بتتزود عليه.": "Every drink is ticked and desserts are not. A drink with no sweetener in its recipe is made as it is, and a level the customer picks is added to it.",
   "شيل الكل": "Untick all",
   "اختار الكل": "Tick all",
   "المكونات في منيو الزبون": "Ingredients on the guest menu",

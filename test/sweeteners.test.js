@@ -120,3 +120,34 @@ test('a guest order carries the level to the cashier, the kitchen and the stock'
   api.call('pay', { orderId: row.order_id, payments: [{ method: 'كاش', amount: 100 }] });
   assert.equal(stock(1), 970);
 });
+
+test('every drink offers the sweetness, a plain recipe stays as it is until a level is picked; desserts, extras and water do not', () => {
+  const { db, api, sell, product } = setup();
+  db.exec(`INSERT INTO products (id, name, category, price) VALUES (10, 'ميلك شيك فراولة', 'ميلك شيك', 90), (11, 'تشيز كيك', 'حلويات', 80), (12, 'وافل عسل', 'وافل', 80), (13, 'أفوجاتو', 'إسبريسو', 80);
+    INSERT INTO recipes VALUES (10, 4, 2), (11, 4, 2), (12, 2, 15)`);
+  const shake = product(10);
+  assert.deepEqual([shake.sweet.name, shake.sweet.added, shake.shown], ['سكر بني', true, 90]);
+  for (const id of [3, 11, 12, 13]) assert.equal(product(id).sweet, null, product(id).name);
+  const [plain, medium, more] = api.call('menu').levels;
+  const names = (item) => item.ticket.map((g) => `${g.name} ${g.qty}`);
+  // من غير اختيار أو سادة: زي الوصفة بالظبط، ومفيش كلمة زيادة على التيكت
+  for (const pick of [{}, { sweetLevel: plain.id }, { sweetLevel: plain.id, sweetenerId: 2 }]) {
+    const item = sell({ productId: 10, ...pick });
+    assert.deepEqual([item.options, item.price, names(item)], ['', 90, ['ورق نعناع 2']]);
+  }
+  const was = db.prepare('SELECT stock FROM ingredients WHERE id=1').get().stock;
+  const item = sell({ productId: 10, sweetLevel: medium.id });
+  assert.deepEqual([item.options, item.price, names(item)], ['مظبوط', 90, ['ورق نعناع 2', 'سكر بني 10']]);
+  assert.equal(db.prepare('SELECT stock FROM ingredients WHERE id=1').get().stock, was - 10);
+  const honey = sell({ productId: 10, sweetLevel: more.id, sweetenerId: 2 });
+  assert.deepEqual([honey.options, names(honey)], ['زيادة، عسل نحل', ['ورق نعناع 2', 'عسل نحل 22.5']]);
+  // صاحب الكافيه بيفتح لحلو بعينه ويقفل لمشروب
+  const d = api.call('sweetness');
+  assert.deepEqual(d.products.filter((p) => p.choice).map((p) => p.id).sort((a, b) => a - b), [1, 2, 10]);
+  api.call('saveSweetness', { types: d.types.map((t) => t.id), levels: d.levels, choice: { 11: true, 10: false } });
+  assert.ok(product(11).sweet);
+  assert.equal(product(10).sweet, null);
+  assert.equal(api.call('menuLayout').products.find((p) => p.id === 11).sweetened, true);
+  api.call('saveProduct', api.call('menuLayout').products.find((p) => p.id === 11));
+  assert.ok(product(11).sweet); // حفظ المنتج مبيضيعش الاختيار
+});

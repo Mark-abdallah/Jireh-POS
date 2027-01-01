@@ -122,7 +122,7 @@ function Products() {
           <SectionNames id="product-categories" list={list} />
           <Field label="السعر" type="number" min="0" value={edit.price} onChange={set('price')} />
           <label className="check"><input type="checkbox" checked={!!edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked ? 1 : 0 })} /> ظاهر في المنيو</label>
-          {!!edit.sweetened && <label className="check"><input type="checkbox" checked={!!edit.sweet_choice} onChange={(e) => setEdit({ ...edit, sweet_choice: e.target.checked ? 1 : 0 })} /> العميل يختار التحلية</label>}
+          {!!edit.id && !edit.addon && <label className="check"><input type="checkbox" checked={!!edit.sweetened} onChange={(e) => setEdit({ ...edit, sweetened: e.target.checked, sweet_choice: e.target.checked ? 2 : 0 })} /> العميل يختار التحلية</label>}
           {edit.id && !edit.addon && <button onClick={() => { setSizesOf(edit.id); setEdit(null); }}>{edit.size_name ? 'أحجام المنتج' : '+ أحجام (صغير، وسط، كبير، دبل…)'}</button>}
           {!!edit.addon && <p className="muted-line">المنتج ده إضافة. المنتجات اللي بتظهر معاه بتتحدد من الإعدادات ← الإضافات</p>}
           <button className="primary" onClick={() => run(async () => { await call('saveProduct', edit); setEdit(null); load(); })}>حفظ</button>

@@ -50,15 +50,16 @@ function OptionsModal({ product: card, menu, onAdd, onClose }) {
   const milkId = product.hasMilk ? milk : null;
   const [sweetener, setSweetener] = useState(null);
   const sweetenerId = product.sweet ? sweetener : null;
-  const [picked, setLevel] = useState(menu.levels?.find((l) => l.base)?.id ?? null);
-  const level = product.sweet ? picked : null;
+  const [picked, setLevel] = useState(undefined);
+  // مشروب وصفته من غير تحلية بيبدأ سادة، والباقي مظبوط
+  const level = product.sweet ? picked ?? menu.levels?.find((l) => (product.sweet.added ? l.none : l.base))?.id ?? null : null;
   const plus = addonsOf(product, menu);
   const [more, setMore] = useState({});
   const none = menu.levels?.find((l) => l.id === level)?.none;
-  const sweet = none ? null : sweetenerId; // السادة ملهاش نوع ولا فرق سعر
+  const sweet = none || (product.sweet?.added && !level) ? null : sweetenerId; // السادة ملهاش نوع ولا فرق سعر
   const [note, setNote] = useState('');
   // اللبن أو التحلية اللي اختارهم بيتبدلوا في المكونات
-  const parts = [...new Set((product.parts || []).filter((id) => !(none && id === product.sweet?.id)).map((id) => (milkId && id === menu.milkBase ? milkId : sweet && id === product.sweet?.id ? sweet : id)))].map((id) => menu.parts[id]).filter(Boolean);
+  const parts = [...new Set([...(product.parts || []), ...(product.sweet?.added && level && !none ? [product.sweet.id] : [])].filter((id) => !(none && id === product.sweet?.id)).map((id) => (milkId && id === menu.milkBase ? milkId : sweet && id === product.sweet?.id ? sweet : id)))].map((id) => menu.parts[id]).filter(Boolean);
   const chips = (label, list, value, set) => (
     <div>
       <h3>{label}</h3>

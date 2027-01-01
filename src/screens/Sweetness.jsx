@@ -68,7 +68,7 @@ export default function Sweetness() {
       </div>
       <div className="card">
         <h2>المنتجات اللي العميل يختار تحليتها</h2>
-        <p className="muted-line">دي المنتجات اللي في وصفتها نوع تحلية. شيل العلامة من اللي التحلية فيه جزء من الوصفة ومش بتتغير.</p>
+        <p className="muted-line">كل اللي بيتشرب عليه علامة، والحلويات لأ. المشروب اللي وصفته مفيهاش تحلية بينزل زي ما هو، ولو العميل اختار درجة بتتزود عليه.</p>
         <input type="search" placeholder="بحث" value={search} onChange={(e) => setSearch(e.target.value)} />
         <div className="bulk-list sweet-products">
           {[...groups].map(([name, list]) => (

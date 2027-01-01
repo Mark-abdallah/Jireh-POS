@@ -5,7 +5,7 @@ const lead = (col) => `(SELECT q.${col} FROM (SELECT id AS qid, sort AS qsort, n
 const MENU_ORDER = `COALESCE((SELECT m.sort FROM menu_sections m WHERE m.name=category), 1000000), category, COALESCE(${lead('qsort')}, 1000000), ${lead('qname')}, COALESCE(size_sort, 0), name`;
 const flat = (v) => String(v ?? '').replace(/[أإآ]/g, 'ا').replace(/[\u064B-\u0652]/g, '').replace(/\s+/g, ' ').trim();
 
-module.exports = ({ db, all, get, run, log, fail, tx, amountOf, names, sizes, addons }) => {
+module.exports = ({ db, all, get, run, log, fail, tx, amountOf, names, sizes, addons, sweetChooser }) => {
   const sections = () => {
     const rows = all('SELECT name, name_en, sort FROM menu_sections');
     const known = new Map(rows.map((r) => [r.name, r]));
@@ -27,9 +27,9 @@ module.exports = ({ db, all, get, run, log, fail, tx, amountOf, names, sizes, ad
       // كل المنتجات حتى المخفية، بترتيب المنيو
       menuLayout: ['accountant', () => {
         const en = names();
-        return { sections: sections(), products: all(`SELECT id, name, name_en, category, price, active, sweet_choice, size_of, size_name, size_title,
-          id IN (SELECT product_id FROM addons) AS addon,
-          EXISTS(SELECT 1 FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=products.id AND i.sweetener_dose>0) AS sweetened FROM products ORDER BY ${MENU_ORDER}`).map((p) => ({ ...p, name_en: en[p.name] || '' })) };
+        const chooses = sweetChooser();
+        return { sections: sections(), products: all(`SELECT id, name, name_en, category, price, active, sweet_choice, pack_group, size_of, size_name, size_title,
+          id IN (SELECT product_id FROM addons) AS addon FROM products ORDER BY ${MENU_ORDER}`).map((p) => ({ ...p, name_en: en[p.name] || '', sweetened: chooses(p) })) };
       }],
       saveMenuOrder: ['accountant', ({ sections: order = [], products = [] }) => tx(db, () => {
         const known = new Set(sections().map((s) => s.name));

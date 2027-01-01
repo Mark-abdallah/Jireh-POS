@@ -205,9 +205,16 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
           return { ...s, qty: extras.sweet.qtyFor(row, s, item.sweet_level) };
         }
         return row;
-      }).filter((row) => row.qty !== 0 && !(inside && packing.isPack(row)));
+      });
+    // المشروب ملوش تحلية في وصفته والعميل اختار درجة
+    if ((item.sweet_level || item.sweetener_id) && !base && !rows.some((r) => r.sweetener_dose > 0)) {
+      const line = extras.sweet.added();
+      const s = item.sweetener_id ? get('SELECT * FROM ingredients WHERE id=? AND sweetener_dose > 0', item.sweetener_id) : line;
+      if (line && s) own.push({ ...s, qty: extras.sweet.qtyFor(line, s, item.sweet_level) });
+    }
+    const used = own.filter((row) => row.qty !== 0 && !(inside && packing.isPack(row)));
     // التيك أواي: تغليف المجموعة (كب هولدر، كيس، طبق…) على اللي في الوصفة
-    return [...own, ...packing.wraps(item).filter((w) => !own.some((r) => r.id === w.id))];
+    return [...used, ...packing.wraps(item).filter((w) => !used.some((r) => r.id === w.id))];
   }
 
   const moveStock = (ingredientId, qty, { orderId = null, purchaseId = null, invoiceId = null, batchId = null, wasteId = null } = {}) => {
@@ -1255,7 +1262,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       if (id) run('UPDATE products SET sort=CASE WHEN category=? THEN sort END, name=?, category=?, price=?, active=? WHERE id=?', row[1], ...row, id);
       else run('INSERT INTO products (name, category, price, active) VALUES (?,?,?,?)', ...row);
       run('UPDATE products SET name_en=? WHERE name=?', String(name_en || '').trim(), row[0]);
-      if (sweet_choice !== undefined) run('UPDATE products SET sweet_choice=? WHERE name=? OR size_of=(SELECT id FROM products WHERE name=?)', sweet_choice ? 1 : 0, row[0], row[0]);
+      if (sweet_choice !== undefined) run('UPDATE products SET sweet_choice=? WHERE name=? OR size_of=(SELECT id FROM products WHERE name=?)', [0, 2].includes(Number(sweet_choice)) ? Number(sweet_choice) : 1, row[0], row[0]);
       sizes.sync();
       if (was && !was.size_of) sizes.followLead(was, get('SELECT * FROM products WHERE id=?', id));
       if (!was) log('منتج جديد', `${row[0]} (${row[1]}): ${row[2]}`);
@@ -1408,7 +1415,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
   Object.assign(handlers, supply.handlers, packing.handlers);
   const extras = require('./extras')({ db, all, get, run, log, fail, stamp, localDate, currentShift, recipeOf, tx, asUser, hashPin, photos, sizes, addons, english: pays.english });
   Object.assign(handlers, pays.handlers, extras.milk.handlers);
-  const menu = require('./menu')({ db, all, get, run, log, fail, tx, amountOf, names: extras.names, sizes, addons });
+  const menu = require('./menu')({ db, all, get, run, log, fail, tx, amountOf, names: extras.names, sizes, addons, sweetChooser: extras.sweet.chooser });
   Object.assign(handlers, sizes.handlers, addons.handlers);
   Object.assign(handlers, extras.handlers);
   const inventory = require('./inventory')({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, user: () => user, setCost, photos });
