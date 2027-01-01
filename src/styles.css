@@ -637,3 +637,4 @@ tr.plus-row td:first-child { padding-inline-start: 26px; }
 .size-card .grow { flex: 1; }
 .size-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0 12px; align-items: end; }
 .size-fields > :nth-child(4) { grid-column: span 2; }
+.use-list { max-height: 30vh; overflow: auto; padding: 8px 12px; border-radius: 12px; background: var(--soft); }

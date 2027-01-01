@@ -85,7 +85,7 @@ module.exports = ({ db, all, get, run, log, fail, tx, amountOf, isPack, isAddon,
         id: lead.id, name: lead.name, title: titleOf(lead), titleEn: titleEnOf(lead), category: lead.category,
         rows: (kids.length ? [lead, ...kids].sort((a, b) => (a.size_sort ?? 0) - (b.size_sort ?? 0) || a.id - b.id) : []).map((p) => ({ id: p.id, name: p.name, size: p.size_name || '', sizeEn: p.size_name_en || '', price: p.price, active: !!p.active, cup: cupsOf(p.id)[0]?.id || '', lines: get('SELECT COUNT(*) AS n FROM recipes WHERE product_id=?', p.id).n })),
         cup: cupsOf(lead.id)[0]?.id || '', price: lead.price,
-        cups: all('SELECT id, name FROM ingredients ORDER BY name').filter((i) => CUP.test(i.name)),
+        cups: all('SELECT id, name FROM ingredients WHERE gone=0 ORDER BY name').filter((i) => CUP.test(i.name)),
         others: all(`SELECT id, name, name_en AS nameEn, category, price FROM products WHERE size_of IS NULL AND id<>? AND id NOT IN (SELECT size_of FROM products WHERE size_of IS NOT NULL) AND id NOT IN (SELECT product_id FROM addons) ORDER BY category<>?, category, name`, lead.id, lead.category)
           .map((o) => ({ ...o, cup: cupsOf(o.id)[0]?.id || '' })),
       };

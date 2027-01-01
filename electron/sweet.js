@@ -40,7 +40,7 @@ module.exports = ({ db, all, get, run, log, fail, tx }) => {
         const chooses = chooser();
         return { types: types.map(({ id, name, unit }) => ({ id, name, unit })),
           levels: levels().map((l) => ({ ...l, base: !!l.base, qty: Object.fromEntries(types.map((t) => [t.id, amount(l, t)])) })),
-          ingredients: all('SELECT id, name, unit FROM ingredients ORDER BY name'),
+          ingredients: all('SELECT id, name, unit FROM ingredients WHERE gone=0 ORDER BY name'),
           products: all('SELECT id, name, category, sweet_choice, pack_group FROM products WHERE id NOT IN (SELECT product_id FROM addons) ORDER BY ' + require('./menu').MENU_ORDER)
             .map((p) => ({ id: p.id, name: p.name, category: p.category, choice: chooses(p) })) };
       }],

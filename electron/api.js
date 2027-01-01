@@ -570,7 +570,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
         -SUM(CASE WHEN order_id IS NOT NULL OR (batch_id IS NOT NULL AND qty < 0) THEN qty END) AS consumed,
         SUM(CASE WHEN batch_id IS NOT NULL AND qty > 0 THEN qty END) AS produced
         FROM stock_moves NOT INDEXED GROUP BY ingredient_id) m ON m.ingredient_id=i.id
-      ORDER BY i.name`).map((i) => ({ ...i, value: money(Math.max(0, i.stock) * i.unit_cost), low: i.reorder_level > 0 && i.stock <= i.reorder_level }));
+      WHERE i.gone=0 ORDER BY i.name`).map((i) => ({ ...i, value: money(Math.max(0, i.stock) * i.unit_cost), low: i.reorder_level > 0 && i.stock <= i.reorder_level }));
   }
 
   const tableCount = () => Number(get("SELECT value FROM settings WHERE key='tableCount'")?.value) || 20;
@@ -904,7 +904,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
           const part = (ok) => money(dues.filter(ok).reduce((s, d) => s + d.remaining, 0));
           return { total: part(() => true), late: part((d) => d.days !== null && d.days < 0), week: part((d) => d.days !== null && d.days >= 0 && d.days <= 7), month: part((d) => d.days > 7 && d.days <= 30), later: part((d) => d.days > 30), open: part((d) => d.days === null) };
         })(),
-        alertDays: alertDays(), methods: METHODS, ingredients: all('SELECT id, name, unit FROM ingredients ORDER BY name'),
+        alertDays: alertDays(), methods: METHODS, ingredients: all('SELECT id, name, unit FROM ingredients WHERE gone=0 ORDER BY name'),
       };
     }],
     saveSupplier: ['accountant', ({ id, name, phone, note, opening, openingDue }) => tx(db, () => {
@@ -980,7 +980,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
     expenseLists: ['accountant', () => ({
       types: all('SELECT * FROM expense_types'),
       suppliers: supplierNames(),
-      ingredients: all('SELECT id, name, unit FROM ingredients ORDER BY name'),
+      ingredients: all('SELECT id, name, unit FROM ingredients WHERE gone=0 ORDER BY name'),
       methods: METHODS,
       rows: all('SELECT * FROM expenses WHERE shift_id=? AND voided=0 ORDER BY id DESC', currentShift().id),
       
@@ -1104,7 +1104,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
         otherSpent: money(s.cashSpent - rows.reduce((sum, r) => sum + r.amount, 0)),
         types: all("SELECT name FROM expense_types WHERE name NOT IN ('مرتبات','إيجار','سلف')").map((t) => t.name),
         suppliers: supplierNames(),
-        ingredients: all('SELECT id, name, unit FROM ingredients ORDER BY name') };
+        ingredients: all('SELECT id, name, unit FROM ingredients WHERE gone=0 ORDER BY name') };
     }],
     // خاص بصاحب الكافيه: مسحوبات شخصية (كاش بيخرج من الدرج) أو ضيافات (قيمتها مسجلة بس) بالتفاصيل
     addOwnerEntry: ['cashier', ({ kind, amount, details, note }) => tx(db, () => {
@@ -1240,7 +1240,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       for (const id of list) run('UPDATE audit_log SET reviewed_by=?, reviewed_at=? WHERE id=? AND reviewed_at IS NULL', user.name, stamp(), id);
       return { reviewed: list.length };
     })],
-    stock: ['accountant', () => all('SELECT * FROM ingredients ORDER BY name')],
+    stock: ['accountant', () => all('SELECT * FROM ingredients WHERE gone=0 ORDER BY name')],
     saveIngredient: ['accountant', ({ id, stock, reorder_level, unit_cost, min_order, supplier_id }) => tx(db, () => {
       const value = Number(stock);
       if (!Number.isFinite(value)) fail('الرصيد لازم يكون رقم');
@@ -1304,7 +1304,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
 
   Object.assign(handlers, events.handlers);
   const policy = require('./policy')({ get, run, fail });
-  Object.assign(handlers, require('./back-office')({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, policy, can, payProof, sectionOf: (c) => menu.resolve(c), ownPacks: (...a) => packing.ownPacks(...a), pinMilk: (id) => extras.milk.pin(id), sizes: () => sizes, addons: () => addons }));
+  Object.assign(handlers, require('./back-office')({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, policy, can, payProof, sectionOf: (c) => menu.resolve(c), ownPacks: (...a) => packing.ownPacks(...a), pinMilk: (id) => extras.milk.pin(id), isBaseMilk: (id) => extras.milk.base()?.id === id, sizes: () => sizes, addons: () => addons }));
   const purchases = require('./purchases')({ db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, isBoss: () => can('expenses'), can, policy, setCost, proof, payProof });
   Object.assign(handlers, purchases.handlers);
 
@@ -1336,7 +1336,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
     if (s.expectedCash < 0) add('drawer', `المصروف من الدرج أكتر من اللي فيه (${s.expectedCash} ج) — اتأكد من العهدة`);
     const old = all("SELECT id, table_no FROM orders WHERE status='open' AND +created_at < datetime('now','localtime','-3 hours')");
     if (old.length) add(`old-${old.length}`, `أوردرات مفتوحة من أكتر من 3 ساعات: ${old.map((o) => (o.table_no ? `ترابيزة ${o.table_no}` : `#${o.id}`)).join('، ')}`);
-    const low = all('SELECT name FROM ingredients WHERE stock < 0 OR (reorder_level > 0 AND stock <= reorder_level) ORDER BY name');
+    const low = all('SELECT name FROM ingredients WHERE gone=0 AND (stock < 0 OR (reorder_level > 0 AND stock <= reorder_level)) ORDER BY name');
     if (low.length) add(`stock-${low.length}`, `خامات خلصت أو قربت (${low.length}): ${low.slice(0, 6).map((i) => i.name).join('، ')}${low.length > 6 ? '…' : ''}`);
     // سعر شرا بعيد عن المعتاد = غالباً الكمية أو المبلغ غلط
     for (const p of all(`SELECT e.id, e.category, e.amount, e.qty, i.unit_cost, i.unit FROM expenses e JOIN ingredients i ON i.id=e.ingredient_id

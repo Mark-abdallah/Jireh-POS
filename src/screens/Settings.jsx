@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import RemoteSettings from './Remote';
 import { RINGS, playRing } from '../ring';
 import UnitChange from '../UnitChange';
+import NewIngredient from '../NewIngredient';
+import DeleteIngredient from '../DeleteIngredient';
 import MenuOrder from '../MenuOrder';
 import Sweetness from './Sweetness';
 import MilkTypes from './MilkTypes';
@@ -134,7 +136,9 @@ function Products() {
 }
 
 function Stock() {
-  const { run, toast, prompt } = useUi();
+  const { run, toast } = useUi();
+  const [adding, setAdding] = useState(false);
+  const [deleting, setDeleting] = useState(null);
   const [list, setList] = useState([]);
   const [search, setSearch] = useState('');
   const [suppliers, setSuppliers] = useState([]);
@@ -145,7 +149,10 @@ function Stock() {
   const change = (id, key, value) => setList(list.map((i) => (i.id === id ? { ...i, [key]: value, dirty: true } : i)));
   return (
     <div className="card">
-      <input placeholder="بحث" value={search} onChange={(e) => setSearch(e.target.value)} />
+      <div className="row">
+        <input placeholder="بحث" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <button className="primary" onClick={() => setAdding(true)}>+ خامة جديدة</button>
+      </div>
       <p>الأحمر = وصل لحد الطلب. بعد الجرد الفعلي اكتب الرصيد الصح واحفظ.</p>
       <table>
         <thead><tr><th>الخامة</th><th>الوحدة</th><th>الرصيد</th><th>حد الطلب</th><th>أقل كمية للطلب</th><th>سعر الوحدة</th><th>المورد</th><th /></tr></thead>
@@ -157,11 +164,13 @@ function Stock() {
                 <td key={k}><input type="number" step="any" value={i[k]} onChange={(e) => change(i.id, k, e.target.value)} /></td>
               ))}
               <td><select value={i.supplier_id ?? ''} onChange={(e) => change(i.id, 'supplier_id', e.target.value ? Number(e.target.value) : null)}><option value="">توريد عام</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></td>
-              <td>{i.dirty && <button onClick={() => run(async () => { if (i.name !== i.orig) await call('renameIngredient', { id: i.id, name: i.name }); await call('saveIngredient', i); toast('اتحفظ'); load(); })}>حفظ</button>} <button className="danger" onClick={async () => { if (await prompt(`مسح الخامة ${i.name}؟`, false)) run(async () => { await call('deleteIngredient', { id: i.id }); toast('اتمسحت'); load(); }); }}>مسح</button></td>
+              <td>{i.dirty && <button onClick={() => run(async () => { if (i.name !== i.orig) await call('renameIngredient', { id: i.id, name: i.name }); await call('saveIngredient', i); toast('اتحفظ'); load(); })}>حفظ</button>} <button className="danger" onClick={() => setDeleting(i.id)}>مسح</button></td>
             </tr>
           ))}
         </tbody>
       </table>
+      {adding && <NewIngredient onClose={() => setAdding(false)} onDone={(name) => { setAdding(false); setSearch(name); load(); }} />}
+      {deleting && <DeleteIngredient id={deleting} onClose={() => setDeleting(null)} onDone={() => { setDeleting(null); load(); }} />}
       {unitOf && <UnitChange id={unitOf} onClose={() => setUnitOf(null)} onDone={() => { setUnitOf(null); load(); }} />}
     </div>
   );

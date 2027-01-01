@@ -2,6 +2,7 @@
 import { Loader } from '../Logo';
 import Pricing from './Pricing';
 import { UNITS } from '../UnitChange';
+import NewIngredient from '../NewIngredient';
 import BulkIngredient from '../BulkIngredient';
 import { PackingSetup } from '../Packing';
 import { Sections, SectionNames, useSection } from '../Sections';
@@ -149,7 +150,7 @@ export default function Recipes({ sub }) {
           <div className="row">
             <input placeholder="بحث عن منتج" value={search} onChange={(e) => setSearch(e.target.value)} />
             {can(user, 'recipes') && <button className="primary" onClick={openNew}>+ وصفة جديدة</button>}
-            <button onClick={() => setIngredient({ name: '', unit: 'جرام', unitCost: '' })}>+ خامة جديدة</button>
+            <button onClick={() => setIngredient(true)}>+ خامة جديدة</button>
             <button onClick={() => setBulk(true)}>+ خامة لقسم أو كذا منتج</button>
           </div>
           <Sections list={data.products} section={section} />
@@ -171,7 +172,7 @@ export default function Recipes({ sub }) {
               <option value="">+ تحضير جديد لخامة…</option>
               {others.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
             </select>
-            <button onClick={() => setIngredient({ name: '', unit: 'جرام', unitCost: '' })}>+ خامة جديدة</button>
+            <button onClick={() => setIngredient(true)}>+ خامة جديدة</button>
           </div>
           <table>
             <thead><tr><th>الصنف المحضّر</th><th>ناتج الطبخة</th><th>تكلفة الطبخة</th><th>تكلفة الوحدة</th><th>الرصيد</th><th /></tr></thead>
@@ -235,18 +236,7 @@ export default function Recipes({ sub }) {
           }}>تسجيل</button>
         </Modal>
       )}
-      {ingredient && (
-        <Modal title="خامة جديدة" onClose={() => setIngredient(null)}>
-          <Field label="الاسم" value={simple(ingredient.name)} onChange={(e) => setIngredient({ ...ingredient, name: e.target.value })} />
-          <label className="field"><span>الوحدة</span>
-            <select value={ingredient.unit} onChange={(e) => setIngredient({ ...ingredient, unit: e.target.value })}>
-              {UNITS.map((u) => <option key={u}>{u}</option>)}
-            </select>
-          </label>
-          <Field label="سعر الوحدة" type="number" min="0" step="any" value={ingredient.unitCost} onChange={(e) => setIngredient({ ...ingredient, unitCost: e.target.value })} />
-          <button className="primary" onClick={() => run(async () => { await call('addIngredient', ingredient); setIngredient(null); toast('اتضافت'); load(); })}>حفظ</button>
-        </Modal>
-      )}
+      {ingredient && <NewIngredient onClose={() => setIngredient(null)} onDone={() => { setIngredient(null); load(); }} />}
     </div>
   );
 }

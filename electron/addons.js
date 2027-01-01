@@ -76,7 +76,7 @@ module.exports = ({ db, all, get, run, log, fail, tx, amountOf, priceFor, resolv
           cost: get('SELECT COALESCE(SUM(r.qty*i.unit_cost),0) AS v FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=?', a.id).v })),
         sections: [...new Set(all(`SELECT category FROM products WHERE id NOT IN (SELECT product_id FROM addons) ORDER BY ${MENU_ORDER}`).map((p) => p.category))],
         products: all(`SELECT id, COALESCE(size_title, name) AS name, category, price FROM products WHERE size_of IS NULL AND id NOT IN (SELECT product_id FROM addons) ORDER BY ${MENU_ORDER}`),
-        ingredients: all('SELECT id, name, unit, unit_cost FROM ingredients ORDER BY name'),
+        ingredients: all('SELECT id, name, unit, unit_cost FROM ingredients WHERE gone=0 ORDER BY name'),
         home: resolve(SECTION),
       })],
       // إضافة جديدة أو تعديل واحدة. rows: خاماتها (فاضية = مبتخصمش من المخزن زي الواي فاي)

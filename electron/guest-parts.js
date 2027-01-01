@@ -7,7 +7,7 @@ module.exports = ({ db, all, get, run, log, fail, tx, names, baseMilk }) => {
   const on = () => (get("SELECT value FROM settings WHERE key='guestIngredients'")?.value ?? '1') === '1';
   const list = () => {
     const en = names();
-    return all('SELECT id, name, guest_show, guest_name, guest_name_en, sweetener_dose, (SELECT COUNT(DISTINCT product_id) FROM recipes WHERE ingredient_id=ingredients.id) AS used FROM ingredients ORDER BY name')
+    return all('SELECT id, name, guest_show, guest_name, guest_name_en, sweetener_dose, (SELECT COUNT(DISTINCT product_id) FROM recipes WHERE ingredient_id=ingredients.id) AS used FROM ingredients WHERE gone=0 ORDER BY name')
       .map((i) => ({ id: i.id, name: i.name, used: i.used, show: i.guest_show === null ? !PACKING.test(i.name) : !!i.guest_show, guestName: i.guest_name || '', guestNameEn: i.guest_name_en || '', autoEn: en[i.name] || '' }));
   };
 

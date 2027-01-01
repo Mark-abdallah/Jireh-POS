@@ -32,7 +32,7 @@ module.exports = ({ all, get, run, log, fail, money, amountOf, stamp, localDate,
     const cycle = cycleDays();
     const asked = new Set(openLines().map((l) => l.ingredient_id));
     const made = new Set(all('SELECT ingredient_id AS id FROM preps').map((r) => r.id));
-    return all('SELECT id, name, unit, stock, reorder_level, min_order, supplier_id, unit_cost FROM ingredients ORDER BY name').map((i) => {
+    return all('SELECT id, name, unit, stock, reorder_level, min_order, supplier_id, unit_cost FROM ingredients WHERE gone=0 ORDER BY name').map((i) => {
       const weekly = money((usage.get(i.id) || 0) * 7);
       const low = i.reorder_level > 0 && i.stock <= i.reorder_level;
       const soon = i.reorder_level > 0 && !low && i.stock - (usage.get(i.id) || 0) * cycle <= i.reorder_level;
@@ -112,7 +112,7 @@ module.exports = ({ all, get, run, log, fail, money, amountOf, stamp, localDate,
         if (new Set(items.map((i) => Number(i.id))).size !== items.length) fail('في صنف متكرر في الطلبية');
         const asked = new Set(openLines().map((l) => l.ingredient_id));
         const lines = items.map(({ id, qty }) => {
-          const ing = get('SELECT * FROM ingredients WHERE id=?', Number(id)) || fail('الخامة مش موجودة — ممكن تكون اتمسحت، حدّث الصفحة');
+          const ing = get('SELECT * FROM ingredients WHERE id=? AND gone=0', Number(id)) || fail('الخامة مش موجودة — ممكن تكون اتمسحت، حدّث الصفحة');
           if (asked.has(ing.id)) fail(`${ing.name} متطلبة قبل كده ومستنية توصل`);
           const n = amountOf(qty, `كمية ${ing.name}`);
           if (!n) fail(`اكتب كمية ${ing.name}`);

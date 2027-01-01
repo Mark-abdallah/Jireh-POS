@@ -8,7 +8,7 @@ const { MENU_ORDER } = require('./menu');
 module.exports = ({ db, all, get, run, log, fail, tx, money, moveStock, orderFull, currentShift, recipeOf }) => {
   const setting = (key) => get('SELECT value FROM settings WHERE key=?', key)?.value;
   const isPack = (i) => (i.packing === null || i.packing === undefined ? AUTO.test(i.name) : !!i.packing);
-  const list = () => all('SELECT id, name, unit, unit_cost AS cost, stock, packing FROM ingredients ORDER BY name').filter(isPack);
+  const list = () => all('SELECT id, name, unit, unit_cost AS cost, stock, packing FROM ingredients WHERE gone=0 ORDER BY name').filter(isPack);
   const inside = () => setting('dineInCups') !== '0';
 
   // الصنف ده في أوردر صالة والكوباية داخلية: التغليف اللي في وصفته ميتحسبش
@@ -163,7 +163,7 @@ module.exports = ({ db, all, get, run, log, fail, tx, money, moveStock, orderFul
         groups: all('SELECT id, name, cups FROM pack_groups ORDER BY id').map((g) => ({ ...g, cups: !!g.cups, items: all('SELECT ingredient_id AS id, qty, once, dine FROM pack_group_items WHERE group_id=? ORDER BY rowid', g.id).map((i) => ({ ...i, once: !!i.once, dine: !!i.dine })) })),
         products: all('SELECT id, name, category, pack_group, pack_own FROM products WHERE active=1 ORDER BY ' + MENU_ORDER).map((p) => ({ id: p.id, name: p.name, category: p.category, group: groupOf(p), own: !!p.pack_own })),
         rows: list().map((i) => ({ ...i, used: -get("SELECT COALESCE(SUM(qty),0) AS q FROM stock_moves WHERE ingredient_id=? AND order_id IS NOT NULL AND at >= date('now','localtime','-30 days')", i.id).q })),
-        others: all('SELECT id, name, unit, packing FROM ingredients ORDER BY name').filter((i) => !isPack(i)).map(({ id, name, unit }) => ({ id, name, unit })) })],
+        others: all('SELECT id, name, unit, packing FROM ingredients WHERE gone=0 ORDER BY name').filter((i) => !isPack(i)).map(({ id, name, unit }) => ({ id, name, unit })) })],
       // ids: كل الخامات اللي تعتبر تغليف
       savePacking: ['accountant', ({ inside: on, ids = [] }) => tx(db, () => {
         const wanted = new Set(ids.map(Number));

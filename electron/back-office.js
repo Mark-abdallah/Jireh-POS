@@ -1,7 +1,7 @@
 // الوصفات والتحضيرات والمرتبات والإيجارات — كلها للمحاسب بس
 const crypto = require('node:crypto');
 
-module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user, policy, can, payProof, sectionOf, ownPacks, pinMilk, sizes, addons }) => {
+module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user, policy, can, payProof, sectionOf, ownPacks, pinMilk, isBaseMilk, sizes, addons }) => {
   const required = (value, message) => String(value || '').trim() || fail(message);
   const monthOf = (value) => (/^\d{4}-\d{2}$/.test(value || '') ? value : fail('اختار الشهر'));
 
@@ -17,7 +17,7 @@ const UNITS = ['جرام', 'كيلو', 'مل', 'لتر', 'قطعة', 'فتلة',
     return { id };
   };
   const lines = (rows, selfId) => (rows || []).map((r) => {
-    const ingredient = (r.ingredientId === 'new' ? newIngredient(r) : get('SELECT id FROM ingredients WHERE id=?', Number(r.ingredientId))) || fail('اختار الخامة في كل سطر');
+    const ingredient = (r.ingredientId === 'new' ? newIngredient(r) : get('SELECT id FROM ingredients WHERE id=? AND gone=0', Number(r.ingredientId))) || fail('اختار الخامة في كل سطر');
     if (ingredient.id === selfId) fail('الصنف مينفعش يكون مكوّن لنفسه');
     const qty = amountOf4(r.qty);
     return [ingredient.id, qty];
@@ -26,6 +26,16 @@ const UNITS = ['جرام', 'كيلو', 'مل', 'لتر', 'قطعة', 'فتلة',
 
   const batchCost = (prepId) => all('SELECT p.qty, i.unit_cost FROM prep_items p JOIN ingredients i ON i.id=p.ingredient_id WHERE p.prep_id=?', prepId)
     .reduce((s, r) => s + r.qty * r.unit_cost, 0);
+
+  const USED_IN = [['stock_moves'], ['purchase_lines'], ['supply_lines'], ['stock_counts'], ['waste'], ['expiry_lots'], ['expenses'], ['batches', 'prep_id'], ['order_items', 'milk_id'], ['order_items', 'sweetener_id'], ['order_items', 'pack_id']];
+  const useOf = (ing) => ({
+    id: ing.id, name: ing.name, stock: ing.stock,
+    products: all('SELECT DISTINCT p.name FROM recipes r JOIN products p ON p.id=r.product_id WHERE r.ingredient_id=? ORDER BY p.name', ing.id).map((p) => p.name),
+    preps: all('SELECT DISTINCT i.name FROM prep_items p JOIN ingredients i ON i.id=p.prep_id WHERE p.ingredient_id=? ORDER BY i.name', ing.id).map((p) => p.name),
+    isPrep: !!get('SELECT 1 FROM preps WHERE ingredient_id=?', ing.id),
+    baseMilk: isBaseMilk(ing.id),
+    history: USED_IN.some(([table, column = 'ingredient_id']) => !!get(`SELECT 1 FROM ${table} WHERE ${column}=? LIMIT 1`, ing.id)),
+  });
 
   // تكلفة الوحدة المحضّرة بتتنقل لسعر الخامة، ولو في تحضير داخل في تحضير بتتحدّث بالترتيب
   function recost() {
@@ -147,7 +157,7 @@ const UNITS = ['جرام', 'كيلو', 'مل', 'لتر', 'قطعة', 'فتلة',
     },
     kitchenData: () => ({
       products: all("SELECT id, name, COALESCE(name_en, '') AS nameEn, category, price, size_name FROM products ORDER BY " + MENU_ORDER).map(({ size_name, ...p }) => ({ ...p, size: sizes().label({ ...p, size_name }) || '' })),
-      ingredients: all('SELECT id, name, unit, unit_cost, stock FROM ingredients ORDER BY name'),
+      ingredients: all('SELECT id, name, unit, unit_cost, stock FROM ingredients WHERE gone=0 ORDER BY name'),
       recipes: all('SELECT product_id AS id, ingredient_id AS ingredientId, qty FROM recipes'),
       preps: all('SELECT p.ingredient_id AS id, i.name, i.unit, p.yield_qty AS yieldQty, i.unit_cost AS unitCost, i.stock FROM preps p JOIN ingredients i ON i.id=p.ingredient_id ORDER BY i.name')
         .map((p) => ({ ...p, batchCost: money(batchCost(p.id)), items: all('SELECT ingredient_id AS ingredientId, qty FROM prep_items WHERE prep_id=?', p.id) })),
@@ -195,10 +205,10 @@ const UNITS = ['جرام', 'كيلو', 'مل', 'لتر', 'قطعة', 'فتلة',
       log('وصفة جديدة', `${clean}: ${parsed.length} مكوّن`);
       return id;
     }),
-    addIngredient: ({ name, unit, unitCost }) => {
+    addIngredient: ({ name, unit, unitCost, stock }) => {
       const clean = required(name, 'اكتب اسم الخامة');
       if (get('SELECT 1 FROM ingredients WHERE name=?', clean)) fail('الخامة موجودة بالفعل');
-      const r = run('INSERT INTO ingredients (name, unit, unit_cost) VALUES (?,?,?)', clean, unit || 'جرام', Number(unitCost) > 0 ? Number(unitCost) : 0);
+      const r = run('INSERT INTO ingredients (name, unit, unit_cost, stock) VALUES (?,?,?,?)', clean, unit || 'جرام', Number(unitCost) > 0 ? Number(unitCost) : 0, amountOf(stock || 0, 'الرصيد'));
       log('إضافة خامة', clean);
       return Number(r.lastInsertRowid);
     },
@@ -234,7 +244,7 @@ const UNITS = ['جرام', 'كيلو', 'مل', 'لتر', 'قطعة', 'فتلة',
       run('DELETE FROM batches WHERE id=?', b.id);
       log('مسح طبخة', `${b.name} × ${b.count} (${b.at})`);
     }),
-    // خامة: الاسم بيتعدّل هنا، والوحدة من units.js علشان الأرقام تتحول معاها. والمسح بس لو مش مستخدمة في أي وصفة أو حركة
+    // خامة: الاسم بيتعدّل هنا، والوحدة من units.js علشان الأرقام تتحول معاها
     renameIngredient: ({ id, name }) => {
       const ing = get('SELECT * FROM ingredients WHERE id=?', id) || fail('الخامة مش موجودة');
       const clean = required(name, 'اكتب اسم الخامة');
@@ -243,16 +253,31 @@ const UNITS = ['جرام', 'كيلو', 'مل', 'لتر', 'قطعة', 'فتلة',
       run('UPDATE ingredients SET name=? WHERE id=?', clean, id);
       log('تعديل خامة', `${ing.name} ← ${clean}`);
     },
-    deleteIngredient: ({ id }) => tx(db, () => {
-      const ing = get('SELECT * FROM ingredients WHERE id=?', id) || fail('الخامة مش موجودة');
-      if (get('SELECT 1 FROM recipes WHERE ingredient_id=?', id) || get('SELECT 1 FROM prep_items WHERE ingredient_id=?', id)) fail('الخامة دي داخلة في وصفة أو تحضير — شيلها منهم الأول');
-      if (get('SELECT 1 FROM supply_lines l JOIN supply_orders o ON o.id=l.order_id WHERE o.cancelled=0 AND l.received IS NULL AND l.ingredient_id=?', id)) fail('الخامة دي في طلبية مستنية توصل — الغي الطلبية الأول');
-      if (get('SELECT 1 FROM preps WHERE ingredient_id=?', id)) fail('الخامة دي ليها تحضير — امسح التحضير الأول');
-      if (get('SELECT 1 FROM stock_moves WHERE ingredient_id=?', id) || get('SELECT 1 FROM purchase_lines WHERE ingredient_id=?', id)) fail('الخامة دي اتحركت (بيع أو شراء) — مينفعش تتمسح');
-      run('DELETE FROM pack_group_items WHERE ingredient_id=?', id);
-      run('DELETE FROM product_packs WHERE ingredient_id=?', id);
-      run('DELETE FROM ingredients WHERE id=?', id);
-      log('مسح خامة', ing.name);
+    // الخامة داخلة في إيه: بيتعرض قبل المسح
+    ingredientUse: ({ id }) => useOf(get('SELECT * FROM ingredients WHERE id=? AND gone=0', Number(id)) || fail('الخامة مش موجودة')),
+    // المسح بيشيلها من الوصفات والتحضيرات. لو ليها حركات قديمة (بيع، شراء، جرد…) سطرها بيفضل مخفي، فالتقارير القديمة متتغيرش
+    // seen: عدد الوصفات والتحضيرات اللي المستخدم شافها ووافق عليها
+    deleteIngredient: ({ id, seen = 0 }) => tx(db, () => {
+      const ing = get('SELECT * FROM ingredients WHERE id=? AND gone=0', Number(id)) || fail('الخامة مش موجودة');
+      const use = useOf(ing);
+      const count = use.products.length + use.preps.length;
+      if (count !== Number(seen)) fail(`الخامة دي داخلة في ${count} وصفة أو تحضير — افتح المسح تاني وراجعهم الأول`);
+      if (get('SELECT 1 FROM supply_lines l JOIN supply_orders o ON o.id=l.order_id WHERE o.cancelled=0 AND l.received IS NULL AND l.ingredient_id=?', ing.id)) fail('الخامة دي في طلبية مستنية توصل — الغي الطلبية الأول');
+      for (const table of ['recipes', 'prep_items', 'pack_group_items', 'product_packs', 'sweet_level_qty']) run(`DELETE FROM ${table} WHERE ingredient_id=?`, ing.id);
+      run('DELETE FROM prep_items WHERE prep_id=?', ing.id);
+      run('DELETE FROM preps WHERE ingredient_id=?', ing.id);
+      if (use.history) {
+        run("UPDATE expiry_lots SET status='removed' WHERE ingredient_id=? AND status='active'", ing.id);
+        // الاسم بيتفضى علشان خامة جديدة بنفس الاسم تتضاف عادي
+        let old = `${ing.name} (ممسوحة)`;
+        for (let n = 2; get('SELECT 1 FROM ingredients WHERE name=?', old); n++) old = `${ing.name} (ممسوحة ${n})`;
+        run('UPDATE ingredients SET gone=1, name=?, milk=0, sweetener_dose=0, reorder_level=0 WHERE id=?', old, ing.id);
+      } else {
+        run('DELETE FROM price_history WHERE ingredient_id=?', ing.id);
+        run('DELETE FROM ingredients WHERE id=?', ing.id);
+      }
+      recost();
+      log('مسح خامة', `${ing.name}${count ? ` — اتشالت من: ${[...use.products, ...use.preps].join('، ')}` : ''}`.slice(0, 1500));
     }),
     deleteProduct: ({ id }) => tx(db, () => {
       const p = get('SELECT * FROM products WHERE id=?', id) || fail('المنتج مش موجود');

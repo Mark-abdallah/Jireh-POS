@@ -22,7 +22,7 @@ module.exports = ({ db, all, get, run, log, fail, tx, names }) => {
         const main = base();
         const kinds = all(`SELECT id FROM ingredients WHERE ${MILK_WHERE}`).map((m) => m.id);
         return { base: main?.id ?? null, types: main && !kinds.includes(main.id) ? [main.id, ...kinds] : kinds,
-          ingredients: all('SELECT id, name, unit, unit_cost, (SELECT COUNT(DISTINCT product_id) FROM recipes WHERE ingredient_id=ingredients.id) AS used FROM ingredients ORDER BY name').map((i) => ({ ...i, nameEn: en[i.name] || '' })) };
+          ingredients: all('SELECT id, name, unit, unit_cost, (SELECT COUNT(DISTINCT product_id) FROM recipes WHERE ingredient_id=ingredients.id) AS used FROM ingredients WHERE gone=0 ORDER BY name').map((i) => ({ ...i, nameEn: en[i.name] || '' })) };
       }],
       // types: [{ id, nameEn }]، وbase واحد منهم
       saveMilkTypes: ['accountant', ({ base: main, types = [] }) => tx(db, () => {

@@ -35,7 +35,7 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
 
   return {
     handlers: {
-      ingredientPrices: ['accountant', () => all('SELECT id, name, unit, unit_cost FROM ingredients ORDER BY name').map((i) => {
+      ingredientPrices: ['accountant', () => all('SELECT id, name, unit, unit_cost FROM ingredients WHERE gone=0 ORDER BY name').map((i) => {
         const last = get('SELECT prev_price, at, by, source FROM price_history WHERE ingredient_id=? ORDER BY id DESC LIMIT 1', i.id);
         const [latest, before] = purchasesOf(i.id);
         return {
@@ -58,7 +58,7 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
       })],
       priceHistory: ['accountant', ({ id }) => all('SELECT at, by, price, prev_price, source, note FROM price_history WHERE ingredient_id=? ORDER BY id DESC LIMIT 50', id)],
       stockCountData: ['accountant', () => ({
-        rows: all('SELECT id, name, unit, stock, unit_cost FROM ingredients ORDER BY name'),
+        rows: all('SELECT id, name, unit, stock, unit_cost FROM ingredients WHERE gone=0 ORDER BY name'),
         history: all(`SELECT at, by, COUNT(*) AS items, SUM((actual_qty - system_qty) * unit_cost) AS value FROM stock_counts GROUP BY at, by ORDER BY at DESC LIMIT 20`),
       })],
       // الجرد: الرصيد الفعلي اللي اتعد بيحل محل رصيد البرنامج، والفرق بيتسجل بقيمته
@@ -89,7 +89,7 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
         if (get("SELECT 1 FROM settings WHERE key='openingAt'")) fail('رصيد أول المدة اتسجل قبل كده — أي تعديل بعد كده بيبقى جرد عادي');
         if (!Array.isArray(rows)) fail('مفيش كميات في الجرد — اكتب الكميات الأول');
         const given = new Map(rows.map((r) => [Number(r.id), r.actual]));
-        const list = all('SELECT * FROM ingredients ORDER BY name');
+        const list = all('SELECT * FROM ingredients WHERE gone=0 ORDER BY name');
         const missing = list.filter((i) => given.get(i.id) === undefined || given.get(i.id) === null || given.get(i.id) === '');
         if (missing.length) fail(`لازم تكتب رصيد كل الخامات (اكتب 0 للي مش موجود) — ناقص ${missing.length}: ${missing.slice(0, 5).map((i) => i.name).join('، ')}`);
         const at = stamp();

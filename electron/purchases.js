@@ -15,7 +15,7 @@ module.exports = ({ db, all, get, run, log, fail, amountOf, money, stamp, localD
       const total = amountOf(l.total, `سعر ${n}`);
       if (!total) fail(`اكتب سعر ${n}`);
       if (l.ingredientId) {
-        const ing = get('SELECT * FROM ingredients WHERE id=?', Number(l.ingredientId)) || fail(`الخامة في ${n} مش موجودة`);
+        const ing = get('SELECT * FROM ingredients WHERE id=? AND gone=0', Number(l.ingredientId)) || fail(`الخامة في ${n} مش موجودة`);
         const qty = amountOf(l.qty, `كمية ${ing.name}`);
         if (!qty) fail(`اكتب كمية ${ing.name} بالـ${ing.unit || 'وحدة'}`);
         // سعر الوحدة الجديد مقارنة بآخر سعر
@@ -123,7 +123,7 @@ module.exports = ({ db, all, get, run, log, fail, amountOf, money, stamp, localD
     handlers: {
       purchaseLists: ['cashier', () => ({
         suppliers: all('SELECT id, name FROM suppliers ORDER BY name'),
-        ingredients: all('SELECT id, name, unit, unit_cost FROM ingredients ORDER BY name'),
+        ingredients: all('SELECT id, name, unit, unit_cost FROM ingredients WHERE gone=0 ORDER BY name'),
         methods: METHODS,
         general: GENERAL,
        tolerance: policy.read().priceTolerance,

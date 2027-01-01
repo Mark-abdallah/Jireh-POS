@@ -96,7 +96,7 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
       wasteLists: ['cashier', () => ({
         employees: all('SELECT id, name FROM employees WHERE active=1 ORDER BY name'),
         products: all('SELECT id, name, name_en FROM products WHERE active=1 OR id IN (SELECT product_id FROM addons WHERE stopped=0) ORDER BY name'),
-        ingredients: all('SELECT id, name, unit, stock FROM ingredients ORDER BY name'),
+        ingredients: all('SELECT id, name, unit, stock FROM ingredients WHERE gone=0 ORDER BY name'),
         rules: rules(),
         mine: all('SELECT id, at, kind, item, qty, unit, employee_name, note FROM waste WHERE shift_id=? AND voided=0 AND by=? ORDER BY id DESC', currentShift().id, user().name),
       })],
@@ -126,7 +126,7 @@ module.exports = ({ db, all, get, run, log, fail, money, amountOf, stamp, localD
       expiryLots: ['accountant', () => ({
         alertDays: rules().alertDays,
         lots: all("SELECT l.*, i.name, i.unit FROM expiry_lots l JOIN ingredients i ON i.id=l.ingredient_id WHERE l.status='active' ORDER BY l.expires_on").map((l) => ({ ...l, days: daysLeft(l.expires_on) })),
-        ingredients: all('SELECT id, name, unit FROM ingredients ORDER BY name'),
+        ingredients: all('SELECT id, name, unit FROM ingredients WHERE gone=0 ORDER BY name'),
       })],
       addLot: ['accountant', ({ ingredientId, qty, expiresOn, note }) => {
         get('SELECT 1 FROM ingredients WHERE id=?', ingredientId) || fail('اختار الخامة');
