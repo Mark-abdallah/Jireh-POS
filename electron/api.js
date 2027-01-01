@@ -194,9 +194,12 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
     const inside = packing.skips(item); // كوباية داخلية
     const rows = all('SELECT r.qty, i.* FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=? ORDER BY r.rowid', item.product_id);
     const base = (item.sweetener_id || item.sweet_level) && (rows.find((r) => r.name === BASE_SUGAR && r.sweetener_dose > 0) || rows.find((r) => r.sweetener_dose > 0));
+    const ownMilk = extras.milk.own(item.product_id); // الوصفة اللي متحدد فيها أنواع اللبن وكمياتها
+    const poured = ownMilk && { ...get('SELECT * FROM ingredients WHERE id=?', item.milk_id || ownMilk.first), qty: ownMilk.qty(item.milk_id || ownMilk.first) ?? ownMilk.line?.qty ?? 0 };
     const milk = item.milk_id ? extras.milk.base()?.id : null;
     const own = rows.map((row) => {
-        if (item.milk_id && row.id === milk) {
+        if (ownMilk && row.id === ownMilk.line?.id) return poured;
+        if (!ownMilk && item.milk_id && row.id === milk) {
           return { ...get('SELECT * FROM ingredients WHERE id=?', item.milk_id), qty: row.qty };
         }
         if (row === base) {
@@ -207,6 +210,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
         }
         return row;
       });
+    if (ownMilk && !ownMilk.line) own.push(poured);
     // المشروب ملوش تحلية في وصفته والعميل اختار درجة
     if ((item.sweet_level || item.sweetener_id) && !base && !rows.some((r) => r.sweetener_dose > 0)) {
       const line = extras.sweet.added();
@@ -1332,7 +1336,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
 
   Object.assign(handlers, events.handlers, credit.handlers);
   const policy = require('./policy')({ get, run, fail });
-  Object.assign(handlers, require('./back-office')({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, policy, can, payProof, sectionOf: (c) => menu.resolve(c), ownPacks: (...a) => packing.ownPacks(...a), pinMilk: (id) => extras.milk.pin(id), sweet: () => extras.sweet, isBaseMilk: (id) => extras.milk.base()?.id === id, sizes: () => sizes, addons: () => addons }));
+  Object.assign(handlers, require('./back-office')({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, policy, can, payProof, sectionOf: (c) => menu.resolve(c), ownPacks: (...a) => packing.ownPacks(...a), pinMilk: (id) => extras.milk.pin(id), sweet: () => extras.sweet, milk: () => extras.milk, isBaseMilk: (id) => extras.milk.base()?.id === id, sizes: () => sizes, addons: () => addons }));
   const purchases = require('./purchases')({ db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, isBoss: () => can('expenses'), can, policy, setCost, proof, payProof });
   Object.assign(handlers, purchases.handlers);
 
@@ -1439,7 +1443,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
   };
   const packing = require('./packing')({ db, all, get, run, log, fail, tx, money, moveStock, orderFull, currentShift, recipeOf });
   const addons = require('./addons')({ db, all, get, run, log, fail, tx, amountOf, priceFor: (p) => extras.priceFor(p, null, null), resolve: (c) => menu.resolve(c), saveRecipe: (a) => handlers.saveRecipe[1](a), deleteProduct: (a) => handlers.deleteProduct[1](a), hasSizes: (id) => sizes.hasSizes(id) });
-  const sizes = require('./sizes')({ db, all, get, run, log, fail, tx, amountOf, isPack: packing.isPack, isAddon: addons.is, names: () => extras.names(), copySweet: (...a) => extras.sweet.copy(...a) });
+  const sizes = require('./sizes')({ db, all, get, run, log, fail, tx, amountOf, isPack: packing.isPack, isAddon: addons.is, names: () => extras.names(), copySweet: (...a) => { extras.sweet.copy(...a); extras.milk.copy(...a); } });
   Object.assign(handlers, supply.handlers, packing.handlers);
   const extras = require('./extras')({ db, all, get, run, log, fail, stamp, localDate, currentShift, recipeOf, tx, asUser, hashPin, photos, sizes, addons, english: pays.english });
   Object.assign(handlers, pays.handlers, extras.milk.handlers);

@@ -9,6 +9,7 @@ import { Modal, Field, PayProof, call, can, fmt, useUi, matches, same } from '..
 import { lang } from '../i18n';
 import WasteForm from './Waste';
 import EventsForm from './Events';
+import { milksOf } from '../milk';
 import { levelsOf, startLevel, sweetsOf } from '../sweet';
 
 // هالك من الأوردر: مين الموظف، كام واحد، ويتعمل تاني ولا يتشال من الحساب
@@ -49,7 +50,8 @@ function OptionsModal({ product: card, menu, onAdd, onClose }) {
   const product = card.sizes?.find((s) => s.id === size) || card;
   const priceOf = (milk, sweet, p = product) => p.prices[`${milk || 0}-${sweet || 0}`] ?? p.shown ?? p.price;
   const [milk, setMilk] = useState(null);
-  const milkId = product.hasMilk ? milk : null;
+  const milks = milksOf(product, menu);
+  const milkId = milks.some((m) => m.id === milk) ? milk : null;
   const [sweetener, setSweetener] = useState(null);
   const sweets = product.sweet ? sweetsOf(product, menu) : [];
   const sweetenerId = sweets.some((s) => s.id === sweetener) ? sweetener : null;
@@ -65,7 +67,7 @@ function OptionsModal({ product: card, menu, onAdd, onClose }) {
   const sweet = none || (product.sweet?.added && !level) ? null : sweetenerId; // السادة ملهاش نوع ولا فرق سعر
   const [note, setNote] = useState('');
   // اللبن أو التحلية اللي اختارهم بيتبدلوا في المكونات
-  const parts = [...new Set([...(product.parts || []), ...(product.sweet?.added && level && !none ? [product.sweet.id] : [])].filter((id) => !(none && id === product.sweet?.id)).map((id) => (milkId && id === menu.milkBase ? milkId : sweet && id === product.sweet?.id ? sweet : id)))].map((id) => menu.parts[id]).filter(Boolean);
+  const parts = [...new Set([...(product.parts || []), ...(product.sweet?.added && level && !none ? [product.sweet.id] : [])].filter((id) => !(none && id === product.sweet?.id)).map((id) => (milkId && id === (product.milk?.id ?? menu.milkBase) ? milkId : sweet && id === product.sweet?.id ? sweet : id)))].map((id) => menu.parts[id]).filter(Boolean);
   const chips = (label, list, value, set) => (
     <div>
       <h3>{label}</h3>
@@ -83,7 +85,7 @@ function OptionsModal({ product: card, menu, onAdd, onClose }) {
         </div>
       )}
       <div className="parts-box"><h3>المكونات</h3><p>{parts.length ? parts.map((x) => (lang === 'en' && x.nameEn) || x.name).join(lang === 'en' ? ', ' : '، ') : 'لسه مفيش مكونات مكتوبة في وصفته'}</p></div>
-      {product.hasMilk && chips('اللبن', [{ id: null, name: menu.baseMilk?.name || 'كامل الدسم' }, ...menu.milks], milkId, setMilk)}
+      {product.hasMilk && chips('اللبن', milks, milkId, setMilk)}
       {product.sweet && !!levels.length && (
         <div>
           <h3>درجة التحلية</h3>

@@ -642,6 +642,7 @@ tr.plus-row td:first-child { padding-inline-start: 26px; }
 .recipe-sweet { margin: 14px 0; padding: 12px; border: 1px solid #d8c8b4; border-radius: 12px; }
 .recipe-sweet h3 { margin: 0 0 4px; }
 .sweet-type { padding: 10px 0; border-top: 1px solid #e6dccf; }
-.sweet-amounts { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin-top: 6px; }
+.sweet-amounts { display: grid; align-items: end; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin-top: 6px; }
 .sweet-amounts label { display: grid; gap: 2px; font-size: .9em; }
+.recipe-milk .sweet-amounts { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .sweet-amounts input { width: 100%; min-width: 0; }

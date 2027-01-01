@@ -43,6 +43,9 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
   const pickMilk = (product, id) => {
     if (!id) return null;
     if (product.milk_choice === 0) fail(`${product.name}: اللبن فيه مبيتغيرش — حدّث الصفحة`);
+    const own = milk.own(product.id);
+    if (own && !own.types.includes(Number(id))) fail('نوع اللبن ده مش متاح للمشروب ده — حدّث الصفحة');
+    if (own?.first === Number(id)) return null;
     return get(`SELECT id, name FROM ingredients WHERE id=? AND ${MILK_WHERE}`, Number(id)) || fail('نوع اللبن مش موجود');
   };
 
@@ -52,6 +55,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     sweetLine,
     added: () => sweet.added(),
     own: (id) => sweet.own(id),
+    ownMilk: (id) => milk.own(id),
     milk: (id) => get(`SELECT unit_cost, milk_extra FROM ingredients WHERE id=? AND ${MILK_WHERE}`, id),
     sweet: (id) => get('SELECT unit_cost, sweetener_dose FROM ingredients WHERE id=? AND sweetener_dose > 0', id),
   };
@@ -66,7 +70,8 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     for (const l of all(`${SWEET_LINES} ${SWEET_FIRST}`)) if (!sugars.has(l.product_id)) sugars.set(l.product_id, l);
     const extra = sweet.added();
     const mine = sweet.ownAll();
-    return { own: (id) => mine.get(id) || null, added: () => extra, line: (id) => lines.get(id), sweetLine: (id) => sugars.get(id), milk: (id) => milks.get(id), sweet: (id) => sweets.get(id) };
+    const ownMilks = milk.ownAll();
+    return { ownMilk: (id) => ownMilks.get(id) || null, own: (id) => mine.get(id) || null, added: () => extra, line: (id) => lines.get(id), sweetLine: (id) => sugars.get(id), milk: (id) => milks.get(id), sweet: (id) => sweets.get(id) };
   }
 
   // رفع الأسعار: شغال لو متفعل ووقتنا جوه المدة (لو متحددة). السعر الأصلي في المنتج عمره ما بيتغير
@@ -91,8 +96,14 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
   function basePriceFor(product, milkId, sweetenerId, from = live) {
     let extra = 0;
     let fixed = 0; // زيادة اللبن اللي صاحب الكافيه كاتبها بإيده: زي ما هي من غير تقريب
+    const own_ = milkId ? from.ownMilk(product.id) : null;
     const milkLine = milkId && from.line(product.id);
-    if (milkLine && Number(milkId) !== milkLine.id) {
+    if (own_) {
+      const type = Number(milkId) !== own_.first && from.milk(Number(milkId));
+      const cost = (id) => (own_.qty(id) || 0) * (from.milk(id)?.unit_cost || 0);
+      if (type && type.milk_extra !== null) fixed = type.milk_extra;
+      else if (type) extra += Math.max(0, (cost(Number(milkId)) - cost(own_.first)) * 1.5);
+    } else if (milkLine && Number(milkId) !== milkLine.id) {
       const milk = from.milk(milkId) || fail('نوع اللبن مش موجود');
       if (milk.milk_extra !== null) fixed = milk.milk_extra;
       else extra += Math.max(0, milkLine.qty * (milk.unit_cost - milkLine.unit_cost) * 1.5);
@@ -118,7 +129,8 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
 
   function menuData() {
     const main = milk.base();
-    const milks = all(`SELECT id, name FROM ingredients WHERE ${MILK_WHERE}`).filter((m) => m.id !== main?.id);
+    const allMilks = all(`SELECT id, name FROM ingredients WHERE ${MILK_WHERE}`);
+    const milks = allMilks.filter((m) => m.id !== main?.id);
     const sweeteners = all('SELECT id, name FROM ingredients WHERE sweetener_dose > 0');
     const en = names();
     const from = loaded();
@@ -130,7 +142,11 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     const levels = sweet.options();
     const allowed = Object.fromEntries(['', 'turkish'].map((k) => { const no = sweet.hiddenIn(k); return [k, sweeteners.filter((s) => !no.has(s.id)).map((s) => s.id)]; }));
     const flat = all('SELECT * FROM products WHERE active=1 ORDER BY ' + MENU_ORDER).map((p) => {
-      const hasMilk = !!from.line(p.id) && p.milk_choice !== 0;
+      // الوصفة اللي متحدد فيها أنواع اللبن: milk فيها اللي بتبدأ بيه والباقي. نوع واحد بس = مفيش اختيار
+      const mine = from.ownMilk(p.id);
+      const named = (id) => { const m = allMilks.find((x) => x.id === id); return { id, name: m.name, nameEn: en[m.name] || '' }; };
+      const ownMilk = mine && { ...named(mine.first), others: mine.types.filter((id) => id !== mine.first).map(named), line: mine.line?.id ?? null };
+      const hasMilk = ownMilk ? ownMilk.others.length > 0 : !!from.line(p.id) && p.milk_choice !== 0;
       const line = chooses(p) ? from.sweetLine(p.id) || from.added() : null;
       const own = line && from.own(p.id);
       // الوصفة ممكن تفتح نوع غير اللي مكتوب في مكوناتها، فبتبدأ بيه
@@ -141,11 +157,11 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
       // سعر كل تركيبة لبن وتحلية، المفتاح "لبن-تحلية" و0 معناها الأساسي
       const prices = {};
       if (p.price) {
-        for (const m of hasMilk ? [0, ...milks.map((x) => x.id)] : [0]) {
+        for (const m of hasMilk ? [0, ...(ownMilk?.others || milks).map((x) => x.id)] : [0]) {
           for (const s of sugar ? [0, ...(own ? own.types : sweeteners.map((x) => x.id))] : [0]) prices[`${m}-${s}`] = price(p, m, s);
         }
       }
-      return { ...p, name_en: en[p.name] || '', hasMilk, hasSugar, sweet: sugar, prices, shown: p.price ? price(p, 0, 0) : 0, addons: plus.of(p) };
+      return { ...p, name_en: en[p.name] || '', hasMilk, ...(ownMilk && { milk: ownMilk }), hasSugar, sweet: sugar, prices, shown: p.price ? price(p, 0, 0) : 0, addons: plus.of(p) };
     });
     return { flat, products: sizes.nest(flat, en), addons: plus.list, milks, baseMilk: main ? { name: main.name, nameEn: en[main.name] || '' } : null, sweeteners, levels: levels.filter((l) => !l.kind), turkish: levels.filter((l) => l.kind), rise: rise.length ? { since: rise.map((r) => r.since || '').sort().at(-1) } : null };
   }
@@ -195,7 +211,10 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
   }
 
   // المكونات المعروضة: النوع اللي الوصفة بتبدأ بيه مكان السكر المكتوب فيها
-  const inside = (ids, sugar) => (sugar?.line ? ids.map((id) => (id === sugar.line ? sugar.id : id)) : ids);
+  const inside = (ids, sugar, own) => {
+    const list = sugar?.line ? ids.map((id) => (id === sugar.line ? sugar.id : id)) : ids;
+    return !own ? list : own.line ? list.map((id) => (id === own.line ? own.id : id)) : [...list, own.id];
+  };
   const guestParts = require('./guest-parts')({ db, all, get, run, log, fail, tx, names, baseMilk: milk.base });
   // v2: الصفحة اللي بتعرف الأحجام والإضافات. اللي قبلها بيوصلها كل حجم منتج لوحده
   function guestMenu({ table, key, lang, v }) {
@@ -205,7 +224,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     const en = names();
     const order = openTable(table);
     const { parts, of, milkBase } = guestParts.forGuest(flat);
-    const card = ({ id, name, name_en, category, shown, hasMilk, hasSugar, sweet, prices, size, sizeEn, sizes: all, addons: with_ }) => ({ id, name, nameEn: name_en, category, price: shown, hasMilk, hasSugar, sweet, prices, parts: inside(of(id), sweet),
+    const card = ({ id, name, name_en, category, shown, hasMilk, milk: own, hasSugar, sweet, prices, size, sizeEn, sizes: all, addons: with_ }) => ({ id, name, nameEn: name_en, category, price: shown, hasMilk, ...(own && { milk: own }), hasSugar, sweet, prices, parts: inside(of(id), sweet, own),
       ...(v >= 2 && { size, sizeEn, sizes: all?.map(card), addons: with_ }) });
     return {
       table,
@@ -369,7 +388,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     staffMenu: () => {
       const { flat, ...menu } = menuData();
       const { parts, of, milkBase } = guestParts.forGuest(flat, true);
-      return { ...menu, parts, milkBase, products: menu.products.map((p) => ({ ...p, parts: inside(of(p.id), p.sweet), ...(p.sizes && { sizes: p.sizes.map((s) => ({ ...s, parts: inside(of(s.id), s.sweet) })) }) })) };
+      return { ...menu, parts, milkBase, products: menu.products.map((p) => ({ ...p, parts: inside(of(p.id), p.sweet, p.milk), ...(p.sizes && { sizes: p.sizes.map((s) => ({ ...s, parts: inside(of(s.id), s.sweet, s.milk) })) }) })) };
     },
     names,
     menuData,

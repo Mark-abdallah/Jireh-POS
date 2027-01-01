@@ -4,6 +4,7 @@ import Pricing from './Pricing';
 import { UNITS } from '../UnitChange';
 import NewIngredient from '../NewIngredient';
 import RecipeSweet from '../RecipeSweet';
+import RecipeMilk from '../RecipeMilk';
 import BulkIngredient from '../BulkIngredient';
 import { PackingSetup } from '../Packing';
 import { Sections, SectionNames, useSection } from '../Sections';
@@ -134,8 +135,8 @@ export default function Recipes({ sub }) {
   const autoPack = boxes && (edit.packs === undefined ? !pack.own.includes(edit.id) : !edit.packs);
   const shownPacks = boxes && (edit.packs || packsOf(edit.id, edit.rows, edit.packs === null && pack.auto[edit.id] ? { ...pack, own: [], rules: pack.auto } : pack));
   const save = () => run(async () => {
-    if (edit.kind === 'new') await call('createRecipe', { name: edit.name, nameEn: edit.nameEn, category: edit.category, price: edit.price, rows: sentRows(), packs: edit.packs, sweet: edit.sweet || { types: [] } });
-    else if (edit.kind === 'recipe') await call('saveRecipe', { productId: edit.id, rows: sentRows(), packs: edit.packs, sweet: edit.sweet });
+    if (edit.kind === 'new') await call('createRecipe', { name: edit.name, nameEn: edit.nameEn, category: edit.category, price: edit.price, rows: sentRows(), packs: edit.packs, sweet: edit.sweet || { types: [] }, milk: edit.milk });
+    else if (edit.kind === 'recipe') await call('saveRecipe', { productId: edit.id, rows: sentRows(), packs: edit.packs, sweet: edit.sweet, milk: edit.milk });
     else await call('savePrep', { id: edit.id, yieldQty: edit.yieldQty, rows: edit.rows });
     setEdit(null);
     toast('اتحفظ');
@@ -222,6 +223,7 @@ export default function Recipes({ sub }) {
           {boxes
             ? <Lines rows={edit.rows.filter((r) => !isPack(r))} setRows={(rows) => setEdit({ ...edit, rows: [...rows, ...edit.rows.filter(isPack)] })} ingredients={data.ingredients.filter((g) => !pack.ids.includes(g.id))} />
             : <Lines rows={edit.rows} setRows={(rows) => setEdit({ ...edit, rows })} ingredients={data.ingredients} />}
+          {boxes && <RecipeMilk productId={edit.id} rows={edit.rows} setRows={(rows) => setEdit({ ...edit, rows })} value={edit.milk} onChange={(milk) => setEdit({ ...edit, milk })} />}
           {boxes && <RecipeSweet productId={edit.id} value={edit.sweet} onChange={(sweet) => setEdit({ ...edit, sweet })} />}
           {boxes && <PackBoxes rows={edit.rows.filter((r) => !isPack(r))} packs={shownPacks} data={data} pack={pack} auto={autoPack} onChange={(packs) => setEdit({ ...edit, packs })} onAuto={() => setEdit({ ...edit, packs: null })} />}
           <button className="primary" onClick={save}>حفظ</button>

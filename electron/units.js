@@ -5,7 +5,7 @@ const QTY = [
   ['recipes', 'ingredient_id', ['qty']], ['prep_items', 'ingredient_id', ['qty']], ['preps', 'ingredient_id', ['yield_qty']],
   ['batches', 'prep_id', ['produced']], ['stock_moves', 'ingredient_id', ['qty']], ['stock_counts', 'ingredient_id', ['system_qty', 'actual_qty']],
   ['expenses', 'ingredient_id', ['qty']], ['purchase_lines', 'ingredient_id', ['qty']], ['supply_lines', 'ingredient_id', ['qty', 'received']],
-  ['waste', 'ingredient_id', ['qty']], ['expiry_lots', 'ingredient_id', ['qty']], ['sweet_level_qty', 'ingredient_id', ['qty']], ['product_sweets', 'ingredient_id', ['qty']], ['pack_group_items', 'ingredient_id', ['qty']], ['product_packs', 'ingredient_id', ['qty']],
+  ['waste', 'ingredient_id', ['qty']], ['expiry_lots', 'ingredient_id', ['qty']], ['sweet_level_qty', 'ingredient_id', ['qty']], ['product_sweets', 'ingredient_id', ['qty']], ['product_milks', 'ingredient_id', ['qty']], ['pack_group_items', 'ingredient_id', ['qty']], ['product_packs', 'ingredient_id', ['qty']],
 ];
 const PRICE = [['ingredients', 'id', ['unit_cost']], ['stock_counts', 'ingredient_id', ['unit_cost']], ['purchase_lines', 'ingredient_id', ['unit_price', 'prev_cost']], ['price_history', 'ingredient_id', ['price', 'prev_price']]];
 const NAMES = [['ingredients', 'id'], ['purchase_lines', 'ingredient_id'], ['supply_lines', 'ingredient_id'], ['waste', 'ingredient_id']];

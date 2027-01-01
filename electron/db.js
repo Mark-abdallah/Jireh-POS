@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS supplier_txns (id INTEGER PRIMARY KEY, supplier_id IN
 CREATE TABLE IF NOT EXISTS menu_sections (name TEXT PRIMARY KEY, name_en TEXT NOT NULL DEFAULT '', sort INTEGER);
 CREATE TABLE IF NOT EXISTS sweet_levels (id INTEGER PRIMARY KEY, name TEXT NOT NULL, name_en TEXT NOT NULL DEFAULT '', ratio REAL NOT NULL DEFAULT 1, base INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS product_sweets (product_id INTEGER NOT NULL, ingredient_id INTEGER NOT NULL, level_id INTEGER NOT NULL, qty REAL NOT NULL, PRIMARY KEY (product_id, ingredient_id, level_id));
+CREATE TABLE IF NOT EXISTS product_milks (product_id INTEGER NOT NULL, ingredient_id INTEGER NOT NULL, qty REAL NOT NULL, PRIMARY KEY (product_id, ingredient_id));
 CREATE TABLE IF NOT EXISTS sweet_hidden (kind TEXT NOT NULL, ingredient_id INTEGER NOT NULL, PRIMARY KEY (kind, ingredient_id));
 CREATE TABLE IF NOT EXISTS sweet_level_qty (level_id INTEGER NOT NULL, ingredient_id INTEGER NOT NULL, qty REAL NOT NULL, PRIMARY KEY (level_id, ingredient_id));
 CREATE TABLE IF NOT EXISTS product_packs (product_id INTEGER NOT NULL, place TEXT NOT NULL, ingredient_id INTEGER NOT NULL, qty REAL NOT NULL DEFAULT 1, once INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (product_id, place, ingredient_id));

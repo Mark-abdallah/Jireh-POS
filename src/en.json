@@ -3164,5 +3164,13 @@
   "في عميل مسجل باسم {0} — اختاره من القايمة، أو زوّد حاجة تفرّق الاسمين": "There is already a customer called {0} — choose them from the list, or add something to tell them apart",
   "المبلغ أكتر من اللي على {0} ({1})": "The amount is more than {0} owes ({1})",
   "التحصيل ده مش موجود أو اتلغى": "This collection was not found or is already voided",
-  "فاتورة": "Bill"
+  "فاتورة": "Bill",
+  "افتح أنواع اللبن اللي تنفع للوصفة دي، واكتب كل نوع بياخد قد إيه. اللي مش مفتوح مش هيظهر للعميل.": "Open the milks that suit this recipe and type how much of each it takes. Anything not open is not shown to the customer.",
+  "اختيار اللبن مقفول — المشروب بينزل باللبن المكتوب في المكونات": "Milk choice is off — the drink is made with the milk written in the ingredients",
+  "الوصفة دي من غير لبن": "This recipe has no milk",
+  "المشروب بيبدأ بـ {0}، والعميل يقدر يغيّره.": "The drink starts with {0}, and the customer can change it.",
+  "المشروب بينزل بـ {0} على طول، من غير ما العميل يختار.": "The drink is always made with {0}, with no choice for the customer.",
+  "اكتب كمية {0} في الوصفة دي": "Type the amount of {0} in this recipe",
+  "نوع اللبن ده مش متاح للمشروب ده — حدّث الصفحة": "This milk is not available for this drink — refresh the page",
+  "نوع اللبن مش موجود — حدّث الصفحة": "Milk type not found — refresh the page"
 }

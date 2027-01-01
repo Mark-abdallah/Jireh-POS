@@ -1,7 +1,7 @@
 // الوصفات والتحضيرات والمرتبات والإيجارات — كلها للمحاسب بس
 const crypto = require('node:crypto');
 
-module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user, policy, can, payProof, sectionOf, ownPacks, pinMilk, sweet, isBaseMilk, sizes, addons }) => {
+module.exports = ({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user, policy, can, payProof, sectionOf, ownPacks, pinMilk, sweet, milk, isBaseMilk, sizes, addons }) => {
   const required = (value, message) => String(value || '').trim() || fail(message);
   const monthOf = (value) => (/^\d{4}-\d{2}$/.test(value || '') ? value : fail('اختار الشهر'));
 
@@ -163,13 +163,14 @@ const UNITS = ['جرام', 'كيلو', 'مل', 'لتر', 'قطعة', 'فتلة',
         .map((p) => ({ ...p, batchCost: money(batchCost(p.id)), items: all('SELECT ingredient_id AS ingredientId, qty FROM prep_items WHERE prep_id=?', p.id) })),
       batches: all('SELECT b.*, i.name, i.unit FROM batches b JOIN ingredients i ON i.id=b.prep_id ORDER BY b.id DESC LIMIT 100'),
     }),
-    saveRecipe: ({ productId, rows, packs, sweet: sugar }) => tx(db, () => {
+    saveRecipe: ({ productId, rows, packs, sweet: sugar, milk: milks }) => tx(db, () => {
       const product = get('SELECT * FROM products WHERE id=?', productId) || fail('المنتج مش موجود');
       const parsed = ownPacks(productId, packs, lines(rows));
       run('DELETE FROM recipes WHERE product_id=?', productId);
       for (const [ingredientId, qty] of parsed) run('INSERT INTO recipes VALUES (?,?,?)', productId, ingredientId, qty);
       if (sugar) sweet().save(product.id, sugar);
-      log('تعديل وصفة', `${product.name}: ${parsed.length} مكوّن${sugar ? `، التحلية ${sugar.types?.length ? 'مفتوحة' : 'مقفولة'}` : ''}`);
+      if (milks) milk().save(product.id, milks);
+      log('تعديل وصفة', `${product.name}: ${parsed.length} مكوّن${sugar ? `، التحلية ${sugar.types?.length ? 'مفتوحة' : 'مقفولة'}` : ''}${milks ? `، اختيار اللبن ${milks.types?.length ? 'مفتوح' : 'مقفول'}` : ''}`);
     }),
     // خامة واحدة لكذا وصفة مرة واحدة. existing: لو الخامة موجودة في الوصفة — keep تسيب كميتها، replace تكتب الجديدة، remove تشيل الخامة
     addToRecipes: ({ productIds, existing = 'keep', ...row }) => tx(db, () => {
@@ -187,6 +188,7 @@ const UNITS = ['جرام', 'كيلو', 'مل', 'لتر', 'قطعة', 'فتلة',
         if (has && existing === 'keep') { done.kept.push(p.name); continue; }
         if (has) run('DELETE FROM recipes WHERE product_id=? AND ingredient_id=?', p.id, ingredientId);
         if (!remove) run('INSERT INTO recipes VALUES (?,?,?)', p.id, ingredientId, qty);
+        if (remove) milk().drop('product_id=? AND ingredient_id=?', p.id, ingredientId);
         if (remove) { if (has) done.removed.push(p.name); } else done[has ? 'changed' : 'added'].push(p.name);
       }
       const touched = [...done.added, ...done.changed, ...done.removed];
@@ -195,7 +197,7 @@ const UNITS = ['جرام', 'كيلو', 'مل', 'لتر', 'قطعة', 'فتلة',
       return Object.fromEntries(Object.entries(done).map(([k, v]) => [k, v.length]));
     }),
     // وصفة جديدة: منتج جديد باسمه العربي والإنجليزي، وقسمه وسعره، ومكوناته بمقاديرها
-    createRecipe: ({ name, nameEn, category, price, rows, packs, sweet: sugar }) => tx(db, () => {
+    createRecipe: ({ name, nameEn, category, price, rows, packs, sweet: sugar, milk: milks }) => tx(db, () => {
       const clean = required(name, 'اكتب اسم الوصفة بالعربي');
       const english = required(nameEn, 'اكتب اسم الوصفة بالإنجليزي');
       if (get('SELECT 1 FROM products WHERE name=?', clean)) fail('فيه منتج بنفس الاسم ده');
@@ -204,6 +206,7 @@ const UNITS = ['جرام', 'كيلو', 'مل', 'لتر', 'قطعة', 'فتلة',
       const parsed = ownPacks(id, packs, lines(rows));
       for (const [ingredientId, qty] of parsed) run('INSERT INTO recipes VALUES (?,?,?)', id, ingredientId, qty);
       if (sugar) sweet().save(id, sugar);
+      if (milks) milk().save(id, milks);
       log('وصفة جديدة', `${clean}: ${parsed.length} مكوّن`);
       return id;
     }),
@@ -267,6 +270,7 @@ const UNITS = ['جرام', 'كيلو', 'مل', 'لتر', 'قطعة', 'فتلة',
       if (get('SELECT 1 FROM supply_lines l JOIN supply_orders o ON o.id=l.order_id WHERE o.cancelled=0 AND l.received IS NULL AND l.ingredient_id=?', ing.id)) fail('الخامة دي في طلبية مستنية توصل — الغي الطلبية الأول');
       for (const table of ['recipes', 'prep_items', 'pack_group_items', 'product_packs', 'sweet_level_qty']) run(`DELETE FROM ${table} WHERE ingredient_id=?`, ing.id);
       sweet().drop('ingredient_id=?', ing.id);
+      milk().drop('ingredient_id=?', ing.id);
       run('DELETE FROM prep_items WHERE prep_id=?', ing.id);
       run('DELETE FROM preps WHERE ingredient_id=?', ing.id);
       if (use.history) {
@@ -288,6 +292,7 @@ const UNITS = ['جرام', 'كيلو', 'مل', 'لتر', 'قطعة', 'فتلة',
       if (sizes().hasSizes(p.id)) fail('المنتج ده ليه أحجام — شيل أحجامه الأول، أو اخفيه من المنيو');
       run('DELETE FROM recipes WHERE product_id=?', id);
       run('DELETE FROM product_sweets WHERE product_id=?', id);
+      run('DELETE FROM product_milks WHERE product_id=?', id);
       run('DELETE FROM product_packs WHERE product_id=?', id);
       addons().forget(p.id);
       run('DELETE FROM products WHERE id=?', id);
