@@ -10,6 +10,7 @@ const { labelOf } = require('./audit');
 
 // أول تشغيل من جهاز الكافيه بس
 const DENIED = new Set(['setup']);
+const UPDATES = new Set(['updateInfo', 'checkUpdate']); // نسخة جهاز الكافيه: فرجة بس، والتسطيب من الجهاز نفسه
 const LIMITED = new Set(['uploadSlot', 'attendanceState', 'punch', 'portal', 'requestLeave', 'decideLeave', 'cancelLeave', 'leaveFile']);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg' };
 const IDLE = 12 * 60 * 60 * 1000;
@@ -20,7 +21,7 @@ const FILES = new Set(['exportRecipes', 'readRecipes']);
 const TICKETS = new Set(['kitchen', 'void', 'remake']);
 
 // البوابة: الجلسات والمحاولات الغلط واحدة سواء الطلب جاي من الواي فاي أو من النت
-function createGate({ api, printKitchen, printTicket, printPaper, onSettings, beforeImport }) {
+function createGate({ api, printKitchen, printTicket, printPaper, onSettings, beforeImport, updates }) {
   const hits = new Map(); // تحديد عدد المحاولات من نفس الجهاز
   function limit(key, max, message) {
     const now = Date.now();
@@ -146,7 +147,7 @@ function createGate({ api, printKitchen, printTicket, printPaper, onSettings, be
 
   async function handle(ip, token, name, args, remote = false) {
     const paper = !remote && (name === 'print' || name === 'printReport');
-    if (DENIED.has(name) || (!paper && !FILES.has(name) && !api.has(name))) throw { userMessage: 'العملية دي من جهاز الكاشير بس' };
+    if (DENIED.has(name) || (!paper && !FILES.has(name) && !(updates && UPDATES.has(name)) && !api.has(name))) throw { userMessage: 'العملية دي من جهاز الكاشير بس' };
     for (const [key, value] of sessions) if (Date.now() - value.seen > IDLE) sessions.delete(key);
 
     const entry = sessions.get(token);
@@ -170,6 +171,10 @@ function createGate({ api, printKitchen, printTicket, printPaper, onSettings, be
     }
 
     if (paper) return print(session, name, args);
+    if (UPDATES.has(name)) {
+      if (!session.active()) throw { userMessage: 'سجّل الدخول الأول' };
+      return { data: name === 'checkUpdate' ? await updates.check() : updates.info() };
+    }
     if (FILES.has(name)) return recipeFiles(session, name, args);
     // ملف واحد ممكن يغيّر وصفات كتير، فنسخة من البيانات الأول
     if (name === 'importRecipes' && session.active() && session.can('recipes')) await beforeImport?.();

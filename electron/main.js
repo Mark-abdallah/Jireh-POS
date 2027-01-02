@@ -257,8 +257,9 @@ const update = createUpdate({
 
 // عمليات الجهاز نفسه: شغال إزاي ومتوصل بإيه. شغالة في كل الأوضاع
 const device = {
-  updateInfo() { requireUser('settings'); return update.info(); },
-  checkUpdate() { requireUser('settings'); return update.check(); },
+  // أي حساب يشوف هو على آخر نسخة ولا لأ. التسطيب بيقفل البرنامج، فلصلاحية الإعدادات بس
+  updateInfo() { requireUser(); return update.info(); },
+  checkUpdate() { requireUser(); return update.check(); },
   installUpdate() { requireUser('settings'); return update.install(); },
   // الترخيص للجهاز اللي قدامك، سواء جهاز الكافيه أو جهاز متوصل بيه من بعيد
   licenseInfo() {
@@ -703,7 +704,7 @@ function deviceAlerts() {
   if (!api.can('settings')) return [];
   const list = [];
   const { available, latest } = update.info();
-  if (available) list.push({ key: `update-${latest}`, text: `⬆️ في نسخة جديدة من البرنامج: ${latest} — دوس هنا علشان تحدّث`, go: ['settings', 'تحديث البرنامج'] });
+  if (available) list.push({ key: `update-${latest}`, text: `⬆️ في نسخة جديدة من البرنامج: ${latest} — دوس هنا علشان تحدّث`, go: ['update'] });
   if (licensed?.expires && license.daysLeft(licensed.expires) <= 10) list.push(licenseAlert());
   if (mode === 'main' && copy.error && Date.now() - copy.failing > 30 * 60 * 1000) list.push({ key: `drive-${localDate()}`, text: `نسخة Google Drive واقفة: ${copy.error}`, go: ['settings', 'الدخول من بعيد'] });
   return list;
@@ -789,7 +790,7 @@ async function beginMain() {
   dailyCopy();
   // الرد يوصل للموبايل الأول، وبعدين الاتصال يتجدد لو الإعداد محتاج كده
   const onSettings = () => setTimeout(() => { if (mode === 'main' && tunnelNeeds() !== needs) syncTunnel(); }, 1500);
-  gate = createGate({ api, beforeImport, onSettings, printPaper: printFromPhone, printKitchen: printRemoteKitchen, printTicket: (order, items, kind) => printRemoteKitchen(order, items, kind === 'void' ? 'إلغاء' : kind === 'remake' ? 'هالك — اعمله تاني' : 'المطبخ') });
+  gate = createGate({ api, updates: update, beforeImport, onSettings, printPaper: printFromPhone, printKitchen: printRemoteKitchen, printTicket: (order, items, kind) => printRemoteKitchen(order, items, kind === 'void' ? 'إلغاء' : kind === 'remake' ? 'هالك — اعمله تاني' : 'المطبخ') });
   syncServer();
   syncTunnel();
 }

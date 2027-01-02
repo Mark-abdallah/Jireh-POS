@@ -100,3 +100,24 @@ test('recipes go out and back as Excel from a browser, for recipe accounts only,
   assert.equal(copies, 2);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE details='وصفة-لاتيه.xlsx' AND user='محاسب'").get().n, 2);
 });
+
+test('every account sees from its phone whether the café computer has the latest version, and nobody installs from there', async (t) => {
+  const db = openDb(':memory:');
+  t.after(() => db.close());
+  db.exec("INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0')");
+  const api = createApi(db);
+  api.call('setup', { name: 'محاسب', pin: '1234' });
+  api.call('login', { name: 'محاسب', pin: '1234' });
+  api.call('saveUser', { name: 'مينا', pin: '2222', role: 'waiter' });
+  const state = { version: '1.0.1', latest: '1.0.2', available: true };
+  const gate = require('../electron/server').createGate({ api, updates: { info: () => ({ ...state, latest: null, available: false }), check: async () => state, install: () => assert.fail('install') } });
+  for (const far of [false, true]) {
+    let token = '';
+    const call = (name, args = {}) => (far ? gate.handleRemote('9.9.9.9', token, name, args, true) : gate.handle('1.1.1.1', token, name, args));
+    await assert.rejects(call('updateInfo'), (e) => /الدخول الأول/.test(e.userMessage));
+    token = (await call('login', { name: 'مينا', pin: '2222' })).token;
+    assert.equal((await call('updateInfo')).data.version, '1.0.1');
+    assert.equal((await call('checkUpdate')).data.latest, '1.0.2');
+    await assert.rejects(call('installUpdate'), (e) => /جهاز الكاشير/.test(e.userMessage));
+  }
+});

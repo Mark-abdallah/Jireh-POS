@@ -24,6 +24,7 @@ import { opened } from './hello';
 import { lang, toggleLang } from './i18n';
 import Payroll, { SUBS as payrollSubs } from './screens/Payroll';
 import Recipes, { SUBS as recipeSubs } from './screens/Recipes';
+import Update from './Update';
 import Reviews from './screens/Reviews';
 import Staff from './screens/Staff';
 import Suppliers from './screens/Suppliers';
@@ -133,6 +134,7 @@ const ICONS = {
   review: 'M9 4h6v3H9zM8 5H5v16h14V5h-3M8 14l3 3 5-6',
   waste: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6',
   wasteReview: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M9 14l2 2 4-4',
+  update: 'M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5M12 8v6M9 12l3 3 3-3',
   recipes: 'M6 3h10a2 2 0 0 1 2 2v16H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 8h6M8 12h6M8 16h4',
   settings: 'M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
   reviews: 'M12 3l2.7 5.6 6.1.9-4.400 4.300 1 6.100L12 17l-5.400 2.900 1-6.100L3.200 9.500l6.100-.9z',
@@ -167,8 +169,9 @@ const TABS = [
   { id: 'recipes', label: 'الوصفات والتحضيرات', Screen: Recipes, subs: recipeSubs, feature: 'recipes', also: 'chef' },
   { id: 'settings', label: 'الإعدادات', Screen: Settings, subs: settingsSubs, feature: 'settings' },
   { id: 'permissions', label: 'الصلاحيات', Screen: Permissions, owner: true },
+  { id: 'update', label: 'تحديث البرنامج', Screen: Update, everyone: true }, // أي حساب يشوف هو على آخر نسخة ولا لأ
 ];
-const visible = (tab, user) => (tab.owner ? (user?.admin ?? ['owner', 'programmer'].includes(user?.role)) : can(user, tab.feature) || (!!tab.also && can(user, tab.also)));
+const visible = (tab, user) => (tab.everyone ? !!user : tab.owner ? (user?.admin ?? ['owner', 'programmer'].includes(user?.role)) : can(user, tab.feature) || (!!tab.also && can(user, tab.also)));
 // الإيجارات لمين يقدر يصرف بس
 // صفحات جوه شاشة بتتبع صلاحية تانية غير صلاحية الشاشة
 const SUB_FEATURE = { payroll: { 'الإيجارات': 'payroll_pay' }, recipes: { 'الأسعار والمكسب': 'recipes', 'أسعار الخامات': 'inventory', 'الجرد': 'inventory', 'هالك أخطاء': 'waste', 'هالك وتواريخ صلاحية': 'waste' } };
@@ -381,7 +384,7 @@ export default function App() {
               })}>🖨️ A4</button>}
               {status.user.role !== 'waiter' && <Alerts key={status.user.name} run={run} toast={toast} rings={can(status.user, 'pay') && ['main', 'tablet'].includes(conn?.mode)} onGo={([id, sub]) => { const t = tabs.find((x) => x.id === id); if (t) { go(t, sub || null); setExpanded(t.subs ? t.id : null); } }} />}
             </header>
-            <main><Screen key={current.id} {...(current.id === 'settings' ? { mode: conn?.mode } : {})} sub={nav.tab === current.id ? nav.sub : null} {...(['permissions', 'orders'].includes(current.id) ? { screens: TABS, tabs, reload: refresh, onGo: (id, sub) => { const t = tabs.find((x) => x.id === id); if (t) { go(t, sub); setExpanded(t.subs ? t.id : null); } } } : {})} /></main>
+            <main><Screen key={current.id} {...(current.id === 'settings' ? { mode: conn?.mode } : current.id === 'update' ? { user: status.user } : {})} sub={nav.tab === current.id ? nav.sub : null} {...(['permissions', 'orders'].includes(current.id) ? { screens: TABS, tabs, reload: refresh, onGo: (id, sub) => { const t = tabs.find((x) => x.id === id); if (t) { go(t, sub); setExpanded(t.subs ? t.id : null); } } } : {})} /></main>
           </section>
           <div className={ask ? 'floating off' : 'floating'}>
             {current.id !== 'pos' && can(status.user, 'guest_orders') && conn?.mode !== 'copy' && <GuestRequests key={status.user.name} every={conn?.mode === 'remote' ? 12000 : 3000} />}

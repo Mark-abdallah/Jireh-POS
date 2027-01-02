@@ -679,3 +679,7 @@ tr.plus-row td:first-child { padding-inline-start: 26px; }
   .ticket.idle > h2, .ticket.idle > .open-list { display: none; }
   .ticket ul { min-height: 0; }
 }
+
+.update-card { display: grid; gap: 12px; }
+.update-card .row { margin: 0; }
+.update-card .latest { color: #1f7a5a; font-size: 1.1em; }

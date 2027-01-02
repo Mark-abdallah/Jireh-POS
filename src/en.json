@@ -3275,5 +3275,9 @@
   "الأوردرات المفتوحة ({0})": "Open orders ({0})",
   "تيك أواي #{0}": "Takeaway #{0}",
   "لسه مفيش طلبات": "Nothing ordered yet",
-  "في أصناف لسه متبعتتش للمطبخ": "Some items not sent to the kitchen"
+  "في أصناف لسه متبعتتش للمطبخ": "Some items not sent to the kitchen",
+  "النسخة اللي على جهاز الكافيه:": "Version on the café computer:",
+  "✅ انت على آخر نسخة": "✅ You have the latest version",
+  "التحديث بيتسطب من جهاز الكافيه نفسه، من حساب معاه صلاحية الإعدادات.": "The update is installed on the café computer itself, from an account with the Settings permission.",
+  "التحديث بيتسطب من حساب معاه صلاحية الإعدادات — بلّغ الأدمن.": "The update is installed from an account with the Settings permission — tell the admin."
 }
