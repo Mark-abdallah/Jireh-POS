@@ -3270,5 +3270,6 @@
   "ده اسم الوصفة الأصلية. اكتب اسم الوصفة الجديدة": "This is the original recipe's name. Enter the new recipe's name",
   "في وصفة في البرنامج بالاسم ده. اكتب اسم تاني": "The app already has a recipe with this name. Enter another one",
   "الملف كبير قوي — لازم أقل من نص ميجا": "The file is too big — it must be under half a megabyte",
-  "مش مسموح لك تستورد وصفات — الأدمن يقدر يفتحها من الصلاحيات": "You are not allowed to import recipes — the admin can turn it on in Permissions"
+  "مش مسموح لك تستورد وصفات — الأدمن يقدر يفتحها من الصلاحيات": "You are not allowed to import recipes — the admin can turn it on in Permissions",
+  "فورم وصفة جديدة": "New recipe form"
 }

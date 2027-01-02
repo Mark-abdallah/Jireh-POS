@@ -539,9 +539,9 @@ const native = {
     }
     return { actual: found, unknown };
   },
-  async exportRecipes({ id } = {}) {
+  async exportRecipes({ id, form } = {}) {
     requireUser('recipes');
-    const data = await api.call('recipeSheet', { id });
+    const data = await api.call('recipeSheet', { id, form });
     const picked = await dialog.showSaveDialog(win, { defaultPath: recipeFile(data, localDate()), filters: [{ name: 'Excel', extensions: ['xlsx'] }] });
     if (picked.canceled) return null;
     await exportRecipes(data, picked.filePath);

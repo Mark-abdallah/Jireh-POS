@@ -78,7 +78,7 @@ function createGate({ api, printKitchen, printTicket, printPaper, onSettings, be
     if (!session.active()) throw { userMessage: 'سجّل الدخول الأول' };
     const excel = require('./excel');
     if (name === 'exportRecipes') {
-      const sheet = session.call('recipeSheet', { id: args.id });
+      const sheet = session.call('recipeSheet', { id: args.id, form: args.form === true });
       const now = new Date();
       const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
       const file = excel.recipeFile(sheet, day);

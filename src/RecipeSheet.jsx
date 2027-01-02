@@ -22,6 +22,7 @@ export default function RecipeSheet({ onDone }) {
   const count = c ? c.added.length + c.changed.length : 0;
   return (
     <>
+      <button type="button" disabled={busy} onClick={() => work(async () => { const f = await call('exportRecipes', { form: true }); if (f) toast(`اتحفظ: ${f}`); })}>فورم وصفة جديدة</button>
       <button type="button" disabled={busy} onClick={() => work(async () => { const f = await call('exportRecipes'); if (f) toast(`اتحفظ: ${f}`); })}>تصدير إكسيل</button>
       <button type="button" disabled={busy} onClick={pick}>استيراد إكسيل</button>
       {c && (

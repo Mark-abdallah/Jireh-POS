@@ -25,14 +25,16 @@ module.exports = ({ all, run, log, tx, db, fail, backOffice, extras }) => {
   };
 
   // id: وصفة واحدة علشان تتعمل منها وصفة جديدة، ومن غيره كل الوصفات
-  const sheet = ({ id: only } = {}) => {
+  // form: فورم فاضية بآخر الخامات المتاحة
+  const sheet = ({ id: only, form = false } = {}) => {
     const ings = new Map(all('SELECT id, name, unit FROM ingredients').map((i) => [i.id, i]));
     const lines = linesOf();
     const products = backOffice.kitchenData[1]().products;
-    const wanted = only ? products.filter((p) => p.id === Number(only)) : products;
-    if (!wanted.length && only) fail('المنتج مش موجود — حدّث الصفحة');
+    const wanted = form ? [] : only ? products.filter((p) => p.id === Number(only)) : products;
+    if (!wanted.length && only && !form) fail('المنتج مش موجود — حدّث الصفحة');
     return {
-      copy: !!only,
+      copy: !!only && !form,
+      form: !!form,
       categories: [...new Set(products.map((p) => p.category).filter(Boolean))],
       recipes: wanted.map((p) => ({ id: p.id, name: p.name, nameEn: p.nameEn, category: p.category, price: p.price,
         items: [...(lines.get(p.id) || [])].filter(([id]) => ings.has(id)).map(([id, qty]) => [ings.get(id).name, qty, ings.get(id).unit]) })),
@@ -59,6 +61,7 @@ module.exports = ({ all, run, log, tx, db, fail, backOffice, extras }) => {
       if (!name) { wrong(r.row, 'اكتب اسم المنتج'); continue; }
       const like = r.like ? product(r.like) : null;
       if (r.like && found) { wrong(r.row, found === like ? 'ده اسم الوصفة الأصلية. اكتب اسم الوصفة الجديدة' : 'في وصفة في البرنامج بالاسم ده. اكتب اسم تاني'); continue; }
+      if (r.form && found) { wrong(r.row, 'في وصفة في البرنامج بالاسم ده. اكتب اسم تاني'); continue; }
       if (!found && r.id) { wrong(r.row, 'الاسم مش موجود في البرنامج. لو دي وصفة جديدة، سيب خانة الكود فاضية'); continue; }
       const mark = found ? `#${found.id}` : key(name);
       if (seen.has(mark)) { wrong(r.row, 'المنتج مكرر في الملف'); continue; }

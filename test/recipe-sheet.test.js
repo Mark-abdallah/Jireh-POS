@@ -117,3 +117,26 @@ test('one recipe goes out, is renamed and changed, and comes back as a new recip
   // نفس الملف تاني: مبيتكررش ومبيعدّلش اللي نزلت
   assert.match(api.call('checkRecipes', { recipes }).problems[0].why, /بالاسم ده/);
 });
+
+test('the blank form lists the ingredients available now, and only adds new recipes', async (t) => {
+  const { db, api, rows, file } = setup(t);
+  api.call('addIngredient', { name: 'كراميل', unit: 'مل' }); // اتضافت دلوقتي
+  db.exec('UPDATE ingredients SET gone=1 WHERE id=3'); // واتشالت
+  await exportRecipes(api.call('recipeSheet', { form: true }), file);
+  const fill = async (change) => { const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(file); change(wb.worksheets[0], wb); await wb.xlsx.writeFile(file); return readRecipes(file); };
+  await assert.rejects(() => readRecipes(file), (e) => /فاضي/.test(e.userMessage));
+  let recipes = await fill((ws, wb) => {
+    const list = wb.getWorksheet('الخامات').getColumn(1).values.slice(2);
+    assert.ok(list.includes('كراميل') && !list.includes('اناناس'));
+    assert.match(ws.getCell('H2').value.formula, /VLOOKUP/);
+    ['', 'لاتيه آيس', 'X', 'قهوة', 120, 'كراميل', 20].forEach((v, i) => { ws.getCell(2, i + 1).value = v; });
+    ws.getCell('F3').value = 'بن اسبريسو'; ws.getCell('G3').value = 18;
+  });
+  // اسم موجود: الفورم مبتعدّلش وصفة قديمة
+  assert.match(api.call('checkRecipes', { recipes }).problems[0].why, /بالاسم ده/);
+  recipes = await fill((ws) => { ws.getCell('B2').value = 'كراميل لاتيه'; });
+  assert.deepEqual(api.call('importRecipes', { recipes }), { added: 1, changed: 0 });
+  const made = db.prepare("SELECT id, category, price FROM products WHERE name='كراميل لاتيه'").get();
+  assert.deepEqual([made.category, made.price, rows(made.id).map((r) => r[1])], ['قهوة', 120, [18, 20]]);
+  assert.deepEqual(rows(1), [[1, 18], [2, 200.5]]);
+});
