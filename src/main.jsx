@@ -21,7 +21,7 @@ class Guard extends Component {
 arabicValidation();
 numbersOnly();
 
-// كل صفحة بتنزل لوحدها: موبايل الزبون والموظف مبيحملوش البرنامج كله
+// كل صفحة بتنزل لوحدها: موبايل العميل والموظف مبيحملوش البرنامج كله
 const query = new URLSearchParams(location.search);
 const kind = isFar ? 'app' : query.has('activate') ? 'activate' : query.has('t') ? 'guest' : query.get('page') || 'app';
 const PAGES = {

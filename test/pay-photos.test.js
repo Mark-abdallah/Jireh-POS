@@ -33,7 +33,7 @@ test('every electronic payment, in or out, needs its receipt photo and shows in 
   both('addSupplierInvoice', (p) => ({ supplierId, item: 'مناديل', total: 90, terms: 'آجل', paid: 30, dueOn: '2099-01-01', method: 'فيزا', photo: p }));
   both('paySupplier', (p) => ({ supplierId, amount: 20, method: 'فودافون كاش', photo: p }));
   both('addExpense', (p) => ({ category: 'غاز', amount: 70, method: 'إنستاباي', photo: p }));
-  both('payRent', (p) => ({ title: 'إيجار المحل', month: today().slice(0, 7), amount: 500, method: 'إنستاباي', photo: p }));
+  both('payRent', (p) => ({ title: 'إيجار الكافيه', month: today().slice(0, 7), amount: 500, method: 'إنستاباي', photo: p }));
   api.call('saveEmployee', { name: 'أحمد', baseSalary: 3000, pin: '4321' });
   const { id: employeeId } = db.prepare("SELECT id FROM employees WHERE name='أحمد'").get();
   both('paySalary', (p) => ({ employeeId, month: today().slice(0, 7), method: 'فودافون كاش', photo: p }));

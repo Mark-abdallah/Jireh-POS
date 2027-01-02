@@ -22,7 +22,7 @@ module.exports = ({ all, get, run, log, fail, money, extras }) => {
 
   const history = () => all("SELECT at, user, action, details FROM audit_log WHERE action IN ('تسعير جديد','رجوع للتسعير الأصلي') ORDER BY id DESC LIMIT 30");
   const today = () => new Date().toLocaleDateString('en-CA');
-  // منتجات من غير سعر: مخفية عن منيو الزبون، وبتظهر هنا علشان المحاسب يسعرها
+  // منتجات من غير سعر: مخفية عن منيو العميل، وبتظهر هنا علشان المحاسب يسعرها
   const unpriced = () => all('SELECT id, name, name_en AS nameEn, category FROM products WHERE active=1 AND (price IS NULL OR price <= 0) ORDER BY ' + MENU_ORDER);
 
   return {

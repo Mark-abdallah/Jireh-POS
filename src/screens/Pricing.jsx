@@ -69,7 +69,7 @@ export default function Pricing() {
           <button className="primary" onClick={save}>{saved?.active ? 'حفظ وتفعيل' : section ? `تفعيل الرفع على ${section}` : 'تفعيل الرفع على المنيو كله'}</button>
           {saved?.active && <button className="danger" onClick={() => stop(saved)}>إيقاف ورجوع الأسعار الأصلية</button>}
         </div>
-        <small>السعر الأصلي للمنتج مبيتغيرش أبداً — التسعير بيتحسب فوقه وبيتشال لما توقفه، والعاملين والزبون بيشوفوا "أحدث تسعير بتاريخ…" بس. الأوردرات المفتوحة بتفضل بسعرها اللي اتضافت بيه. الأسعار بتتقرب لأقرب جنيه.</small>
+        <small>السعر الأصلي للمنتج مبيتغيرش أبداً — التسعير بيتحسب فوقه وبيتشال لما توقفه، والعاملين والعميل بيشوفوا "أحدث تسعير بتاريخ…" بس. الأوردرات المفتوحة بتفضل بسعرها اللي اتضافت بيه. الأسعار بتتقرب لأقرب جنيه.</small>
         {!!running.length && (
           <table>
             <thead><tr><th>الرفع على</th><th>النسبة</th><th>من</th><th>لحد</th><th>السبب</th><th>الحالة</th><th /></tr></thead>
@@ -92,7 +92,7 @@ export default function Pricing() {
       {!!unpriced.length && (
         <div className="card">
           <h2>منتجات من غير سعر ({unpriced.length})</h2>
-          <p className="muted-line">دي مخفية عن منيو الزبون على الموبايل، وبتظهر للكاشير والمحاسب علشان تتسعّر.</p>
+          <p className="muted-line">دي مخفية عن منيو العميل على الموبايل، وبتظهر للكاشير والمحاسب علشان تتسعّر.</p>
           <table>
             <tbody>
               {unpriced.map((p) => (

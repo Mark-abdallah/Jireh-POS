@@ -156,7 +156,7 @@ test('waste, void and packaging treat the drink and its add-ons as one', () => {
   assert.equal(stock(1), 1000 - 19);
   assert.deepEqual(api.call('packing', { orderId: o.id }).lines.map((l) => l.name), ['لاتيه']); // الإضافة مش سطر تغليف
   items = w.order.items;
-  const v = api.call('setQty', { itemId: items[0].id, qty: 0, reason: 'الزبون مشي' });
+  const v = api.call('setQty', { itemId: items[0].id, qty: 0, reason: 'العميل مشي' });
   assert.deepEqual(v.ticket.map((i) => [i.name, i.qty]), [['لاتيه', 1], ['شوت إسبريسو', 1]]);
   assert.equal(v.order.items.length, 0);
 });

@@ -1,4 +1,4 @@
-// منيو الزبون على موبايله بعد ما يصوّر كود الترابيزة
+// منيو العميل على موبايله بعد ما يصوّر كود الترابيزة
 import { useEffect, useState } from 'react';
 import { Modal, fmt, matches } from '../ui';
 import { lang } from '../i18n';
@@ -9,8 +9,8 @@ import { AddonPicker, addonsOf, addonsPrice, picked, short } from '../Addons';
 import { levelsOf, startLevel, sweetsOf } from '../sweet';
 import { milksOf } from '../milk';
 
-// كل نص عربي وتحته الإنجليزي علشان الزبون
-// الزبون اختار إنجليزي: الإنجليزي لوحده من غير تكرار
+// كل نص عربي وتحته الإنجليزي علشان العميل
+// العميل اختار إنجليزي: الإنجليزي لوحده من غير تكرار
 const EN = lang === 'en';
 const Bi = ({ ar, en }) => (EN && en ? <span data-keep="1">{en}</span> : <>{ar}{en && <small className="en" dir="ltr" data-keep="1">{en}</small>}</>);
 
@@ -53,7 +53,7 @@ export default function Guest({ table, tableKey }) {
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
   const [waiting, setWaiting] = useState([]); // طلبات مستنية موافقة الكاشير
-  // كود التيك أواي (رقم صفر) واحد لكل الزباين، فالموبايل نفسه بيفتكر طلباته
+  // كود التيك أواي (رقم صفر) واحد لكل العملاء، فالموبايل نفسه بيفتكر طلباته
   const away = table === 0;
   const mine = () => { try { return JSON.parse(sessionStorage.getItem('away-waiting') || '[]'); } catch { return []; } };
   const keep = (ids) => { try { sessionStorage.setItem('away-waiting', JSON.stringify(ids)); } catch { /* من غير حفظ */ } setWaiting(ids); };

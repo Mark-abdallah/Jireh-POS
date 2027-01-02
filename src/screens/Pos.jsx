@@ -32,7 +32,7 @@ function WasteItemModal({ item, onDone, onClose }) {
         </label>}
         <Field label={`العدد (من ${item.qty})`} type="number" min="1" max={item.qty} value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} />
         <div className="chips">
-          <button type="button" className={f.remake ? 'on' : ''} onClick={() => setF({ ...f, remake: true })}>يتعمل تاني للزبون</button>
+          <button type="button" className={f.remake ? 'on' : ''} onClick={() => setF({ ...f, remake: true })}>يتعمل تاني للعميل</button>
           <button type="button" className={!f.remake ? 'on' : ''} onClick={() => setF({ ...f, remake: false })}>يتشال من الحساب</button>
         </div>
         <Field label="السبب (إجباري)" required value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
@@ -328,9 +328,9 @@ export default function Pos() {
         const rows = await call('openOrders');
         setBooked(same(await call('eventsToday')));
         await loadRequests();
-        // تنبيه الكاشير لما الزبون يطلب من موبايله
+        // تنبيه الكاشير لما العميل يطلب من موبايله
         const count = rows.filter((o) => o.guest).reduce((s, o) => s + o.items.length, 0);
-        if (guestItems.current !== null && count > guestItems.current && (!['main', 'tablet'].includes(conn?.mode) || !can(user, 'pay'))) toast('📱 طلب جديد من الزبون');
+        if (guestItems.current !== null && count > guestItems.current && (!['main', 'tablet'].includes(conn?.mode) || !can(user, 'pay'))) toast('📱 طلب جديد من العميل');
         guestItems.current = count;
         setOpen(same(rows));
         setOrder((current) => current && same(rows.find((o) => o.id === current.id) ?? null)(current));
@@ -352,7 +352,7 @@ export default function Pos() {
     const b = bookingOf(tableNo);
     // الترابيزة المحجوزة بتتفتح لصاحب الحجز بس
     const free = Array.from({ length: tableCount }, (_, i) => i + 1).filter((t) => !openByTable[t] && !bookingOf(t));
-    if (b?.now && !openByTable[tableNo] && !(await prompt(`ترابيزة ${tableNo} محجوزة لـ ${b.customer} (${b.kind}) من ${b.from} لـ ${b.to}. لو زبون تاني، ${free.length ? `المتاح: ${free.join('، ')}` : 'مفيش ترابيزات فاضية'}. تأكيد = تفتحها لصاحب الحجز`, false))) return;
+    if (b?.now && !openByTable[tableNo] && !(await prompt(`ترابيزة ${tableNo} محجوزة لـ ${b.customer} (${b.kind}) من ${b.from} لـ ${b.to}. لو عميل تاني، ${free.length ? `المتاح: ${free.join('، ')}` : 'مفيش ترابيزات فاضية'}. تأكيد = تفتحها لصاحب الحجز`, false))) return;
     pickTable(tableNo);
   };
   const pickTable = (tableNo) => (openByTable[tableNo] || !waiters.length || user.role === 'waiter' ? start('صالة', tableNo) : setChoosing({ tableNo }));
@@ -472,7 +472,7 @@ export default function Pos() {
                   {bookingOf(t) && <small>📅 {bookingOf(t).from}–{bookingOf(t).to} {bookingOf(t).customer}</small>}
                   {openByTable[t]?.waiter && <small>{openByTable[t].waiter}</small>}
                   {!!openByTable[t]?.billed && <small>🧾 مستني الدفع</small>}
-                  {!!openByTable[t]?.guest && <small>📱 طلب الزبون</small>}
+                  {!!openByTable[t]?.guest && <small>📱 طلب العميل</small>}
                 </button>
               ))}
             </div>
@@ -510,7 +510,7 @@ export default function Pos() {
         {!order ? <p>اختار ترابيزة أو تيك أواي</p> : (
           <>
             <h2>#{order.id} — {order.table_no ? `ترابيزة ${order.table_no}` : 'تيك أواي'}</h2>
-            {!!order.guest && <div className="notice">طلب من الزبون</div>}
+            {!!order.guest && <div className="notice">طلب من العميل</div>}
             {takeaway(order) && !isWaiter && <button onClick={() => setSeating({ waiter: order.waiter || '' })}>قلبه ترابيزة</button>}
             {waiters.length > 0 && !isWaiter && <button onClick={() => setChoosing({ orderId: order.id })}>الويتر: {order.waiter || 'اختار'}</button>}
             <ul>

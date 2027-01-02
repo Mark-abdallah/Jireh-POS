@@ -20,7 +20,7 @@ function devLinkTo(text, version) {
   const [main, , , releases] = checked(text, version);
   const line = `🧪 [Development ${version} / نسخة التجربة ${version}](${releases}/download/dev/JirehPOS-Dev-Setup-${version}.exe) · [What's new / الجديد](${releases}/tag/dev)`;
   const old = /^🧪 \[Development .*$/m;
-  return old.test(text) ? text.replace(old, () => line) : text.replace(main, () => `${main}\n\n${line}\n\nFor testing only, not for the shop / للتجربة بس، مش لشغل المحل`);
+  return old.test(text) ? text.replace(old, () => line) : text.replace(main, () => `${main}\n\n${line}\n\nFor testing only, not for the shop / للتجربة بس، مش لشغل الكافيه`);
 }
 module.exports = { linkTo, devLinkTo };
 

@@ -4,7 +4,7 @@ const digest = async (text) => [...new Uint8Array(await crypto.subtle.digest('SH
 const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 const bearer = (request) => (request.headers.get('Authorization') || '').replace(/^Bearer /, '');
 const MAX_BODY = 1000000;
-const MAX_GUEST = 20000; // طلب الزبون صغير
+const MAX_GUEST = 20000; // طلب العميل صغير
 
 // نفس نت الكافيه؟ IPv4 بالظبط، وIPv6 أول 64 بت (نفس الراوتر)
 export function sameNet(a, b) {
@@ -27,7 +27,7 @@ export default {
     // طلبات تفعيل الأجهزة الجديدة، وردود Telegram عليها
     if (/^\/a\/(ask|telegram)$/.test(new URL(request.url).pathname)) return env.ACTIVATION.get(env.ACTIVATION.idFromName('all')).fetch(request);
     const [, kind, id] = new URL(request.url).pathname.match(/^\/(host|c|g|p)\/([a-f0-9]{32})$/) || [];
-    // g: الزبون من كود الترابيزة، من غير كود اتصال. جهاز الكافيه بيتأكد من كود الترابيزة نفسه
+    // g: العميل من كود الترابيزة، من غير كود اتصال. جهاز الكافيه بيتأكد من كود الترابيزة نفسه
     // p: موبايل الفريق من كود الفريق، وبعده لازم الاسم والباسورد
     if (!kind || (kind !== 'g' && !/^[a-f0-9]{64}$/.test(bearer(request)))) return reply(404, { error: 'not found' });
     return env.ROOM.get(env.ROOM.idFromName(id)).fetch(request);

@@ -195,7 +195,7 @@ function PhoneSnap({ onPhoto, onClose, title = 'صوّر الريسيت بالم
       {error ? <p className="warn">{error}</p> : !qr ? <p>بيتجهز…</p> : (
         <div className="snap-qr">
           <img src={qr.img} alt="" />
-          <p>افتح كاميرا الموبايل (على واي فاي المحل) وصوّر الكود ده، وبعدين صوّر الريسيت أو اختار صورته من الموبايل. الصورة هتيجي هنا لوحدها.</p>
+          <p>افتح كاميرا الموبايل (على واي فاي الكافيه) وصوّر الكود ده، وبعدين صوّر الريسيت أو اختار صورته من الموبايل. الصورة هتيجي هنا لوحدها.</p>
           <small dir="ltr" className="snap-url">{qr.url}</small>
           <small>مستني الصورة…</small>
         </div>

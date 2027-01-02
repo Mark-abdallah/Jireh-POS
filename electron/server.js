@@ -1,4 +1,4 @@
-// سيرفر محلي على شبكة المحل: كل حساب يدخل من موبايله أو التابلت بجلسة لوحده،
+// سيرفر محلي على شبكة الكافيه: كل حساب يدخل من موبايله أو التابلت بجلسة لوحده،
 // والصلاحيات هي هي بتاعة البرنامج. الطباعة والملفات من جهاز الكاشير بس
 const http = require('node:http');
 const fs = require('node:fs');
@@ -28,7 +28,7 @@ function createGate({ api, printKitchen, printTicket, printPaper, onSettings }) 
     hits.set(key, recent);
   }
 
-  // الزبون والحضور: من غير دخول، وكل عملية بتتحقق من كود الترابيزة أو رقم الموظف
+  // العميل والحضور: من غير دخول، وكل عملية بتتحقق من كود الترابيزة أو رقم الموظف
   async function handlePublic(ip, name, args) {
     if (!Object.hasOwn(api.public, name)) throw { userMessage: 'عملية غير معروفة' };
     if (name === 'guestOrder') limit(`order:${ip}`, args?.table === 0 ? 15 : 4, 'استنى دقيقة قبل ما تطلب تاني');
@@ -36,7 +36,7 @@ function createGate({ api, printKitchen, printTicket, printPaper, onSettings }) 
     if (name === 'askBill') limit(`bill:${ip}`, 4, 'طلب الحساب وصل — استنى دقيقة');
     if (name === 'sendReview') limit(`review:${ip}`, 10, 'استنى دقيقة وجرّب تاني');
     if (LIMITED.has(name)) limit(`pin:${ip}`, 20, 'محاولات كتير — استنى دقيقة');
-    // أي طلب من موبايل زبون (واي فاي أو باقة) بيستنى الكاشير، إلا لو الموافقة مقفولة من الإعدادات.
+    // أي طلب من موبايل عميل (واي فاي أو باقة) بيستنى الكاشير، إلا لو الموافقة مقفولة من الإعدادات.
     // التيك أواي (صفر) دايماً بموافقة، لأن الكود واحد لكل الناس
     if (name === 'guestOrder' && (api.guestApproval() || args?.table === 0)) return { data: api.public.guestRequest(args) };
     const data = api.public[name](args);
@@ -49,7 +49,7 @@ function createGate({ api, printKitchen, printTicket, printPaper, onSettings }) 
     return { data: { ok: true } };
   }
 
-  // الزبون من كود الترابيزة عن طريق النت: المنيو والطلب بس.
+  // العميل من كود الترابيزة عن طريق النت: المنيو والطلب بس.
   async function handleGuest(name, args) {
     if (!['names', 'guestMenu', 'guestOrder', 'guestStatus', 'callWaiter', 'waiterStatus', 'askBill', 'reviewForm', 'sendReview'].includes(name)) throw { userMessage: 'عملية غير معروفة' };
     // ناس كتير بيطلعوا بنفس العنوان من شركة الموبايل، فالعدد محسوب على الترابيزة

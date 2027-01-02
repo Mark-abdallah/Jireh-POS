@@ -38,7 +38,7 @@ async function readIds({ quick = false } = {}) {
   return { hw: hw ? short(hw) : '', mg: mg ? short(mg) : '' };
 }
 
-// الكود اللي المحل بيبعته: 8 للهاردوير و8 لويندوز
+// الكود اللي الكافيه بيبعته: 8 للهاردوير و8 لويندوز
 const machineCode = ({ hw, mg }) => `${hw || '00000000'}-${mg || '00000000'}`.replace(/(\w{4})(\w{4})-(\w{4})(\w{4})/, '$1-$2-$3-$4');
 const parseCode = (code) => {
   const clean = String(code).toUpperCase().replace(/[^0-9A-F]/g, '');

@@ -29,7 +29,7 @@ module.exports = ({ db, all, get, run, log, fail, tx }) => {
   const typesOf = () => all('SELECT id, name, unit, sweetener_dose AS dose FROM ingredients WHERE sweetener_dose > 0 ORDER BY name');
   const amount = (level, type) => (level.base === 1 ? type.dose : get('SELECT qty FROM sweet_level_qty WHERE level_id=? AND ingredient_id=?', level.id, type.id)?.qty ?? round(type.dose * level.ratio));
 
-  // للبيع ومنيو الزبون: من غير كميات. none = الدرجة دي من غير تحلية خالص
+  // للبيع ومنيو العميل: من غير كميات. none = الدرجة دي من غير تحلية خالص
   const options = () => { const types = typesOf(); return levels().map((l) => ({ id: l.id, name: l.name, nameEn: l.nameEn, base: !!l.base, kind: l.kind, none: types.every((t) => !amount(l, t)) })); };
   // الدرجة على صنف: فاضية لو الصنف ملوش اختيار تحلية
   // شاشة لسه متحدثتش بتبعت درجة النظام التاني: بناخد اللي بنفس الاسم، أو الأساسية

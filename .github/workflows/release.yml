@@ -1,5 +1,5 @@
 # رقم نسخة جديد (tag زي v1.0.1، أو زرار Run workflow من main) = GitHub يبني ملف التسطيب من الكود ويحطه في صفحة التحميل
-# زرار Run workflow من أي فرع تاني = نسخة التجربة: إصدار dev لوحده، ومبيلمسش نسخة المحل ولا الوسيط
+# زرار Run workflow من أي فرع تاني = نسخة التجربة: إصدار dev لوحده، ومبيلمسش نسخة الكافيه ولا الوسيط
 name: Release installer
 on:
   push:
@@ -37,7 +37,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
   build:
     needs: relay
-    # نسخة التجربة بتعدّي الوسيط. نسخة المحل لازم الوسيط يكون نجح
+    # نسخة التجربة بتعدّي الوسيط. نسخة الكافيه لازم الوسيط يكون نجح
     if: ${{ !cancelled() && (needs.relay.result == 'success' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')) }}
     runs-on: windows-latest
     timeout-minutes: 25

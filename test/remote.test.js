@@ -133,7 +133,7 @@ test('staff QR: any account signs in from any network with its own permissions; 
   assert.ok(token);
   assert.equal((await ask('newOrder', { type: 'تيك أواي' }, token)).data.type, 'تيك أواي');
   assert.ok((await ask('report', { from: '2020-01-01', to: '2030-01-01' }, token)).error); // صلاحياته هي هي
-  // الحضور من شبكة المحل بس، حتى بعد الدخول
+  // الحضور من شبكة الكافيه بس، حتى بعد الدخول
   for (const name of ['attendanceEmployees', 'attendanceState', 'punch', 'portal']) assert.ok((await ask(name, {}, token)).error, name);
   // جلسة الموبايل متنفعش كجهاز بعيد من غير الصلاحية، ولا جوه الشبكة
   await assert.rejects(gate.handleRemote('9.9.9.9', token, 'openOrders', {}), (e) => /الدخول الأول/.test(e.userMessage));
@@ -242,7 +242,7 @@ test('guest orders wait for the cashier, over mobile data and on the café Wi-Fi
   const items = [{ productId: 1, qty: 2, note: 'سخن' }];
   const { data: { waiting } } = await ask('guestOrder', { items });
   assert.ok(waiting);
-  assert.equal(db.prepare("SELECT user FROM audit_log WHERE action='طلب زبون مستني موافقة'").get().user, 'زبون');
+  assert.equal(db.prepare("SELECT user FROM audit_log WHERE action='طلب عميل مستني موافقة'").get().user, 'عميل');
   assert.equal(api.call('openOrders').length, 0);
   assert.equal(tickets.length, 0);
   assert.deepEqual((await ask('guestMenu')).data.waiting, [waiting]);

@@ -24,7 +24,7 @@ module.exports = ({ db, all, get, run, log, fail, tx, amountOf, priceFor, resolv
     return { list, of: (p) => (ids.has(p.id) ? [] : list.filter((a) => bySection.get(p.category)?.has(a.id) || byProduct.get(String(p.size_of || p.id))?.has(a.id)).map((a) => a.id)) };
   }
 
-  // اللي الكاشير أو الزبون اختاره مع الصنف: [{ id, n }] ← بالاسم والسعر الحالي
+  // اللي الكاشير أو العميل اختاره مع الصنف: [{ id, n }] ← بالاسم والسعر الحالي
   function pick(p, wanted) {
     const list = (Array.isArray(wanted) ? wanted : []).filter((x) => x && Number(x.n ?? 1) !== 0);
     if (!list.length) return [];

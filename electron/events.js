@@ -117,14 +117,14 @@ module.exports = ({ all, get, run, log, fail, money, amountOf, stamp, localDate,
     const now = minute(new Date());
     return all("SELECT * FROM events WHERE status='active' AND starts_at <= ? AND ends_at > ?", now, now).map(shape).find((e) => !e.billed && e.tables.includes(Number(tableNo))) || null;
   };
-  // الترابيزات اللي زبون من غير حجز يقدر يقعد عليها: مفيش عليها أوردر، ومش محجوزة دلوقتي ولا خلال الساعة الجاية
+  // الترابيزات اللي عميل من غير حجز يقدر يقعد عليها: مفيش عليها أوردر، ومش محجوزة دلوقتي ولا خلال الساعة الجاية
   const HOUR = 60 * 60 * 1000;
   const freeTables = () => {
     const busy = busyTables(minute(new Date()), minute(new Date(Date.now() + HOUR)));
     const open = new Set(all("SELECT table_no FROM orders WHERE status IN ('open','hosp') AND table_no IS NOT NULL").map((o) => o.table_no));
     return Array.from({ length: tableCount() }, (_, i) => i + 1).filter((t) => !busy[t] && !open.has(t));
   };
-  // الزبون صوّر كود ترابيزة محجوزة ولسه الفريق مفتحهاش لصاحب الحجز
+  // العميل صوّر كود ترابيزة محجوزة ولسه الفريق مفتحهاش لصاحب الحجز
   const heldFor = (tableNo) => {
     const booked = reservedNow(tableNo);
     if (!booked || get("SELECT 1 FROM orders WHERE status='open' AND table_no=?", Number(tableNo))) return null;

@@ -1,5 +1,5 @@
 /* شكل الموبايل بس. كل اللي هنا جوه الشرط ده، فالديسكتوب والتابلت العريض مبيتغيروش.
-   data-app بيتحط من phone-tables.js على البرنامج نفسه بس، فصفحات الزبون والحضور زي ما هي */
+   data-app بيتحط من phone-tables.js على البرنامج نفسه بس، فصفحات العميل والحضور زي ما هي */
 @media screen and (max-width: 700px) {
   html[data-app] .shell, html[data-app] .shell.small { height: 100dvh; grid-template-rows: 100dvh; }
   html[data-app] .side { width: min(300px, 84vw); }

@@ -104,7 +104,7 @@ function Products() {
         <input placeholder="بحث" value={search} onChange={(e) => setSearch(e.target.value)} />
         <button className="primary" onClick={() => setEdit({ name: '', category: section, price: '', active: 1 })}>+ منتج جديد</button>
         <button onClick={() => setArrange(true)}>ترتيب المنيو والأقسام</button>
-        <button onClick={() => setParts(true)}>المكونات للزبون</button>
+        <button onClick={() => setParts(true)}>المكونات للعميل</button>
       </div>
       <Sections list={list} section={section} />
       <table>
@@ -330,7 +330,7 @@ function Tablets() {
   return (
     <form className="card narrow" onSubmit={save}>
       <label className="check"><input type="checkbox" checked={form.tablets === '1'} onChange={(e) => setForm({ ...form, tablets: e.target.checked ? '1' : '0' })} /> تشغيل الدخول من الموبايل والتابلت (الويتر والفريق والحضور)</label>
-      {form.tablets === '1' && <label className="check"><input type="checkbox" checked={form.staffOnline !== '0'} onChange={(e) => setForm({ ...form, staffOnline: e.target.checked ? '1' : '0' })} /> الفريق يدخل بحسابه من أي مكان بالنت (الحضور بيفضل على واي فاي المحل بس)</label>}
+      {form.tablets === '1' && <label className="check"><input type="checkbox" checked={form.staffOnline !== '0'} onChange={(e) => setForm({ ...form, staffOnline: e.target.checked ? '1' : '0' })} /> الفريق يدخل بحسابه من أي مكان بالنت (الحضور بيفضل على واي فاي الكافيه بس)</label>}
       <Field label="رقم المنفذ" type="number" value={form.port} onChange={(e) => setForm({ ...form, port: e.target.value })} />
       <button className="primary">حفظ</button>
       {status?.error && <p className="warn">{status.error}</p>}
@@ -360,11 +360,11 @@ function QrCodes() {
   const save = (next) => run(async () => { await call('saveSettings', next); toast('اتحفظ'); await load(); if (next.guestOnline === '1') setTimeout(load, 3000); });
   return (
     <div className="card">
-      <label className="check"><input type="checkbox" checked={form.guestOrders === '1'} onChange={(e) => save({ ...form, guestOrders: e.target.checked ? '1' : '0' })} /> الزبون يقدر يطلب من موبايله (لازم كمان "الموبايل والتابلت" يكون شغال)</label>
+      <label className="check"><input type="checkbox" checked={form.guestOrders === '1'} onChange={(e) => save({ ...form, guestOrders: e.target.checked ? '1' : '0' })} /> العميل يقدر يطلب من موبايله (لازم كمان "الموبايل والتابلت" يكون شغال)</label>
       {form.guestOrders === '1' && (
         <>
           <label className="check"><input type="checkbox" checked={form.guestOnline === '1'} onChange={(e) => save({ ...form, guestOnline: e.target.checked ? '1' : '0' })} /> أكواد الترابيزات تفتح من باقة الموبايل كمان (من غير واي فاي)</label>
-          <label className="check"><input type="checkbox" checked={form.guestApproval !== '0'} onChange={(e) => save({ ...form, guestApproval: e.target.checked ? '1' : '0' })} /> طلب الزبون يستنى موافقة الكاشير قبل المطبخ (من الواي فاي أو من الباقة)</label>
+          <label className="check"><input type="checkbox" checked={form.guestApproval !== '0'} onChange={(e) => save({ ...form, guestApproval: e.target.checked ? '1' : '0' })} /> طلب العميل يستنى موافقة الكاشير قبل المطبخ (من الواي فاي أو من الباقة)</label>
           <label className="field"><span>رنة أوردر الترابيزة</span>
             <select value={form.guestRing} onChange={(e) => { playRing(e.target.value); save({ ...form, guestRing: e.target.value }); }}>{['1', '2', '3', '0'].map((k) => <option key={k} value={k}>{RINGS[k]}</option>)}</select>
           </label>

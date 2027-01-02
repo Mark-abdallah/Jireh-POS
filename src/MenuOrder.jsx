@@ -102,7 +102,7 @@ export default function MenuOrder({ onClose }) {
         <button onClick={async () => { if (!dirty || await prompt('الترتيب لسه متحفظش — تخرج من غير حفظ؟', false)) onClose(); }}>رجوع للمنتجات</button>
         {dirty && <span className="warn-line">الترتيب لسه متحفظش</span>}
       </div>
-      <p className="muted-line">اسحب السطر بالماوس أو استخدم الأسهم. نفس الترتيب بيظهر في شاشة البيع ومنيو الزبون.</p>
+      <p className="muted-line">اسحب السطر بالماوس أو استخدم الأسهم. نفس الترتيب بيظهر في شاشة البيع ومنيو العميل.</p>
       <div className="menu-order">
         <div>
           <h3>الأقسام</h3>

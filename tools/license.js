@@ -1,6 +1,6 @@
 // أداة صاحب البرنامج لإصدار أكواد التفعيل. مش بتتشحن مع البرنامج. ليها شباك سهل: «اكواد التفعيل.cmd»
-//   node tools/license.js issue "اسم المحل" XXXX-XXXX-XXXX-XXXX      ← ترخيص دايم لجهاز
-//   node tools/license.js issue "اسم المحل" XXXX-XXXX-XXXX-XXXX 2027-12-31   ← ترخيص لحد تاريخ
+//   node tools/license.js issue "اسم الكافيه" XXXX-XXXX-XXXX-XXXX      ← ترخيص دايم لجهاز
+//   node tools/license.js issue "اسم الكافيه" XXXX-XXXX-XXXX-XXXX 2027-12-31   ← ترخيص لحد تاريخ
 //   node tools/license.js list                                    ← كل الأكواد اللي اتطلعت
 //   node tools/license.js keygen                                  ← مرة واحدة بس: يعمل المفتاح الخاص
 // المفتاح الخاص في license-keys/private.pem — لو ضاع مش هتقدر تطلّع أكواد جديدة. خلّي منه نسخة في مكان آمن.
@@ -60,6 +60,6 @@ if (require.main === module) {
       console.log(`\nكود التفعيل لـ ${r.shop}${r.expires ? ` (لحد ${r.expires})` : ' (دايم)'}:\n\n${r.key}\n`);
     } else if (command === 'list') console.log(issued().map((r) => `${r.issued}  ${r.shop}  ${r.machine}  ${r.expires || 'دايم'}`).join('\n') || 'لسه مفيش أكواد');
     else if (command === 'show') console.log(decode(args[0] || '') || 'كود غلط');
-    else fail('الأوامر: issue "اسم المحل" كود-الجهاز [تاريخ] | list | show كود | keygen');
+    else fail('الأوامر: issue "اسم الكافيه" كود-الجهاز [تاريخ] | list | show كود | keygen');
   } catch (e) { console.error(e.userMessage || e.message); process.exit(1); }
 }

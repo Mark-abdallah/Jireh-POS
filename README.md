@@ -10,7 +10,7 @@ Café point of sale: orders, kitchen, table QR menu, stock, recipes, suppliers, 
 
 🧪 [Development 1.0.12 / نسخة التجربة 1.0.12](https://github.com/Mark-abdallah/Jireh-POS/releases/download/dev/JirehPOS-Dev-Setup-1.0.12.exe) · [What's new / الجديد](https://github.com/Mark-abdallah/Jireh-POS/releases/tag/dev)
 
-For testing only, not for the shop / للتجربة بس، مش لشغل المحل
+For testing only, not for the shop / للتجربة بس، مش لشغل الكافيه
 
 Windows 10 or 11, 64-bit
 
@@ -39,7 +39,7 @@ Phones and tablets need no installation or code. They open from the QR codes the
 
 1. حمل ملف `JirehPOS-Setup-1.0.11.exe` وافتحه. هيتسطب لوحده ويحط ايقونة على سطح المكتب.
 2. ممكن ويندوز يظهر رسالة «Windows protected your PC» لان الملف لسه من غير توقيع رقمي. دوس **More info** وبعدها **Run anyway**، بس لو محمله من الصفحة دي.
-3. اكتب اسم المحل ودوس **ابعت طلب التفعيل**. البرنامج هيفتح لوحده اول ما اللي اداك البرنامج يوافق. لو مفيش نت، ابعتله **كود الجهاز** اللي على الشاشة واكتب كود التفعيل اللي هيبعتهولك. كل تفعيل بيشتغل على جهاز واحد بس.
+3. اكتب اسم الكافيه ودوس **ابعت طلب التفعيل**. البرنامج هيفتح لوحده اول ما اللي اداك البرنامج يوافق. لو مفيش نت، ابعتله **كود الجهاز** اللي على الشاشة واكتب كود التفعيل اللي هيبعتهولك. كل تفعيل بيشتغل على جهاز واحد بس.
 4. اختار **ده جهاز الكافيه الاساسي**، وادخل بحساب الادمن. الادمن بيعمل حسابات الباقي ويحدد كل واحد يفتح ايه من **الصلاحيات**.
 
 الموبايل والتابلت مش محتاجين تسطيب ولا كود، بيفتحوا من اكواد QR اللي البرنامج بيطبعها.

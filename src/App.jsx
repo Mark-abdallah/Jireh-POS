@@ -68,7 +68,7 @@ function Alerts({ run, onGo, rings, toast }) {
   const load = async () => {
     try {
       const rows = await call('alerts');
-      // طلب الزبون ليه رنته، فمبيرنش الجرس العادي معاها
+      // طلب العميل ليه رنته، فمبيرنش الجرس العادي معاها
       if (rows.some((r) => !seen.current.has(r.key) && !readRef.current.has(r.key) && !(ringOn.current && r.key.startsWith('guest-')))) beep();
       seen.current = new Set(rows.map((r) => r.key));
       setList(same(rows));
@@ -101,7 +101,7 @@ function Alerts({ run, onGo, rings, toast }) {
   useEffect(() => {
     load();
     const timer = setInterval(load, 15000);
-    // شاشة البيع لقت طلب زبون: الجرس يرن علطول
+    // شاشة البيع لقت طلب عميل: الجرس يرن علطول
     window.addEventListener('alerts-now', load);
     return () => { clearInterval(timer); window.removeEventListener('alerts-now', load); };
   }, []);
@@ -219,7 +219,7 @@ function Login({ status, onDone, run }) {
       <PasswordInput placeholder="الباسورد" value={pin} onChange={(e) => setPin(e.target.value)} autoFocus />
       {status.needsSetup && <PasswordInput placeholder="تأكيد الباسورد" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}
       <button className="primary big">دخول</button>
-      {isFar && <p className="muted-line">تسجيل الحضور من كود الحضور، على واي فاي المحل بس</p>}
+      {isFar && <p className="muted-line">تسجيل الحضور من كود الحضور، على واي فاي الكافيه بس</p>}
       {isTablet && !isFar && <a className="ghost" href="?page=attendance">الحضور والإجازات (للموظفين) ←</a>}
       <button type="button" className="ghost" data-keep="1" onClick={toggleLang}>{lang === 'en' ? 'عربي' : 'English'}</button>
     </form>

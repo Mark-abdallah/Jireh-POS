@@ -36,7 +36,7 @@ function amountOf(value, label) {
 
 const SETTING_LABELS = { guestReviews: 'تقييم العملاء من الموبايل', posParts: 'المكونات تظهر للكاشير قبل الإضافة', orderCycleDays: 'طلبية الموردين تكفي كام يوم', generalOrderDay: 'يوم طلبية التوريد العام', serviceOn: 'الخدمة', serviceRate: 'نسبة الخدمة', serviceTakeaway: 'الخدمة على التيك أواي', taxOn: 'الضريبة', taxRate: 'نسبة الضريبة', taxOnService: 'الضريبة على الخدمة', eventTaxed: 'الخدمة والضريبة على رسوم الحجز',
   requirePhotos: 'صور الإثبات إجبارية', payPhotos: 'صورة كل دفع إلكتروني إجبارية', tableCount: 'عدد الترابيزات', cafeName: 'اسم الكافيه', footer: 'آخر الإيصال', footerEn: 'آخر الإيصال (إنجليزي)', width: 'عرض الورق', cashierPrinter: 'طابعة الكاشير', kitchenPrinter: 'طابعة المطبخ', a4Printer: 'طابعة A4',
-  tablets: 'الموبايل والتابلت', staffOnline: 'دخول الفريق من أي مكان', port: 'المنفذ', hostIp: 'عنوان الجهاز', guestOrders: 'طلب الزبون من الموبايل', guestOnline: 'طلب الزبون من باقة الموبايل', guestRing: 'رنة أوردر الترابيزة', waiterRing: 'رنة موبايل الويتر', guestApproval: 'موافقة الكاشير على طلبات الموبايل', dueAlertDays: 'أيام تنبيه السداد', expiryAlertDays: 'أيام تنبيه الصلاحية', wasteCharge: 'تحميل الهالك على الموظف', wasteBasis: 'أساس تحميل الهالك',
+  tablets: 'الموبايل والتابلت', staffOnline: 'دخول الفريق من أي مكان', port: 'المنفذ', hostIp: 'عنوان الجهاز', guestOrders: 'طلب العميل من الموبايل', guestOnline: 'طلب العميل من باقة الموبايل', guestRing: 'رنة أوردر الترابيزة', waiterRing: 'رنة موبايل الويتر', guestApproval: 'موافقة الكاشير على طلبات الموبايل', dueAlertDays: 'أيام تنبيه السداد', expiryAlertDays: 'أيام تنبيه الصلاحية', wasteCharge: 'تحميل الهالك على الموظف', wasteBasis: 'أساس تحميل الهالك',
   wasteFirstPct: 'تحميل أول مرة %', wasteSecondPct: 'تحميل تاني مرة %', wasteThirdPct: 'تحميل تالت مرة %', countCharge: 'تحميل عجز الجرد', cashierCharge: 'تحميل عجز الدرج على الكاشير', countReviewPct: 'نسبة مراجعة الجرد', backupAt: 'ساعة النسخة اليومية' };
 
 // admin: حساب الأدمن الواحد اللي نازل مع النسخة. من غيره (نسخة التطوير) صاحب البيزنس والمبرمج الاتنين فوق الكل
@@ -89,7 +89,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
     s.photo = data;
     return { ok: true };
   };
-  const OPS_SKIP = ['دخول', 'خروج', 'محاولة دخول غلط', 'دفع', 'إرسال للمطبخ', 'ويتر', 'طلب من الزبون', 'حذف صنف', 'قفل ترابيزة فاضية', 'إلغاء تيك أواي فاضي', 'فتح أوردر', 'إضافة صنف', 'تعديل كمية', 'طباعة الحساب', 'طباعة', 'طباعة تقرير'];
+  const OPS_SKIP = ['دخول', 'خروج', 'محاولة دخول غلط', 'دفع', 'إرسال للمطبخ', 'ويتر', 'طلب من العميل', 'حذف صنف', 'قفل ترابيزة فاضية', 'إلغاء تيك أواي فاضي', 'فتح أوردر', 'إضافة صنف', 'تعديل كمية', 'طباعة الحساب', 'طباعة', 'طباعة تقرير'];
   const OPS_WHERE = `WHERE a.action NOT IN (${OPS_SKIP.map((x) => `'${x}'`).join(',')}) AND a.user IN (SELECT name FROM users WHERE role NOT IN ('accountant','owner','programmer'))`;
   const log = (action, details) => {
     logged += 1;
@@ -697,7 +697,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       log('فتح أوردر', `أوردر ${id}: ${dineIn ? `ترابيزة ${tableNo}` : 'تيك أواي'}${waiter ? ` — ${waiter}` : ''}${booked ? ` — حجز #${booked.id} ${booked.customer}` : ''}`);
       return orderFull(id);
     })],
-    // زبون التيك أواي قرر يقعد: نفس الأوردر بيبقى صالة، وبيتحسب بكوباية وطبق داخليين
+    // عميل التيك أواي قرر يقعد: نفس الأوردر بيبقى صالة، وبيتحسب بكوباية وطبق داخليين
     toTable: ['cashier', ({ orderId, tableNo, waiter }) => tx(db, () => {
       const o = openOrder(orderId);
       const table = Number(tableNo);
@@ -714,7 +714,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       const sent = all('SELECT id, product_id, for_item, name, qty, options, note FROM order_items WHERE order_id=? AND sent=1 AND pack_id IS NULL ORDER BY COALESCE(for_item, id), id', orderId);
       return { order: orderFull(orderId), items: sent.length ? [{ name: 'اتقلب ترابيزة: يتقدم في كوبايات وأطباق داخلية', pack_id: -1 }, ...sent.map((i) => ({ ...i, pack_id: -1 }))] : [] };
     })],
-    // زبون فتح ترابيزة ومطلبش حاجة: بتتقفل من غير أي أثر في الحسابات
+    // عميل فتح ترابيزة ومطلبش حاجة: بتتقفل من غير أي أثر في الحسابات
     closeEmptyOrder: ['waiter', ({ orderId }) => tx(db, () => {
       const o = openOrder(orderId);
       if (get('SELECT 1 FROM order_items WHERE order_id=?', orderId)) fail('الأوردر فيه أصناف — مينفعش يتقفل فاضي');
@@ -1400,7 +1400,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
     }
     if (on('guest_orders')) {
       const waiting = extras.pending();
-      if (waiting.length) add(`guest-${waiting.at(-1).id}`, `في ${waiting.length} طلب من موبايل زبون مستني موافقتك — من البيع`);
+      if (waiting.length) add(`guest-${waiting.at(-1).id}`, `في ${waiting.length} طلب من موبايل عميل مستني موافقتك — من البيع`);
     }
     if (on('reviews')) for (const r of reviews.badOnes()) add(`review-${r.id}`, `تقييم «وحش» من ${r.tableNo ? `ترابيزة ${r.tableNo}` : 'تيك أواي'} على: ${r.names}`);
     if (!on('pos') && !on('drawer') && !on('purchases') && !on('reports')) return withTargets(list);
@@ -1497,7 +1497,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
   const waste = require('./waste')({ db, all, get, run, log, fail, money, amountOf, stamp, localDate, tx, user: () => user, recipeOf, priceOf: (p) => extras.priceFor(p, null, null), moveStock, reverseMoves, currentShift, settings: settingsObject });
   Object.assign(handlers, waste.handlers);
   Object.assign(handlers, require('./accounts')({ all, get, run, log, fail, money, tx, db, report, assetList }).handlers);
-  // هالك من الأوردر: صنف اتعمل غلط. يا إما يتعمل تاني للزبون (الحساب زي ما هو)، يا إما يتشال من الحساب
+  // هالك من الأوردر: صنف اتعمل غلط. يا إما يتعمل تاني للعميل (الحساب زي ما هو)، يا إما يتشال من الحساب
   handlers.wasteItem = ['cashier', ({ itemId, qty = 1, kind = 'خطأ', employeeId, note, remake = true }) => tx(db, () => {
     if (!String(note || '').trim()) fail('اكتب سبب الهالك');
     const item = get('SELECT * FROM order_items WHERE id=?', itemId) || fail('الصنف ده مش موجود في الأوردر — ممكن يكون اتمسح، حدّث الصفحة وجرّب تاني');
@@ -1628,7 +1628,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
     log('تعديل الصلاحيات', [shut.length && `قفل: ${names(shut)}`, opened.length && `فتح: ${names(opened)}`, hid.length && `إخفاء صفحات: ${pages(hid)}`, shown.length && `إظهار صفحات: ${pages(shown)}`].filter(Boolean).join(' — '));
   })];
 
-  // الزبون أو الموظف من موبايله: من غير دخول، وبرضه بيتسجل
+  // العميل أو الموظف من موبايله: من غير دخول، وبرضه بيتسجل
   function guestOrder(a) {
     if (needsOpening()) fail('الطلب من الموبايل هيشتغل بعد ما الكافيه يفتح');
     const { held } = guestMenu(a);
@@ -1648,7 +1648,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
   const withTable = (fn) => (a) => { extras.checkTable(a.table, a.key); return fn(a); };
   // التيك أواي بيتقيّم بعد الموافقة، والترابيزة لما تطلب الحساب
   const guestStatus = (a) => { const r = extras.public.guestStatus(a); return r.order ? { ...r, review: reviews.ticket(r.order) } : r; };
-  // آخر طلب وصل من موبايل زبون (واي فاي أو باقة): الكاشير بيرن لما الرقم يزيد
+  // آخر طلب وصل من موبايل عميل (واي فاي أو باقة): الكاشير بيرن لما الرقم يزيد
   const lastGuest = { n: 0, table: 0, waiting: false };
   const rang = (fn, waiting) => (a) => { const r = fn(a); lastGuest.n += 1; lastGuest.table = Number(a.table); lastGuest.waiting = waiting; return r; };
   handlers.guestPing = ['cashier', () => ({ ...lastGuest, pending: extras.pending().length, ring: get("SELECT value FROM settings WHERE key='guestRing'")?.value || '1' })];

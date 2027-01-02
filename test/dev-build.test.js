@@ -1,4 +1,4 @@
-// نسخة التجربة منفصلة عن نسخة المحل في كل حاجة
+// نسخة التجربة منفصلة عن نسخة الكافيه في كل حاجة
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

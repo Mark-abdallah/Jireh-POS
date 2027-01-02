@@ -36,9 +36,9 @@ let copyAt = null;
 let locked = null;
 let licensed = null;
 
-// نسخة التجربة (scripts/dev-build.js): داتا ومنفذ لوحدها، فتشتغل جنب نسخة المحل على نفس الجهاز
+// نسخة التجربة (scripts/dev-build.js): داتا ومنفذ لوحدها، فتشتغل جنب نسخة الكافيه على نفس الجهاز
 const DEV = require('../package.json').channel === 'dev';
-// JIREH_DATA_DIR للتجربة من غير ما نلمس بيانات المحل
+// JIREH_DATA_DIR للتجربة من غير ما نلمس بيانات الكافيه
 app.setPath('userData', process.env.JIREH_DATA_DIR || path.join(app.getPath('appData'), DEV ? 'JirehPOS-Dev' : 'JirehPOS'));
 if (!app.requestSingleInstanceLock()) app.exit(0);
 app.on('second-instance', () => { if (win) { win.restore(); win.focus(); } });
@@ -208,7 +208,7 @@ function syncServer() {
 let tunnel = null;
 // لينك الترابيزة بيفتح من باقة الموبايل
 const guestOnline = () => { const s = readSettings(); return s.guestOnline === '1' && s.guestOrders === '1'; };
-// كود الفريق بيفتح من أي مكان بالنت، إلا لو اتقفل من «الموبايل والتابلت». الحضور بيفضل على شبكة المحل بس
+// كود الفريق بيفتح من أي مكان بالنت، إلا لو اتقفل من «الموبايل والتابلت». الحضور بيفضل على شبكة الكافيه بس
 const staffOnline = () => { const s = readSettings(); return s.tablets === '1' && s.staffOnline !== '0'; };
 const tunnelNeeds = () => `${guestOnline()} ${staffOnline()}`;
 let needs = '';
@@ -378,7 +378,7 @@ async function paperOf({ kind, orderId, shift, id, lang }, settings, call) {
   if (kind === 'booking') return slip(receipts.booking(await call('eventReceipt', { id }), settings, lang === 'en' ? await call('names') : null));
   if (kind !== 'customer') return null;
   const order = await call('order', { id: orderId });
-  // لغة الزبون اللي فتح بيها المنيو، ولو مفتحوش يبقى لغة البرنامج
+  // لغة العميل اللي فتح بيها المنيو، ولو مفتحوش يبقى لغة البرنامج
   return slip(receipts.customer(order, settings, (order.lang || lang) === 'en' ? await call('names') : null), order.status === 'open' ? () => call('markBilled', { orderId }) : null);
 }
 function reportPaper({ paper, doc }, settings) {
@@ -421,7 +421,7 @@ const native = {
     const html = receipts.kitchen(order, list, settings, title);
     const printer = settings.kitchenPrinter || settings.cashierPrinter;
     if (!auto) return printHtml(html, printer);
-    // موافقة على طلب زبون: بيتطبع علطول، ولو مفيش طابعة متحددة بيظهر سطر صغير يطبع منه وقت ما يحب
+    // موافقة على طلب عميل: بيتطبع علطول، ولو مفيش طابعة متحددة بيظهر سطر صغير يطبع منه وقت ما يحب
     if (!printer) return printHtml(html, '', undefined, { quiet: true, title: `تيكت المطبخ — أوردر #${order.id}${order.table_no ? ` ترابيزة ${order.table_no}` : ''}` });
     try { return await printHtml(html, printer, undefined, { preview: false }); } catch (e) {
       api.flag(`تيكت المطبخ متطبعش — أوردر #${order.id}${order.table_no ? ` ترابيزة ${order.table_no}` : ''}`);
@@ -439,7 +439,7 @@ const native = {
     requireUser();
     if (!/^[a-f0-9]{24}$/.test(String(token || ''))) throw Object.assign(new Error(), { userMessage: 'الكود مش صالح' });
     const settings = readSettings();
-    if (!server?.listening) throw Object.assign(new Error(), { userMessage: serverError ? `سيرفر الموبايل مش شغال: ${serverError} (الإعدادات ← الموبايل والتابلت)` : 'شغّل «الدخول من الموبايل والتابلت» من الإعدادات ← الموبايل والتابلت الأول، والموبايل يكون على واي فاي المحل' });
+    if (!server?.listening) throw Object.assign(new Error(), { userMessage: serverError ? `سيرفر الموبايل مش شغال: ${serverError} (الإعدادات ← الموبايل والتابلت)` : 'شغّل «الدخول من الموبايل والتابلت» من الإعدادات ← الموبايل والتابلت الأول، والموبايل يكون على واي فاي الكافيه' });
     const ips = lanAddresses();
     const ip = ips.includes(settings.hostIp) ? settings.hostIp : ips[0];
     if (!ip) throw Object.assign(new Error(), { userMessage: 'الجهاز مش متوصل بشبكة' });
@@ -468,13 +468,13 @@ const native = {
       online: online || far ? { connected: !!tunnel?.status().connected, error: tunnel?.status().error || '' } : null,
       lastPhone,
       tables: await Promise.all((await api.call('tableKeys')).map(async (t) => ({ number: t.table, ...await make(`ترابيزة ${t.table}`, `Table ${t.table}`,
-        online ? 'صوّر الكود، شوف المنيو واطلب' : 'اتصل بواي فاي المحل وصوّر الكود',
+        online ? 'صوّر الكود، شوف المنيو واطلب' : 'اتصل بواي فاي الكافيه وصوّر الكود',
         online ? 'Scan to see the menu and order' : 'Join our Wi-Fi and scan the code', `${tableBase}?t=${t.table}&k=${t.key}${room}`) }))),
       counter: [await make('اطلب تيك أواي', 'Order takeaway',
-        online ? 'صوّر الكود واختار طلبك براحتك' : 'اتصل بواي فاي المحل وصوّر الكود',
+        online ? 'صوّر الكود واختار طلبك براحتك' : 'اتصل بواي فاي الكافيه وصوّر الكود',
         online ? 'Scan and choose your takeaway' : 'Join our Wi-Fi and scan the code', `${tableBase}?t=0&k=${await api.call('counterKey')}${room}`)],
       staff: [await make('دخول الفريق', 'Staff login', far ? 'من أي مكان بالنت: اختار اسمك واكتب الباسورد' : 'اختار اسمك واكتب الباسورد', 'Choose your name, enter your password', far ? `${cafe.relay}/team#${cafe.id}.${phoneKey(cafe.secret)}` : base),
-        await make('الحضور والإجازات', 'Attendance & leave', 'لازم تكون على واي فاي المحل', 'Shop Wi-Fi only', `${base}?page=attendance`)],
+        await make('الحضور والإجازات', 'Attendance & leave', 'لازم تكون على واي فاي الكافيه', 'Shop Wi-Fi only', `${base}?page=attendance`)],
     };
   },
   // تقرير الفترة: A4 (بالعرض لو الجدول عريض) أو على ورق الريسيت

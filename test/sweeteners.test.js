@@ -27,7 +27,7 @@ function setup() {
 test('a honey drink offers the sweetener choice, and the chosen one goes into the recipe, stock, ticket and price', () => {
   const { sell, stock, product } = setup();
   assert.equal(product(1).sweet.name, 'عسل نحل');
-  assert.equal(product(1).hasSugar, false); // صفحة الزبون القديمة متعرضش سكر بني على إنه الأساسي
+  assert.equal(product(1).hasSugar, false); // صفحة العميل القديمة متعرضش سكر بني على إنه الأساسي
   assert.equal(product(2).sweet.name, 'سكر بني');
   assert.equal(product(3).sweet, null);
   const sugar = sell({ productId: 1, sweetenerId: 1 });

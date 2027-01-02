@@ -3,7 +3,7 @@ main = "worker.mjs"
 compatibility_date = "2026-10-01"
 workers_dev = true
 
-# صفحة منيو الزبون (npm run guest)
+# صفحة منيو العميل (npm run guest)
 [assets]
 directory = "./site"
 

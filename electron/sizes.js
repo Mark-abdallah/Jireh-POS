@@ -16,7 +16,7 @@ module.exports = ({ db, all, get, run, log, fail, tx, amountOf, isPack, isAddon,
   // اسم الحجم بيتكتب جنب الصنف لو اسم المنتج نفسه مش بيقوله
   const label = (p) => (p.size_name && !` ${flat(p.name)} `.includes(` ${flat(p.size_name)} `) ? p.size_name : null);
 
-  // المنتجات بأحجامها للبيع ومنيو الزبون: كل الأحجام في كارت واحد باسم المنتج
+  // المنتجات بأحجامها للبيع ومنيو العميل: كل الأحجام في كارت واحد باسم المنتج
   function nest(products, en) {
     const leads = new Map(all('SELECT id, name, name_en, size_title, size_title_en FROM products WHERE id IN (SELECT size_of FROM products WHERE size_of IS NOT NULL)').map((l) => [l.id, l]));
     if (!leads.size) return products;

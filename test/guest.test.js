@@ -141,7 +141,7 @@ test('the takeaway code at the cashier: always needs approval, and each request 
   for (let i = 0; i < 3; i += 1) ids.push((await ask('guestOrder', { table: 0, key, items, lang: 'en' })).data.waiting);
   assert.ok(ids.every(Boolean));
   assert.equal(api.call('openOrders').length, 0);
-  // زبون تاني بيصوّر نفس الكود ميشوفش طلبات غيره
+  // عميل تاني بيصوّر نفس الكود ميشوفش طلبات غيره
   assert.deepEqual((await ask('guestMenu', { table: 0, key })).data.waiting, []);
   const orders = ids.slice(0, 2).map((id) => api.call('decideGuest', { id, ok: true }).order);
   assert.notEqual(orders[0].id, orders[1].id);

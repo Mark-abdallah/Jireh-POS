@@ -25,7 +25,7 @@ test('guests see ingredient names in recipe order, without cups, quantities or c
   const m = menu();
   assert.equal(m.milkBase, 1);
   assert.equal(m.parts[1].nameEn, 'Full-fat milk');
-  assert.equal(m.parts[6].name, 'لبن لوز'); // علشان يتبدل لما الزبون يختاره
+  assert.equal(m.parts[6].name, 'لبن لوز'); // علشان يتبدل لما العميل يختاره
   assert.deepEqual([...new Set(Object.values(m.parts).flatMap(Object.keys))].sort(), ['name', 'nameEn']);
 });
 

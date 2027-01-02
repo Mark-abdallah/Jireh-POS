@@ -1,4 +1,4 @@
-// مكونات كل صنف زي ما الزبون يشوفها في المنيو: أسماء بس، من غير كميات ولا تكلفة
+// مكونات كل صنف زي ما العميل يشوفها في المنيو: أسماء بس، من غير كميات ولا تكلفة
 // guest_show فاضي = تلقائي: الأكواب والتغليف مستخبية، والباقي ظاهر
 const PACKING = /^(كوب|أكواب|اكواب|شاليمو|غطا|مناديل|كيس|أكياس|طبق|شوكة|معلقة|علبة|ستيكر|حامل)/;
 const flat = (v) => String(v ?? '').replace(/[أإآ]/g, 'ا').replace(/\s+/g, ' ').trim();
@@ -12,7 +12,7 @@ module.exports = ({ db, all, get, run, log, fail, tx, names, baseMilk }) => {
   };
 
   // parts: الأسماء بالرقم، وof: أرقام مكونات كل منتج بترتيب وصفته
-  // staff: للكاشير — باسم الخامة الأصلي، وبتظهر حتى لو مقفولة عند الزبون
+  // staff: للكاشير — باسم الخامة الأصلي، وبتظهر حتى لو مقفولة عند العميل
   const forGuest = (products, staff = false) => {
     if (!staff && !on()) return { parts: {}, of: () => [], milkBase: null };
     const shown = new Map(list().filter((i) => i.show).map((i) => [i.id, { name: (!staff && i.guestName) || i.name, nameEn: i.guestNameEn || i.autoEn }]));
@@ -33,7 +33,7 @@ module.exports = ({ db, all, get, run, log, fail, tx, names, baseMilk }) => {
           get('SELECT 1 FROM ingredients WHERE id=?', Number(r.id)) || fail('الخامة مش موجودة');
           run('UPDATE ingredients SET guest_show=?, guest_name=?, guest_name_en=? WHERE id=?', r.show ? 1 : 0, String(r.guestName || '').trim().slice(0, 60), String(r.guestNameEn || '').trim().slice(0, 60), Number(r.id));
         }
-        log('المكونات في منيو الزبون', `${active ? 'ظاهرة' : 'مخفية'}${rows.length ? `، اتعدل ${rows.length} مكوّن` : ''}`);
+        log('المكونات في منيو العميل', `${active ? 'ظاهرة' : 'مخفية'}${rows.length ? `، اتعدل ${rows.length} مكوّن` : ''}`);
       })],
     },
   };

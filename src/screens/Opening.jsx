@@ -101,7 +101,7 @@ function OpeningCount({ user, onDone, onLogout, embedded }) {
     <div className={embedded ? '' : 'opening page'}>
       <div className="card">
         <h2>جرد أول المدة</h2>
-        <p className="muted-line">اعدّ كل الخامات اللي في المحل واكتب الرصيد الفعلي. ده رصيد أول المدة اللي البرنامج هيبدأ بيه، وبعد ما تعتمده البيع والمشتريات يشتغلوا. اكتب الرقم ودوس إنتر يروح للخانة اللي بعدها.</p>
+        <p className="muted-line">اعدّ كل الخامات اللي في الكافيه واكتب الرصيد الفعلي. ده رصيد أول المدة اللي البرنامج هيبدأ بيه، وبعد ما تعتمده البيع والمشتريات يشتغلوا. اكتب الرقم ودوس إنتر يروح للخانة اللي بعدها.</p>
         <div className="row">
           <input placeholder="بحث" value={search} onChange={(e) => setSearch(e.target.value)} />
           <b>اتكتب: {done} من {rows.length} · القيمة: {fmt(value)} ج</b>

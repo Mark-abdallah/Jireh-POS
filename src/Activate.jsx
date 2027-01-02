@@ -71,7 +71,7 @@ export default function Activate() {
       {(request === 'none' || request === 'rejected') && (
         <>
           {request === 'rejected' && <p className="warn">صاحب البرنامج رفض الطلب</p>}
-          <label className="field"><span>اسم المحل أو الجهاز</span>
+          <label className="field"><span>اسم الكافيه أو الجهاز</span>
             <input maxLength="60" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (name.trim() && !busy) ask(); } }} />
           </label>
           <button type="button" className="primary big" disabled={busy || !name.trim() || !status} onClick={ask}>ابعت طلب التفعيل</button>

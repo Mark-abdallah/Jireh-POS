@@ -166,7 +166,7 @@ export default function Payroll({ sub }) {
 
       {tab === 'الإيجارات' && (
         <div className="card">
-          <div className="row"><button className="primary" onClick={() => setForm({ kind: 'rent', title: 'إيجار المحل', landlord: data.rents[0]?.landlord ?? '', month: data.month, amount: data.rents[0]?.amount ?? '', method: 'كاش', note: '', fromDrawer: false })}>+ دفع إيجار</button></div>
+          <div className="row"><button className="primary" onClick={() => setForm({ kind: 'rent', title: 'إيجار الكافيه', landlord: data.rents[0]?.landlord ?? '', month: data.month, amount: data.rents[0]?.amount ?? '', method: 'كاش', note: '', fromDrawer: false })}>+ دفع إيجار</button></div>
           <table className="data">
             <thead><tr>{['الشهر', 'البيان', 'المؤجر', 'المبلغ', 'الدفع', 'تاريخ الدفع', 'ملاحظة', ''].map((h) => <th key={h}>{h}</th>)}</tr></thead>
             <tbody>

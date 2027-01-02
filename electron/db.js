@@ -148,6 +148,16 @@ function openDb(file) {
   }
   // حسابات بيستخدمها البرنامج نفسه (المرتبات والسلف والإيجار) لازم تبقى موجودة في الشجرة
   for (const [name, kind] of [['مرتبات', 'ثابت'], ['إيجار', 'ثابت'], ['سلف', 'ثابت']]) db.prepare('INSERT OR IGNORE INTO expense_types VALUES (?, ?)').run(name, kind);
+  // الكلمتين اتغيروا في البرنامج (الزبون = العميل، المحل = الكافيه)، فاللي متسجل بيهم من قبل بيتغير مرة واحدة
+  if (db.prepare('PRAGMA user_version').get().user_version < 1) {
+    tx(db, () => {
+      db.exec(`UPDATE orders SET created_by='عميل' WHERE created_by='زبون';
+        UPDATE audit_log SET user='عميل' WHERE user='زبون';
+        UPDATE audit_log SET action=REPLACE(REPLACE(action, 'الزباين', 'العملاء'), 'زبون', 'عميل') WHERE action LIKE '%زبون%' OR action LIKE '%زباين%';
+        UPDATE rents SET title='إيجار الكافيه' WHERE title='إيجار المحل';
+        PRAGMA user_version = 1`);
+    });
+  }
   return db;
 }
 

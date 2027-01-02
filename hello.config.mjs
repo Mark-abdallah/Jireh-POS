@@ -2,7 +2,7 @@
 // src/hello.js بيستنى رسمه يكمل وبعدين يفتح الصفحة
 import { VIEW, art } from './src/logo-art.js';
 
-// الموبايلات القديمة (آيفون iOS 13 وطالع) لازم تفتح صفحة الزبون والموظفين
+// الموبايلات القديمة (آيفون iOS 13 وطالع) لازم تفتح صفحة العميل والموظفين
 export const target = { target: ['es2019', 'chrome80', 'safari13', 'firefox78'], cssTarget: ['chrome90', 'safari14.1', 'firefox90'] };
 
 const css = `

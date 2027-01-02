@@ -35,7 +35,7 @@ export default function ClearSales() {
                 <tr><td>إجمالي البيع</td><td>{fmt(info.total)} ج</td></tr>
                 <tr><td>الخصومات</td><td>{fmt(info.discount)} ج</td></tr>
                 <tr><td>الباقي على العملاء (آجل)</td><td>{fmt(info.owed)} ج</td></tr>
-                <tr><td>تقييمات الزباين</td><td>{info.reviews}</td></tr>
+                <tr><td>تقييمات العملاء</td><td>{info.reviews}</td></tr>
               </tbody></table>
               {info.open > 0 && <p className="warn-line">{`في ${info.open} أوردر لسه مفتوح أو معلق، وهيتمسح هو كمان`}</p>}
               <p>كل ده هيتمسح، والخامات ترجع للمخزن، وأرقام الأوردرات تبدأ من 1. المنيو والوصفات والمشتريات والمصروفات والمرتبات والحضور والهالك والجرد والحجوزات وسجل العمليات هيفضلوا زي ما هم.</p>

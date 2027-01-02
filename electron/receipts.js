@@ -27,7 +27,7 @@ function kitchen(order, items, settings, title = 'المطبخ') {
   const rows = items.map((i) => `<tr><td class="${i.for_item ? 'plus' : i.pack_id > 0 && title === 'المطبخ' ? '' : 'big'}">${i.for_item ? '+ ' : ''}${i.qty ? `${esc(i.qty)} × ` : ''}${esc(i.name)}${i.options ? `<br><small>${esc(i.options)}</small>` : ''}${i.note ? `<br><small>** ${esc(i.note)}</small>` : ''}${(i.ingredients || []).map((g) => `<div class="ing">• ${esc(g.name)}: ${esc(g.qty)} ${esc(g.unit)}</div>`).join('')}</td></tr>`).join('');
   return page(`<h1>${esc(title)}</h1><div class="c big">${esc(place(order))}</div>
 ${order.waiter ? `<div class="c">الويتر: ${esc(order.waiter)}</div>` : ''}<div class="c">أوردر #${esc(order.id)} — ${esc(new Date().toLocaleTimeString('ar-EG'))}</div>
-${order.guest ? `<div class="c">طلب الزبون</div>` : ''}<hr><table>${rows}</table>`, settings);
+${order.guest ? `<div class="c">طلب العميل</div>` : ''}<hr><table>${rows}</table>`, settings);
 }
 
 const BILL = {

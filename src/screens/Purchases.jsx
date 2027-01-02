@@ -107,7 +107,7 @@ export default function Purchases() {
                   {data.suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
               </label>
-              {general && <Field label="اسم المحل (اختياري)" value={storeName} onChange={(e) => setStoreName(e.target.value)} />}
+              {general && <Field label="اسم الكافيه (اختياري)" value={storeName} onChange={(e) => setStoreName(e.target.value)} />}
             </div>
             <table className="data">
               <thead><tr><th>الصنف</th><th>الكمية</th><th>الوحدة</th><th>السعر الإجمالي</th><th>سعر الوحدة</th><th>عن آخر توريد</th><th /></tr></thead>

@@ -1,4 +1,4 @@
-// سعر اللبن البديل، وطلب الزبون بالكيو آر، وحضور وانصراف الموظفين
+// سعر اللبن البديل، وطلب العميل بالكيو آر، وحضور وانصراف الموظفين
 const crypto = require('node:crypto');
 
 const BASE_SUGAR = 'سكر بني';
@@ -152,7 +152,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
       // الوصفة ممكن تفتح نوع غير اللي مكتوب في مكوناتها، فبتبدأ بيه
       const base = own && own.first(line.id) !== line.id ? { ...sweeteners.find((s) => s.id === own.first(line.id)), added: line.added } : line;
       const sugar = base ? { id: base.id, name: base.name, nameEn: en[base.name] || '', ...(base.added && { added: true }), kind: kindOf(p), types: own ? own.types : allowed[kindOf(p)], ...(own && { levels: own.levels }), ...(base !== line && { line: line.id }) } : null;
-      // صفحة الزبون القديمة بتعرض السكر البني على إنه الأساسي، فمتظهرلهاش غير لما يكون هو فعلاً
+      // صفحة العميل القديمة بتعرض السكر البني على إنه الأساسي، فمتظهرلهاش غير لما يكون هو فعلاً
       const hasSugar = sugar?.name === BASE_SUGAR && !sugar.added;
       // سعر كل تركيبة لبن وتحلية، المفتاح "لبن-تحلية" و0 معناها الأساسي
       const prices = {};
@@ -195,8 +195,8 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
   const spot = (table) => (table ? `ترابيزة ${table}` : 'تيك أواي');
   const openTable = (table) => get("SELECT id FROM orders WHERE status='open' AND table_no=?", table);
 
-  // اللغة اللي الزبون فاتح بيها المنيو: فاتورة الترابيزة بتتطبع بيها.
-  // لو الأوردر لسه متفتحش بتستنى نص ساعة لحد ما الويتر أو الزبون يفتحه
+  // اللغة اللي العميل فاتح بيها المنيو: فاتورة الترابيزة بتتطبع بيها.
+  // لو الأوردر لسه متفتحش بتستنى نص ساعة لحد ما الويتر أو العميل يفتحه
   const chosen = new Map();
   function noteLang(table, lang) {
     if (!table || !['ar', 'en'].includes(lang)) return;
@@ -237,16 +237,16 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
       sweeteners: sweeteners.map((s) => ({ ...s, nameEn: en[s.name] || '' })),
       notice: [['serviceOn', 'serviceRate'], ['taxOn', 'taxRate']].some(([on, rate]) => get('SELECT value FROM settings WHERE key=?', on)?.value === '1' && Number(get('SELECT value FROM settings WHERE key=?', rate)?.value) > 0),
       categoryEn: Object.fromEntries(products.map((p) => [p.category, en[p.category] || ''])),
-      // الزبون يشوف الأسعار بس، من غير تكلفة ولا مكونات
+      // العميل يشوف الأسعار بس، من غير تكلفة ولا مكونات
       products: (v >= 2 ? products : flat).filter((p) => p.price > 0).map(card),
       ...(v >= 2 && { addons: plus }),
-      // كود التيك أواي بيصوّره زباين كتير، فكل موبايل بيفتكر طلبه لوحده
+      // كود التيك أواي بيصوّره عملاء كتير، فكل موبايل بيفتكر طلبه لوحده
       waiting: pending().filter((r) => table && r.table === table).map((r) => r.id),
       mine: order ? all('SELECT name, options, qty, price, for_item IS NOT NULL AS extra FROM order_items WHERE order_id=? AND special=0 AND pack_id IS NULL ORDER BY COALESCE(for_item, id), id', order.id) : [],
     };
   }
 
-  // الأصناف اللي الزبون بعتها بعد المراجعة، بالسعر الحالي
+  // الأصناف اللي العميل بعتها بعد المراجعة، بالسعر الحالي
   function readLines(items) {
     if (!Array.isArray(items) || !items.length || items.length > 20) fail('اختار من 1 لـ 20 صنف');
     return items.map((line) => {
@@ -261,7 +261,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     });
   }
 
-  // ---- طلب من موبايل الزبون: بيستنى موافقة الكاشير نص ساعة ----
+  // ---- طلب من موبايل العميل: بيستنى موافقة الكاشير نص ساعة ----
   const WAIT = 30 * 60000;
   const pending = () => all("SELECT * FROM guest_requests WHERE status='pending' AND ms > ? ORDER BY id", Date.now() - WAIT).map((r) => ({ id: r.id, table: r.table_no, items: JSON.parse(r.items), total: r.total, at: r.at }));
   function guestRequest({ table, key, items, lang }) {
@@ -270,7 +270,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     if (pending().filter((r) => r.table === table).length >= (table ? 2 : 15)) fail(!table ? 'في طلبات كتير مستنية الكاشير — استنى دقيقة وجرّب تاني' : 'في طلب لسه مستني موافقة الكاشير — استنى الرد أو نادي الويتر');
     const total = Math.round(lines.reduce((s, l) => s + (l.price + l.addons.reduce((x, a) => x + a.price * a.n, 0)) * l.qty, 0) * 100) / 100;
     const id = Number(run('INSERT INTO guest_requests (table_no, items, total, lang, ms, at) VALUES (?,?,?,?,?,?)', table, JSON.stringify(lines), total, ['ar', 'en'].includes(lang) ? lang : null, Date.now(), stamp()).lastInsertRowid);
-    asUser({ name: 'زبون', role: 'waiter' }, () => log('طلب زبون مستني موافقة', `${spot(table)} — طلب ${id}: ${total} ج`));
+    asUser({ name: 'عميل', role: 'waiter' }, () => log('طلب عميل مستني موافقة', `${spot(table)} — طلب ${id}: ${total} ج`));
     return { waiting: id };
   }
   function guestStatus({ table, key, id }) {
@@ -282,11 +282,11 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
     return tx(db, () => {
       const r = get('SELECT * FROM guest_requests WHERE id=?', Number(id)) || fail('الطلب مش موجود');
       if (r.status !== 'pending') fail(`${r.decided_by} رد على الطلب ده قبلك`);
-      if (r.ms <= Date.now() - WAIT) fail('الطلب ده عدى عليه نص ساعة واتلغى — الزبون يطلب تاني');
+      if (r.ms <= Date.now() - WAIT) fail('الطلب ده عدى عليه نص ساعة واتلغى — العميل يطلب تاني');
       const why = String(reason || '').trim().slice(0, 200) || null;
       const out = ok ? place({ table: r.table_no, key: tableKey(r.table_no), items: JSON.parse(r.items), lang: r.lang }) : { ok: true };
       run('UPDATE guest_requests SET status=?, reason=?, decided_by=?, decided_at=?, order_id=? WHERE id=?', ok ? 'approved' : 'rejected', ok ? null : why, who, stamp(), out.order?.id ?? null, r.id);
-      log(ok ? 'موافقة على طلب زبون' : 'رفض طلب زبون', `${spot(r.table_no)} — طلب ${r.id}: ${r.total} ج${!ok && why ? ` — ${why}` : ''}`);
+      log(ok ? 'موافقة على طلب عميل' : 'رفض طلب عميل', `${spot(r.table_no)} — طلب ${r.id}: ${r.total} ج${!ok && why ? ` — ${why}` : ''}`);
       return out;
     });
   }
@@ -294,10 +294,10 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
   function guestOrder({ table, key, items, lang }) {
     checkTable(table, key);
     const lines = readLines(items);
-    return asUser({ name: 'زبون', role: 'waiter' }, () => tx(db, () => {
+    return asUser({ name: 'عميل', role: 'waiter' }, () => tx(db, () => {
       let id = openTable(table)?.id;
       if (!id) {
-        id = Number(run("INSERT INTO orders (type, table_no, created_at, created_by, shift_id) VALUES (?,?,?,?,?)", table ? 'صالة' : 'تيك أواي', table || null, stamp(), 'زبون', currentShift().id).lastInsertRowid);
+        id = Number(run("INSERT INTO orders (type, table_no, created_at, created_by, shift_id) VALUES (?,?,?,?,?)", table ? 'صالة' : 'تيك أواي', table || null, stamp(), 'عميل', currentShift().id).lastInsertRowid);
       }
       const added = [];
       for (const l of lines) {
@@ -311,7 +311,7 @@ module.exports = ({ db, all, get, run, log, fail, stamp, localDate, currentShift
       if (!table && ['ar', 'en'].includes(lang)) run('UPDATE orders SET lang=? WHERE id=?', lang, id);
       noteLang(table, lang || takeLang(table));
       chosen.delete(table);
-      log('طلب من الزبون', `${spot(table)} — أوردر ${id}`);
+      log('طلب من العميل', `${spot(table)} — أوردر ${id}`);
       return { order: get('SELECT * FROM orders WHERE id=?', id), items: withIngredients(added) };
     }));
   }
