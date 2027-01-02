@@ -25,6 +25,8 @@ import { lang, toggleLang } from './i18n';
 import Payroll, { SUBS as payrollSubs } from './screens/Payroll';
 import Recipes, { SUBS as recipeSubs } from './screens/Recipes';
 import Update from './Update';
+import Cancelled from './screens/Cancelled';
+import Boxes from './screens/Boxes';
 import Reviews from './screens/Reviews';
 import Staff from './screens/Staff';
 import Suppliers from './screens/Suppliers';
@@ -128,6 +130,8 @@ const ICONS = {
   expenses: 'M3 6h18M3 12h18M3 18h12M19 15v6M16 18h6',
   suppliers: 'M2 7h11v9H2zM13 10h4l4 3v3h-8M6 19a2 2 0 1 0 0-.1M17 19a2 2 0 1 0 0-.1',
   payroll: 'M2 6h20v12H2zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6M6 12h.01M18 12h.01',
+  cancelled: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM9 9l6 6M15 9l-6 6',
+  boxes: 'M4 4h16v14H4zM7 18v2M17 18v2M12 8a3 3 0 1 0 0 6a3 3 0 0 0 0-6zM12 8v1M17 9v4',
   drawer: 'M3 4h18v6H3zM3 10h18v10H3zM10 7h4M10 15h4',
   reports: 'M4 3h12l4 4v14H4zM8 17v-4M12 17v-7M16 17v-2',
   staff: 'M9 7a3 3 0 1 0 0 .1M3 20a6 6 0 0 1 12 0M17 11l2 2 4-4',
@@ -154,12 +158,14 @@ const TABS = [
   { id: 'purchases', label: 'فواتير المشتريات', Screen: Purchases, feature: 'purchases' },
   { id: 'orders', label: 'طلبات الموردين', Screen: SupplyOrders, subs: orderSubs, feature: 'orders' },
   { id: 'sales', label: 'المبيعات والفريق', Screen: Sales, subs: salesSubs, feature: 'sales' },
+  { id: 'cancelled', label: 'الأوردرات الملغية', Screen: Cancelled, feature: 'cancelled' },
   { id: 'reviews', label: 'تقييمات العملاء', Screen: Reviews, feature: 'reviews' },
   { id: 'expenses', label: 'المصروفات والمشتريات', Screen: Expenses, feature: 'expenses' },
   { id: 'review', label: 'مراجعة عمليات الكاشير', Screen: CashierReview, feature: 'expenses' },
   { id: 'suppliers', label: 'الموردين والالتزامات', Screen: Suppliers, feature: 'suppliers' },
   { id: 'payroll', label: 'المرتبات والإيجارات', Screen: Payroll, subs: payrollSubs, feature: 'payroll_view' },
   { id: 'drawer', label: 'الدرج وتقفيل اليوم', Screen: Drawer, feature: 'drawer' },
+  { id: 'boxes', label: 'إجمالي الخزن', Screen: Boxes, feature: 'boxes' },
   { id: 'waste', label: 'هالك', Screen: Waste, feature: 'waste_add' },
   { id: 'events', label: 'الحجوزات والمناسبات', Screen: Events, feature: 'events' },
   { id: 'wasteReview', label: 'هالك الموظفين والخصم', Screen: WasteErrors, feature: 'waste' },

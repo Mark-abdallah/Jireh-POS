@@ -916,15 +916,19 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       log('موافقة ضيافة', `أوردر ${orderId}: طلب ${requester} — ${order.hosp_reason}`);
       return done;
     })],
-    cancelOrder: ['manager', ({ orderId, reason }) => tx(db, () => {
+    cancelOrder: ['cashier', ({ orderId, reason: why }) => tx(db, () => {
+      const reason = String(why || '').replace(/\s+/g, ' ').trim().slice(0, 300);
       const order = orderFull(orderId);
       if (order.status === 'cancelled') fail('الأوردر ملغي بالفعل');
       if (!reason) fail('اكتب سبب الإلغاء');
+      // اللي فلوسه اتحصلت إلغاؤه معناه فلوس بترجع، فبيفضل للمدير
+      if (order.status !== 'open' && !can('manage')) fail('الأوردر ده اتحاسب خلاص — إلغاؤه من المدير');
       if (order.status === 'paid' && get('SELECT closed_at FROM shifts WHERE id=?', order.shift_id).closed_at) fail('اليوم ده اتقفل، مينفعش يتلغي');
       credit.beforeCancel(order);
       reverseMoves('order_id', orderId);
-      run("UPDATE orders SET status='cancelled', note=? WHERE id=?", reason, orderId);
-      log('إلغاء أوردر', `أوردر ${orderId} (${order.total || order.subtotal}) — ${reason}`);
+      const value = order.total || order.subtotal;
+      const entry = log('إلغاء أوردر', `أوردر ${orderId} (${value}) — ${reason}`);
+      run("UPDATE orders SET status='cancelled', note=?, cancel_log=?, cancel_total=? WHERE id=?", reason, Number(entry.lastInsertRowid), value, orderId);
     })],
     recentOrders: ['cashier', () => {
       // الكاشير يشوف أوردرات الوردية الحالية بس
@@ -1382,7 +1386,8 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
     }],
   };
 
-  Object.assign(handlers, events.handlers, credit.handlers, transfers.handlers);
+  const boxes = require('./boxes')({ db, all, get, run, log, fail, money, stamp, amountOf, tx, currentShift, user: () => user, methodsWithin: (rows) => pays.within(rows) });
+  Object.assign(handlers, events.handlers, credit.handlers, transfers.handlers, boxes.handlers, require('./cancelled')({ db, all, run, fail, stamp, tx, user: () => user }).handlers);
   const policy = require('./policy')({ get, run, fail });
   const backOffice = require('./back-office')({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, policy, can, payProof, sectionOf: (c) => menu.resolve(c), ownPacks: (...a) => packing.ownPacks(...a), pinMilk: (id) => extras.milk.pin(id), sweet: () => extras.sweet, milk: () => extras.milk, isBaseMilk: (id) => extras.milk.base()?.id === id, sizes: () => sizes, addons: () => addons });
   Object.assign(handlers, backOffice, require('./recipe-sheet')({ all, run, log, tx, db, fail, backOffice, extras: () => extras }));

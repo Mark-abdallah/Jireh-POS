@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS price_history (id INTEGER PRIMARY KEY, ingredient_id 
 CREATE TABLE IF NOT EXISTS stock_counts (id INTEGER PRIMARY KEY, at TEXT NOT NULL, by TEXT, ingredient_id INTEGER NOT NULL, system_qty REAL NOT NULL, actual_qty REAL NOT NULL, unit_cost REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS owner_draws (id INTEGER PRIMARY KEY, shift_id INTEGER NOT NULL, kind TEXT NOT NULL, amount REAL NOT NULL, details TEXT NOT NULL, note TEXT, at TEXT NOT NULL, by TEXT, voided INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS transfers (id INTEGER PRIMARY KEY, shift_id INTEGER NOT NULL, method TEXT NOT NULL, to_method TEXT NOT NULL, amount REAL NOT NULL, reason TEXT NOT NULL, taken_by TEXT NOT NULL, at TEXT NOT NULL, by TEXT, voided INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS box_counts (id INTEGER PRIMARY KEY, method TEXT NOT NULL, amount REAL NOT NULL, diff REAL NOT NULL, note TEXT, at TEXT NOT NULL, by TEXT);
 CREATE TABLE IF NOT EXISTS waste (id INTEGER PRIMARY KEY, at TEXT NOT NULL, shift_id INTEGER, kind TEXT NOT NULL, product_id INTEGER, ingredient_id INTEGER, item TEXT NOT NULL, qty REAL NOT NULL, unit TEXT, cost REAL NOT NULL DEFAULT 0, employee_id INTEGER, employee_name TEXT, nth INTEGER NOT NULL DEFAULT 0, pct REAL NOT NULL DEFAULT 0, charge REAL NOT NULL DEFAULT 0, adjustment_id INTEGER, note TEXT, by TEXT, lot_id INTEGER, voided INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS expiry_lots (id INTEGER PRIMARY KEY, ingredient_id INTEGER NOT NULL, qty REAL NOT NULL, expires_on TEXT NOT NULL, note TEXT, at TEXT NOT NULL, by TEXT, status TEXT NOT NULL DEFAULT 'active', waste_id INTEGER);
 CREATE TABLE IF NOT EXISTS payout_requests (id INTEGER PRIMARY KEY, employee_id INTEGER NOT NULL, month TEXT NOT NULL, amount REAL NOT NULL, available REAL NOT NULL, note TEXT, status TEXT NOT NULL DEFAULT 'pending', requested_by TEXT NOT NULL, requested_at TEXT NOT NULL, decided_by TEXT, decided_at TEXT, decision_note TEXT, adjustment_id INTEGER);
@@ -116,7 +117,7 @@ function openDb(file) {
   }
   // فواتير المشتريات والهيكل ومواعيد الموظفين
   for (const [table, column, type] of [['review_scores', 'note', 'TEXT'], ['products', 'size_of', 'INTEGER'], ['products', 'size_name', 'TEXT'], ['products', 'size_name_en', 'TEXT'], ['products', 'size_title', 'TEXT'], ['products', 'size_title_en', 'TEXT'], ['products', 'size_sort', 'INTEGER'], ['order_items', 'for_item', 'INTEGER'], ['products', 'sort', 'INTEGER'], ['products', 'pack_group', 'INTEGER'], ['products', 'pack_own', 'INTEGER NOT NULL DEFAULT 0'], ['ingredients', 'packing', 'INTEGER'], ['ingredients', 'gone', 'INTEGER NOT NULL DEFAULT 0'], ['ingredients', 'milk_extra', 'REAL'], ['products', 'milk_choice', 'INTEGER NOT NULL DEFAULT 1'], ['products', 'sweet_kind', 'TEXT'], ['sweet_levels', 'kind', "TEXT NOT NULL DEFAULT ''"], ['ingredients', 'milk', 'INTEGER'], ['order_items', 'pack_id', 'INTEGER'], ['order_items', 'packed', 'INTEGER NOT NULL DEFAULT 0'], ['ingredients', 'guest_show', 'INTEGER'], ['order_items', 'sweet_level', 'INTEGER'], ['ingredients', 'guest_name', 'TEXT'], ['ingredients', 'guest_name_en', 'TEXT'], ['products', 'sweet_choice', 'INTEGER NOT NULL DEFAULT 1'], ['events', 'decor', 'TEXT'], ['events', 'decor_price', 'REAL NOT NULL DEFAULT 0'], ['events', 'decor_cost', 'REAL NOT NULL DEFAULT 0'], ['events', 'span', 'TEXT'], ['events', 'kept', 'REAL NOT NULL DEFAULT 0'], ['events', 'kept_shift', 'INTEGER'], ['events', 'cancelled_at', 'TEXT'],
-    ['orders', 'customer_id', 'INTEGER'], ['orders', 'credit', 'REAL NOT NULL DEFAULT 0'],
+    ['orders', 'cancel_log', 'INTEGER'], ['orders', 'cancel_total', 'REAL'], ['orders', 'customer_id', 'INTEGER'], ['orders', 'credit', 'REAL NOT NULL DEFAULT 0'],
     ['orders', 'deposit', 'REAL NOT NULL DEFAULT 0'], ['purchases', 'event_id', 'INTEGER'], ['order_items', 'special', 'INTEGER NOT NULL DEFAULT 0'], ['order_items', 'supply_cost', 'REAL NOT NULL DEFAULT 0'],
     ['expenses', 'purchase_ref', 'INTEGER'], ['supplier_txns', 'purchase_id', 'INTEGER'], ['supplier_txns', 'opening', 'INTEGER NOT NULL DEFAULT 0'], ['ingredients', 'min_order', 'REAL NOT NULL DEFAULT 0'], ['ingredients', 'supplier_id', 'INTEGER'], ['suppliers', 'order_day', 'INTEGER'], ['stock_moves', 'invoice_id', 'INTEGER'], ['stock_moves', 'batch_id', 'INTEGER'], ['stock_moves', 'waste_id', 'INTEGER'], ['waste', 'sale', 'REAL NOT NULL DEFAULT 0'], ['orders', 'service', 'REAL NOT NULL DEFAULT 0'], ['purchases', 'discount', 'REAL NOT NULL DEFAULT 0'], ['purchases', 'photo', 'TEXT'], ['expenses', 'photo', 'TEXT'], ['payments', 'photo', 'TEXT'],
     ['purchase_lines', 'prev_cost', 'REAL'], ['purchase_lines', 'unit_price', 'REAL'], ['purchase_lines', 'changed', 'INTEGER NOT NULL DEFAULT 0'], ['purchase_lines', 'review', 'TEXT'], ['purchase_lines', 'reviewed_by', 'TEXT'], ['purchase_lines', 'reviewed_at', 'TEXT'], ['purchase_lines', 'review_note', 'TEXT'],
@@ -157,6 +158,14 @@ function openDb(file) {
         UPDATE audit_log SET action=REPLACE(REPLACE(action, 'الزباين', 'العملاء'), 'زبون', 'عميل') WHERE action LIKE '%زبون%' OR action LIKE '%زباين%';
         UPDATE rents SET title='إيجار الكافيه' WHERE title='إيجار المحل';
         PRAGMA user_version = 1`);
+    });
+  }
+  // الأوردرات اللي اتلغت قبل صفحة «الأوردرات الملغية»: بتترابط بسطرها في سجل العمليات مرة واحدة
+  if (db.prepare('PRAGMA user_version').get().user_version < 2) {
+    tx(db, () => {
+      db.exec(`UPDATE orders SET cancel_log=(SELECT MAX(a.id) FROM audit_log a WHERE a.action='إلغاء أوردر' AND a.at>=orders.created_at AND a.details LIKE 'أوردر ' || orders.id || ' (%') WHERE status='cancelled' AND cancel_log IS NULL;
+        UPDATE orders SET cancel_total=(SELECT CAST(substr(a.details, instr(a.details, '(') + 1) AS REAL) FROM audit_log a WHERE a.id=orders.cancel_log) WHERE cancel_log IS NOT NULL AND cancel_total IS NULL;
+        PRAGMA user_version = 2`);
     });
   }
   return db;

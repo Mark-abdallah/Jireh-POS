@@ -458,6 +458,7 @@ export default function Pos() {
   // الإضافة عددها على قد عدد صنفها
   const stepOf = (i) => (i.for_item ? order.items.find((x) => x.id === i.for_item)?.qty || 1 : 1);
   const isManager = can(user, 'manage');
+  const canCancel = can(user, 'cancel');
   const canDiscount = can(user, 'discount');
   const canWaste = can(user, 'waste_add');
   // اللي ملوش تحصيل (زي الويتر) بياخد الطلبات بس
@@ -567,7 +568,7 @@ export default function Pos() {
               {!isWaiter && order.items.some((i) => i.sent) && (
                 <button onClick={() => run(() => call('print', { kind: 'kitchen', orderId: order.id, items: order.items.filter((i) => i.sent) }))}>إعادة طباعة تيكت المطبخ</button>
               )}
-              {isManager && (order.items.length > 0 || !takeaway(order)) && <button className="danger" onClick={() => cancel(order.id, takeaway(order))}>{takeaway(order) ? 'إلغاء أوردر التيك أواي' : 'إلغاء الأوردر'}</button>}
+              {canCancel && (order.items.length > 0 || !takeaway(order)) && <button className="danger" onClick={() => cancel(order.id, takeaway(order))}>{takeaway(order) ? 'إلغاء أوردر التيك أواي' : 'إلغاء الأوردر'}</button>}
             </div>
             {!order.items.length && <button className="danger big" onClick={() => act(async () => { await call('closeEmptyOrder', { orderId: order.id }); setOrder(null); toast(takeaway(order) ? 'أوردر التيك أواي اتلغى' : 'الترابيزة اتقفلت'); })}>{takeaway(order) ? 'إلغاء أوردر التيك أواي (من غير طلب)' : 'إغلاق الترابيزة (من غير طلب)'}</button>}
             <div className="ticket-main">
@@ -636,7 +637,7 @@ export default function Pos() {
                   <td>
                     {o.status === 'paid' && <button onClick={(e) => { e.stopPropagation(); run(() => call('print', { kind: 'customer', orderId: o.id })); }}>إعادة طباعة</button>}
                     {o.status === 'paid' && <button onClick={(e) => { e.stopPropagation(); setPacking(o.id); }}>تغليف</button>}
-                    {o.status === 'paid' && isManager && <button className="danger" onClick={(e) => { e.stopPropagation(); cancel(o.id, takeaway(o)); }}>إلغاء</button>}
+                    {o.status === 'paid' && isManager && canCancel && <button className="danger" onClick={(e) => { e.stopPropagation(); cancel(o.id, takeaway(o)); }}>إلغاء</button>}
                   </td>
                 </tr>
               ))}

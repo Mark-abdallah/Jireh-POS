@@ -6,7 +6,7 @@ const path = require('path');
 const { DatabaseSync } = require('node:sqlite');
 
 const OPERATIONS = ['order_items', 'payments', 'orders', 'shifts', 'stock_moves', 'expenses', 'purchase_lines', 'purchases', 'supplier_txns',
-  'adjustments', 'salaries', 'rents', 'attendance', 'leaves', 'audit_log', 'owner_draws', 'transfers', 'waste', 'expiry_lots', 'payout_requests',
+  'adjustments', 'salaries', 'rents', 'attendance', 'leaves', 'audit_log', 'owner_draws', 'transfers', 'box_counts', 'waste', 'expiry_lots', 'payout_requests',
   'stock_counts', 'price_history', 'batches', 'events', 'event_deposits', 'customer_payments',
   'guest_requests', 'reviews', 'review_scores', 'supply_lines', 'supply_orders'];
 
