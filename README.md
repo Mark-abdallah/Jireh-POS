@@ -8,7 +8,7 @@ Café point of sale: orders, kitchen, table QR menu, stock, recipes, suppliers, 
 
 ### [⬇ Download for Windows 1.0.18 / تحميل البرنامج 1.0.18](https://github.com/Mark-abdallah/Jireh-POS/releases/download/v1.0.18/JirehPOS-Setup-1.0.18.exe)
 
-🧪 [Development 1.0.19 / نسخة التجربة 1.0.19](https://github.com/Mark-abdallah/Jireh-POS/releases/download/dev/JirehPOS-Dev-Setup-1.0.19.exe) · [What's new / الجديد](https://github.com/Mark-abdallah/Jireh-POS/releases/tag/dev)
+🧪 [Development 1.0.20 / نسخة التجربة 1.0.20](https://github.com/Mark-abdallah/Jireh-POS/releases/download/dev/JirehPOS-Dev-Setup-1.0.20.exe) · [What's new / الجديد](https://github.com/Mark-abdallah/Jireh-POS/releases/tag/dev)
 
 For testing only, not for the shop / للتجربة بس، مش لشغل الكافيه
 
