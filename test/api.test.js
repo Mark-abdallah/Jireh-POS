@@ -175,7 +175,7 @@ test('cashier drawer: own expenses, counted close, waiters ranking and A4 data',
   assert.equal(closed.actual_cash, 550);
   const day = api.call('dayReport', { shiftId: closed.id });
   assert.deepEqual(day.waiters.map((w) => [w.name, w.sales]), [['مينا', 100]]);
-  assert.deepEqual(day.expenses.map((e) => e.category), ['غاز']);
+  assert.deepEqual(day.expenses.map((e) => e.category), ['إيجار', 'غاز']); // ورق التقفيل فيه كل مصروفات اليوم
   assert.equal('cost' in day.totals, false);
 
   api.call('login', { name: 'مدير', pin: '1234' });

@@ -1242,7 +1242,9 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
         products: all(`SELECT i.name, SUM(i.qty) AS qty, SUM(i.price*i.qty) AS sales FROM order_items i JOIN orders o ON o.id=i.order_id WHERE ${where} GROUP BY i.name ORDER BY MAX(i.pack_id IS NULL) DESC, qty DESC`, shiftId),
         waiters: all(`SELECT COALESCE(o.waiter,'—') AS name, COUNT(*) AS orders, SUM(o.total - o.service - o.tax) AS sales FROM orders o WHERE ${where} GROUP BY 1 ORDER BY sales DESC`, shiftId),
         cashiers: all(`SELECT COALESCE(o.paid_by,'—') AS name, COUNT(*) AS orders, SUM(o.total - o.service - o.tax) AS sales FROM orders o WHERE ${where} GROUP BY 1 ORDER BY sales DESC`, shiftId),
-        expenses: all('SELECT category, amount, note, by FROM expenses WHERE shift_id=? AND voided=0 AND from_drawer=1 AND method=\'كاش\'' + (!can('reports') ? ' AND by=?' : ''), ...(!can('reports') ? [shiftId, user.name] : [shiftId])),
+// كل اللي اتصرف في اليوم بتفاصيله، من الدرج أو من أي خزنة تانية
+        expenses: all(`SELECT e.category, e.amount, e.note, e.by, e.at, e.method, e.supplier, e.from_drawer, (SELECT GROUP_CONCAT(l.item, '، ') FROM purchase_lines l WHERE l.purchase_id=e.purchase_ref) AS items
+          FROM expenses e WHERE e.shift_id=? AND e.voided=0 ORDER BY (e.method='كاش' AND e.from_drawer=1) DESC, e.id`, shiftId),
       };
     }],
     waiters: ['waiter', () => all('SELECT name FROM waiters WHERE active=1 ORDER BY name').map((w) => w.name)],

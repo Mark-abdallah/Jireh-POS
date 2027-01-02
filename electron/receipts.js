@@ -104,6 +104,11 @@ const salary = (s, settings) => voucher('إيصال مرتب', [['الموظف',
   ['الخصومات', n(s.deductions)], ['السلف', n(s.advance)], ['الصافي', n(s.net)], ['طريقة الدفع', s.method], ['تاريخ الصرف', s.at]], settings, s.note);
 const rent = (r, settings) => voucher('إيصال إيجار', [['البيان', r.title], ['المؤجر', r.landlord || '—'], ['عن شهر', r.month], ['المبلغ', n(r.amount)], ['طريقة الدفع', r.method], ['تاريخ الدفع', r.at]], settings, r.note);
 
+// المصروف في ورق التقفيل: إيه ولمين، واتدفع منين. التقفيل فيه إجمالي البيع بس من غير أوردرات ولا أصناف، والصرف كله بتفاصيله
+const spentOn = (e) => [e.category, e.supplier, e.items].filter(Boolean).join(' — ');
+const spentFrom = (e) => (e.method !== 'كاش' ? e.method : e.from_drawer ? 'الدرج' : 'كاش بره الدرج');
+const spentAll = (s) => s.expenses.reduce((t, e) => t + e.amount, 0);
+
 // تقرير آخر اليوم على ورق A4
 function daily(s, settings) {
   const table = (title, headers, rows) => `<h2>${title}</h2><table><tr>${headers.map((h) => `<th>${h}</th>`).join('')}</tr>${
@@ -126,14 +131,10 @@ tr{break-inside:avoid}.cols{display:grid;grid-template-columns:1fr 1fr;gap:0 14p
 <div>${table('المبيعات', ['البند', 'القيمة'], [['عدد الأوردرات', t.orders], ['إجمالي المبيعات', n(t.gross)], ['الخصومات', n(t.discount)], ['الضيافة', n(t.hospitality)], ...(t.events ? [['رسوم حجز ومناسبات', n(t.events)]] : []), ['صافي المبيعات', n(t.net)], ...s.payments.map((p) => [`محصّل ${p.method}`, n(p.amount)]), ...(s.creditTotal ? [['آجل على عملاء', n(s.creditTotal)]] : [])])}</div>
 <div>${table('الدرج', ['البند', 'القيمة'], [['العهدة', n(s.opening_cash)], ['مبيعات كاش', n(s.cashSales)], ...(s.depositCash ? [['ديبوزيت حجوزات كاش', n(s.depositCash)]] : []), ...(s.depositElectronic ? [['ديبوزيت حجوزات إلكتروني', n(s.depositElectronic)]] : []), ...(s.collectedCash ? [['تحصيل آجل كاش', n(s.collectedCash)]] : []), ...(s.collectedElectronic ? [['تحصيل آجل إلكتروني', n(s.collectedElectronic)]] : []), ['مصروفات من الدرج', n(s.cashSpent)], ...(s.ownerCash ? [['مسحوبات صاحب الكافيه (كاش)', n(s.ownerCash)]] : []), ...(s.transferOut ? [['اتحول من الدرج لخزنة تانية', n(s.transferOut)]] : []), ...(s.transferIn ? [['اتحول للدرج من خزنة تانية', n(s.transferIn)]] : []), ['المفروض كاش', n(s.expectedCash)], ['الفعلي كاش', closed ? n(s.actual_cash) : '—'], ['عجز / زيادة الكاش', diff(s.actual_cash, s.expected_cash)], ...(s.charged ? [[`خصم العجز على ${s.charged.name}`, n(s.charged.amount)]] : []), ['المفروض إلكتروني', n(s.expectedElectronic)], ['الفعلي إلكتروني', closed ? n(s.actual_electronic) : '—'], ['عجز / زيادة الإلكتروني', diff(s.actual_electronic, s.expected_electronic)]])}</div>
 <div>${table('جرد الدرج بالفئات', ['الفئة', 'العدد', 'الإجمالي'], s.count.map(([d, c]) => [d, c, n(d * c)]))}</div>
-<div>${table('مصروفات الدرج', ['البند', 'المبلغ', 'بواسطة', 'ملاحظة'], s.expenses.map((e) => [e.category, n(e.amount), e.by, e.note]))}</div>
 <div>${table('خاص بصاحب الكافيه', ['النوع', 'القيمة', 'التفاصيل', 'ملاحظة'], (s.owner || []).map((r) => [r.kind, n(r.amount), r.details, r.note]))}</div>
 <div>${table('ضيافة معلقة على الكاشير', ['الأوردر', 'المبلغ', 'السبب', 'طلبها'], (s.held || []).map((h) => [`#${h.id}`, n(h.due), h.reason, h.by]))}</div>
-<div>${table('أداء الويترز', ['الويتر', 'الأوردرات', 'المبيعات'], s.waiters.map((w) => [w.name, w.orders, n(w.sales)]))}</div>
-<div>${table('أداء الكاشير', ['الكاشير', 'الأوردرات', 'المبيعات'], s.cashiers.map((w) => [w.name, w.orders, n(w.sales)]))}</div>
 </div>
-${table('اللي دخل', ['الوقت', 'الأوردر', 'المكان', 'طريقة الدفع', 'المبلغ', 'سجّله'], s.receipts.map((r) => [r.at.slice(11, 16), r.id, r.table_no ? `ترابيزة ${r.table_no}` : 'تيك أواي', r.method, n(r.amount), r.by]))}
-${table('الأصناف المباعة', ['الصنف', 'الكمية', 'المبيعات'], s.products.map((p) => [p.name, p.qty, n(p.sales)]))}
+${table('المصروفات بالتفصيل', ['الوقت', 'البند', 'المبلغ', 'اتدفع من', 'ملاحظة', 'بواسطة'], [...s.expenses.map((e) => [e.at.slice(11, 16), spentOn(e), n(e.amount), spentFrom(e), e.note, e.by]), ...(s.expenses.length ? [['', 'إجمالي المصروفات', n(spentAll(s)), '', '', '']] : [])])}
 ${s.transfers?.length ? table('تحويل من خزنة لخزنة', ['الوقت', 'من', 'إلى', 'المبلغ', 'السبب', 'أخد الفلوس', 'عمل التحويل'], s.transfers.map((r) => [r.at.slice(11, 16), r.method, r.to_method, n(r.amount), r.reason, r.taken_by, r.by])) : ''}
 ${s.deposits?.length ? table('ديبوزيت الحجوزات', ['الوقت', 'الحجز', 'صاحب الحجز', 'طريقة الدفع', 'المبلغ', 'سجّله'], s.deposits.map((d) => [d.at.slice(11, 16), `#${d.event_id}`, d.customer, d.method, n(d.amount), d.by])) : ''}
 ${s.credits?.length ? table('آجل النهارده على العملاء', ['الوقت', 'الأوردر', 'العميل', 'المبلغ', 'سجّله'], s.credits.map((c) => [c.at.slice(11, 16), `#${c.id}`, c.customer, n(c.amount), c.by])) : ''}
@@ -178,19 +179,15 @@ function daySlip(s, settings) {
   return page(`${logo(settings)}<h1>ملخص اليوم</h1><div class="c">${esc(s.business_date)}<br>${closed ? `قفل: ${esc(s.closed_by)} — ${esc(s.closed_at)}` : 'اليوم لسه مفتوح'}</div>
 ${part('المبيعات', [line('عدد الأوردرات', t.orders), line('إجمالي المبيعات', n(t.gross)), line('الخصومات', n(t.discount)), line('الضيافة', n(t.hospitality)), ...(t.events ? [line('رسوم حجز ومناسبات', n(t.events))] : []), line('صافي المبيعات', n(t.net))])}
 ${part('المحصّل', [...s.payments.map((p) => line(p.method, n(p.amount))), ...(s.creditTotal ? [line('آجل على عملاء', n(s.creditTotal))] : [])])}
+${part('المصروفات بالتفصيل', s.expenses.length ? [...s.expenses.map((e) => line([spentOn(e), e.note, spentFrom(e), e.by].filter(Boolean).join(' — '), n(e.amount))), line('إجمالي المصروفات', `<b>${n(spentAll(s))}</b>`)] : [line('مفيش مصروفات النهارده', '')])}
 ${part('الدرج', [line('العهدة', n(s.opening_cash)), line('مبيعات كاش', n(s.cashSales)), ...(s.depositCash ? [line('ديبوزيت حجوزات كاش', n(s.depositCash))] : []), ...(s.depositElectronic ? [line('ديبوزيت حجوزات إلكتروني', n(s.depositElectronic))] : []), ...(s.collectedCash ? [line('تحصيل آجل كاش', n(s.collectedCash))] : []), ...(s.collectedElectronic ? [line('تحصيل آجل إلكتروني', n(s.collectedElectronic))] : []), line('مصروفات من الدرج', n(s.cashSpent)), ...(s.ownerCash ? [line('مسحوبات صاحب الكافيه (كاش)', n(s.ownerCash))] : []), ...(s.transferOut ? [line('اتحول من الدرج لخزنة تانية', n(s.transferOut))] : []), ...(s.transferIn ? [line('اتحول للدرج من خزنة تانية', n(s.transferIn))] : []), line('المفروض كاش', n(s.expectedCash)),
     ...(closed ? [line('الفعلي كاش', n(s.actual_cash)), line('عجز / زيادة', n(s.actual_cash - s.expected_cash)), ...(s.charged ? [line(`خصم العجز على ${esc(s.charged.name)}`, n(s.charged.amount))] : []), line('المفروض إلكتروني', n(s.expectedElectronic)), line('الفعلي إلكتروني', n(s.actual_electronic))] : [line('المفروض إلكتروني', n(s.expectedElectronic))])])}
-${part('اللي دخل', s.receipts.map((r) => line(`#${r.id} ${r.table_no ? `ترابيزة ${r.table_no}` : 'تيك أواي'} — ${r.method}`, n(r.amount))))}
 ${part('آجل النهارده على العملاء', (s.credits || []).map((c) => line(`#${c.id} ${c.customer}`, n(c.amount))))}
 ${part('تحصيل آجل من العملاء', (s.collections || []).map((c) => line(`${c.customer} — ${c.method}`, n(c.amount))))}
 ${part('ديبوزيت الحجوزات', (s.deposits || []).map((d) => line(`حجز #${d.event_id} ${d.customer} — ${d.method}`, n(d.amount))))}
-${part('الأصناف المباعة', s.products.map((p) => line(`${p.qty} × ${p.name}`, n(p.sales))))}
-${part('مصروفات الدرج', s.expenses.map((e) => line(e.note ? `${e.category} (${e.note})` : e.category, n(e.amount))))}
 ${part('تحويل من خزنة لخزنة', (s.transfers || []).map((r) => line(`${r.method} ← ${r.to_method}: ${r.reason} — أخدها ${r.taken_by}، سجلها ${r.by}`, n(r.amount))))}
 ${part('خاص بصاحب الكافيه', (s.owner || []).map((r) => line(`${r.kind}: ${r.details}`, n(r.amount))))}
 ${part('ضيافة معلقة', (s.held || []).map((h) => line(`#${h.id} ${h.reason}`, n(h.due))))}
-${part('الويترز', s.waiters.map((w) => line(`${w.name} (${w.orders})`, n(w.sales))))}
-${part('الكاشير', s.cashiers.map((w) => line(`${w.name} (${w.orders})`, n(w.sales))))}
 ${s.note ? `<hr><div>${esc(s.note)}</div>` : ''}`, settings);
 }
 
