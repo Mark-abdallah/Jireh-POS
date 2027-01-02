@@ -56,3 +56,10 @@ npm run dev
 ```
 
 `npm test` runs the tests and `npm run dist` builds the installer in `release/`.
+
+### Development and production
+
+- **Development:** every change goes here first. Run the *Release installer* workflow from the working branch. It builds *Jireh POS Dev*, a separate program with its own data, and replaces the files of the `dev` release. The shop's program is not touched.
+- **Production:** after the change is approved, merge the branch into `main` and run the same workflow from `main`.
+- Raise `version` in `package.json` and add a section to [CHANGELOG.md](CHANGELOG.md) for each development build.
+- Phone activation and remote access use one shared relay. It is only deployed with production, so changes in `relay/` cannot be tried in development.

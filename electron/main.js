@@ -36,8 +36,10 @@ let copyAt = null;
 let locked = null;
 let licensed = null;
 
+// نسخة التجربة (scripts/dev-build.js): داتا ومنفذ لوحدها، فتشتغل جنب نسخة المحل على نفس الجهاز
+const DEV = require('../package.json').channel === 'dev';
 // JIREH_DATA_DIR للتجربة من غير ما نلمس بيانات المحل
-app.setPath('userData', process.env.JIREH_DATA_DIR || path.join(app.getPath('appData'), 'JirehPOS'));
+app.setPath('userData', process.env.JIREH_DATA_DIR || path.join(app.getPath('appData'), DEV ? 'JirehPOS-Dev' : 'JirehPOS'));
 if (!app.requestSingleInstanceLock()) app.exit(0);
 app.on('second-instance', () => { if (win) { win.restore(); win.focus(); } });
 
@@ -160,7 +162,7 @@ const requireUser = (...features) => {
 let server = null;
 let serverError = '';
 let lastPhone = null;
-const portOf = (settings) => Number(settings.port) || 8080;
+const portOf = (settings) => (Number(settings.port) || 8080) + (DEV ? 1 : 0);
 const readSettings = () => Object.fromEntries(db.prepare('SELECT key, value FROM settings').all().map((r) => [r.key, r.value]));
 
 // طلب من التابلت أو الموبايل متطبعش: ننبه الكاشير
@@ -272,7 +274,7 @@ const device = {
   connection() {
     if (mode === 'remote') return { mode, ...api.state(), hasLocal: hasLocal() };
     if (mode === 'copy') return { mode, at: copyAt, hasLocal: hasLocal() };
-    return { mode };
+    return { mode, dev: DEV };
   },
   async connectTo({ code }) {
     if (mode === 'main') requireUser('settings');
@@ -842,10 +844,11 @@ app.whenReady().then(async () => {
     width: 1366,
     height: 800,
     show: false,
-    title: 'Jireh POS',
+    title: DEV ? `Jireh POS — نسخة تجربة ${app.getVersion()}` : 'Jireh POS',
     // الرنة لازم توصل في وقتها حتى لو البرنامج متصغر
     webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false },
   });
+  if (DEV) win.on('page-title-updated', (e) => e.preventDefault()); // العنوان يفضل مكتوب فيه إنها تجربة
   win.maximize();
   win.show();
   // السكرول يشتغل من أول ما البرنامج يفتح أو يرجع من تحديث، من غير ما حد يدوس عليه الأول

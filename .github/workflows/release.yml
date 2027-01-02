@@ -1,12 +1,15 @@
-# رقم نسخة جديد (tag زي v1.0.1، أو زرار Run workflow) = GitHub يبني ملف التسطيب من الكود ويحطه في صفحة التحميل
+# رقم نسخة جديد (tag زي v1.0.1، أو زرار Run workflow من main) = GitHub يبني ملف التسطيب من الكود ويحطه في صفحة التحميل
+# زرار Run workflow من أي فرع تاني = نسخة التجربة: إصدار dev لوحده، ومبيلمسش نسخة المحل ولا الوسيط
 name: Release installer
 on:
   push:
     tags: ['v*']
-  workflow_dispatch: # زرار Run workflow: بينزل رقم النسخة اللي في package.json من main
+  workflow_dispatch: # زرار Run workflow: بينزل رقم النسخة اللي في package.json
 concurrency: release
 permissions:
   contents: write
+env:
+  DEV: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' }}
 jobs:
   # التفعيل من الموبايل: بينشر الوسيط ويربطه ببوت Telegram من GitHub Secrets. لو ناقص سر، الإصدار بيقف قبل ما ينزل
   relay:
@@ -34,6 +37,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
   build:
     needs: relay
+    # نسخة التجربة بتعدّي الوسيط. نسخة المحل لازم الوسيط يكون نجح
+    if: ${{ !cancelled() && (needs.relay.result == 'success' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')) }}
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -55,8 +60,36 @@ jobs:
         env:
           ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+      - name: Release notes
+        shell: bash
+        run: node scripts/notes.js "${TAG#v}" > notes.md
+      - name: Development app
+        if: env.DEV == 'true'
+        run: node scripts/dev-build.js
       - run: npm run dist -- --publish never
+      # إصدار dev واحد بيتجدد. latest.yml آخر حاجة، علشان محدش ينزل رقم ملفه لسه مطلعش
+      - name: Publish the development app
+        if: env.DEV == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${TAG#v}"
+          file="JirehPOS-Dev-Setup-$version.exe"
+          printf '\n\nFor testing only. SHA-256: %s\n' "$(sha256sum "release/$file" | cut -d' ' -f1)" >> notes.md
+          git push -f origin HEAD:refs/tags/dev
+          if gh release view dev > /dev/null 2>&1; then
+            gh release edit dev --prerelease --title "Development $version" --notes-file notes.md
+          else
+            gh release create dev --prerelease --latest=false --title "Development $version" --notes-file notes.md
+          fi
+          gh release upload dev "release/$file" "release/$file.blockmap" --clobber
+          gh release upload dev release/latest.yml --clobber
+          gh release view dev --json assets --jq '.assets[].name' | tr -d '\r' | while read -r name; do
+            case "$name" in "$file"|"$file.blockmap"|latest.yml) ;; *) gh release delete-asset dev "$name" --yes ;; esac
+          done
       - name: Publish
+        if: env.DEV != 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -66,19 +99,27 @@ jobs:
           Copy-Item $file release/JirehPOS-Setup.exe
           $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
           # latest.yml: الملف اللي زرار التحديث بيقراه
-          gh release create $env:TAG $file "$file.blockmap" release/JirehPOS-Setup.exe release/latest.yml --target $env:GITHUB_SHA --latest --title "Jireh POS $env:TAG" --notes "Windows installer (64-bit). SHA-256: $hash"
+          Add-Content notes.md "`n`nWindows installer (64-bit). SHA-256: $hash"
+          gh release create $env:TAG $file "$file.blockmap" release/JirehPOS-Setup.exe release/latest.yml --target $env:GITHUB_SHA --latest --title "Jireh POS $env:TAG" --notes-file notes.md
   # زرار التحميل في الصفحة الرئيسية: رقم النسخة عليه وفي اسم الملف
   page:
     needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Update the download button
+          path: page
+      - uses: actions/checkout@v4
+        with:
+          path: code
+      - name: Update the download link
+        working-directory: page
         run: |
-          node scripts/readme-link.js "$(node -p "require('./package.json').version")"
+          flag=""; [ "$DEV" = true ] && flag="--dev"
+          node ../code/scripts/readme-link.js $flag "$(node -p "require('../code/package.json').version")" README.md
           git diff --quiet && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

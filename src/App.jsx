@@ -372,6 +372,7 @@ export default function App() {
           </aside>
           <section className="content">
             <header className="topbar">
+              {conn?.dev && <span className="dev-mark">نسخة تجربة</span>}
               <h1>{current.label}{nav.tab === current.id && nav.sub && <small> / {nav.sub}</small>}</h1>
               {!isTablet && <button className="ghost print-page" title="طباعة الصفحة A4" onClick={() => run(async () => {
                 const doc = pageDoc(document.querySelector('.content main'), `${current.label}${nav.tab === current.id && nav.sub ? ` — ${nav.sub}` : ''}`);
