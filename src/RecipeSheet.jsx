@@ -7,9 +7,10 @@ export default function RecipeSheet({ onDone }) {
   const [file, setFile] = useState(null); // { recipes, check }
   const [busy, setBusy] = useState(false);
   const work = (fn) => run(async () => { setBusy(true); try { await fn(); } finally { setBusy(false); } });
-  const pick = () => work(async () => {
+  // الزرار مبيتقفلش واختيار الملف مفتوح: متصفحات قديمة مبتبلّغش لو الاختيار اتلغى
+  const pick = () => run(async () => {
     const recipes = await call('readRecipes');
-    if (recipes) setFile({ recipes, check: await call('checkRecipes', { recipes }) });
+    if (recipes) work(async () => setFile({ recipes, check: await call('checkRecipes', { recipes }) }));
   });
   const save = () => work(async () => {
     const r = await call('importRecipes', { recipes: file.recipes });

@@ -4,7 +4,7 @@ const path = require('node:path');
 const { openDb } = require('./db');
 const { createApi, localDate } = require('./api');
 const { readAdmin } = require('./admin');
-const { importWorkbook, importPreps, exportReport, exportCount, readCount, exportSales, exportTables, exportRecipes, readRecipes } = require('./excel');
+const { importWorkbook, importPreps, exportReport, exportCount, readCount, exportSales, exportTables, exportRecipes, readRecipes, recipeFile } = require('./excel');
 const receipts = require('./receipts');
 const crypto = require('node:crypto');
 const os = require('node:os');
@@ -361,6 +361,7 @@ const canRestore = () => {
 };
 
 // مسح البيع: للأدمن بس، أو صاحب البيزنس لو البرنامج مفيهوش أدمن
+const beforeImport = () => backups.toFile(liveFile(), path.join(app.getPath('userData'), 'backups', `before-import-${Date.now()}.db`));
 const canClear = () => {
   requireUser('settings');
   const { role } = api.currentUser();
@@ -541,7 +542,7 @@ const native = {
   async exportRecipes({ id } = {}) {
     requireUser('recipes');
     const data = await api.call('recipeSheet', { id });
-    const picked = await dialog.showSaveDialog(win, { defaultPath: id ? `وصفة-${data.recipes[0].name.replace(/[\\/:*?"<>|]/g, ' ')}.xlsx` : `الوصفات-${localDate()}.xlsx`, filters: [{ name: 'Excel', extensions: ['xlsx'] }] });
+    const picked = await dialog.showSaveDialog(win, { defaultPath: recipeFile(data, localDate()), filters: [{ name: 'Excel', extensions: ['xlsx'] }] });
     if (picked.canceled) return null;
     await exportRecipes(data, picked.filePath);
     return picked.filePath;
@@ -554,7 +555,7 @@ const native = {
   // نسخة قبل الحفظ، لأن ملف واحد ممكن يغيّر وصفات كتير
   async importRecipes(args) {
     requireUser('recipes');
-    if (mode === 'main') await backups.toFile(liveFile(), path.join(app.getPath('userData'), 'backups', `before-import-${Date.now()}.db`));
+    if (mode === 'main') await beforeImport();
     return api.call('importRecipes', args);
   },
   async exportSales({ from, to }) {
@@ -788,7 +789,7 @@ async function beginMain() {
   dailyCopy();
   // الرد يوصل للموبايل الأول، وبعدين الاتصال يتجدد لو الإعداد محتاج كده
   const onSettings = () => setTimeout(() => { if (mode === 'main' && tunnelNeeds() !== needs) syncTunnel(); }, 1500);
-  gate = createGate({ api, onSettings, printPaper: printFromPhone, printKitchen: printRemoteKitchen, printTicket: (order, items, kind) => printRemoteKitchen(order, items, kind === 'void' ? 'إلغاء' : kind === 'remake' ? 'هالك — اعمله تاني' : 'المطبخ') });
+  gate = createGate({ api, beforeImport, onSettings, printPaper: printFromPhone, printKitchen: printRemoteKitchen, printTicket: (order, items, kind) => printRemoteKitchen(order, items, kind === 'void' ? 'إلغاء' : kind === 'remake' ? 'هالك — اعمله تاني' : 'المطبخ') });
   syncServer();
   syncTunnel();
 }

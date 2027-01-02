@@ -1,11 +1,12 @@
 // سيرفر محلي على شبكة الكافيه: كل حساب يدخل من موبايله أو التابلت بجلسة لوحده،
-// والصلاحيات هي هي بتاعة البرنامج. الطباعة والملفات من جهاز الكاشير بس
+// والصلاحيات هي هي بتاعة البرنامج. الطباعة والملفات من جهاز الكاشير بس، ما عدا شيت الوصفات
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const zlib = require('node:zlib');
 const { explain } = require('./errors');
+const { labelOf } = require('./audit');
 
 // أول تشغيل من جهاز الكافيه بس
 const DENIED = new Set(['setup']);
@@ -15,10 +16,11 @@ const IDLE = 12 * 60 * 60 * 1000;
 // إعدادات خاصة بجهاز الكافيه نفسه: متتغيرش من بعيد
 const LOCAL_SETTINGS = ['cashierPrinter', 'kitchenPrinter', 'a4Printer', 'port', 'hostIp', 'tablets', 'guestOnline', 'staffOnline'];
 const forCafe = (args) => Object.fromEntries(Object.entries(args).filter(([k]) => !LOCAL_SETTINGS.includes(k)));
+const FILES = new Set(['exportRecipes', 'readRecipes']);
 const TICKETS = new Set(['kitchen', 'void', 'remake']);
 
 // البوابة: الجلسات والمحاولات الغلط واحدة سواء الطلب جاي من الواي فاي أو من النت
-function createGate({ api, printKitchen, printTicket, printPaper, onSettings }) {
+function createGate({ api, printKitchen, printTicket, printPaper, onSettings, beforeImport }) {
   const hits = new Map(); // تحديد عدد المحاولات من نفس الجهاز
   function limit(key, max, message) {
     const now = Date.now();
@@ -69,6 +71,23 @@ function createGate({ api, printKitchen, printTicket, printPaper, onSettings }) 
       await printTicket(order, (Array.isArray(args.items) ? args.items : []).slice(0, 100), args.kind);
     } else await printPaper(name, args, session);
     return { data: null };
+  }
+
+  // شيت الوصفات من الموبايل والمتصفح: الملف بيتبعت ويرجع كمحتوى، بنفس صلاحية الوصفات
+  async function recipeFiles(session, name, args) {
+    if (!session.active()) throw { userMessage: 'سجّل الدخول الأول' };
+    const excel = require('./excel');
+    if (name === 'exportRecipes') {
+      const sheet = session.call('recipeSheet', { id: args.id });
+      const now = new Date();
+      const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+      const file = excel.recipeFile(sheet, day);
+      const data = (await excel.exportRecipes(sheet)).toString('base64');
+      session.log(labelOf(name), file);
+      return { data: { name: file, data } };
+    }
+    if (!session.can('recipes')) throw { userMessage: 'مش مسموح لك تستورد وصفات — الأدمن يقدر يفتحها من الصلاحيات' };
+    return { data: await excel.readRecipes(Buffer.from(String(args.data || ''), 'base64')) };
   }
 
   // من بعيد (عن طريق النت): جهاز عليه البرنامج لازم حسابه يكون معاه صلاحية «الدخول من بعيد».
@@ -127,7 +146,7 @@ function createGate({ api, printKitchen, printTicket, printPaper, onSettings }) 
 
   async function handle(ip, token, name, args, remote = false) {
     const paper = !remote && (name === 'print' || name === 'printReport');
-    if (DENIED.has(name) || (!paper && !api.has(name))) throw { userMessage: 'العملية دي من جهاز الكاشير بس' };
+    if (DENIED.has(name) || (!paper && !FILES.has(name) && !api.has(name))) throw { userMessage: 'العملية دي من جهاز الكاشير بس' };
     for (const [key, value] of sessions) if (Date.now() - value.seen > IDLE) sessions.delete(key);
 
     const entry = sessions.get(token);
@@ -151,6 +170,9 @@ function createGate({ api, printKitchen, printTicket, printPaper, onSettings }) 
     }
 
     if (paper) return print(session, name, args);
+    if (FILES.has(name)) return recipeFiles(session, name, args);
+    // ملف واحد ممكن يغيّر وصفات كتير، فنسخة من البيانات الأول
+    if (name === 'importRecipes' && session.active() && session.can('recipes')) await beforeImport?.();
     const data = session.call(name, name === 'saveSettings' ? forCafe(args) : args);
     if (name === 'saveSettings') onSettings?.();
     if (name === 'status') data.needsSetup = false;

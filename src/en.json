@@ -3268,5 +3268,7 @@
   "الفلوس دي خرجت من الدرج خلاص — في الدرج {0} ج بس": "That money has already left the drawer — only {0} EGP in it",
   "نسخة إكسيل": "Excel copy",
   "ده اسم الوصفة الأصلية. اكتب اسم الوصفة الجديدة": "This is the original recipe's name. Enter the new recipe's name",
-  "في وصفة في البرنامج بالاسم ده. اكتب اسم تاني": "The app already has a recipe with this name. Enter another one"
+  "في وصفة في البرنامج بالاسم ده. اكتب اسم تاني": "The app already has a recipe with this name. Enter another one",
+  "الملف كبير قوي — لازم أقل من نص ميجا": "The file is too big — it must be under half a megabyte",
+  "مش مسموح لك تستورد وصفات — الأدمن يقدر يفتحها من الصلاحيات": "You are not allowed to import recipes — the admin can turn it on in Permissions"
 }

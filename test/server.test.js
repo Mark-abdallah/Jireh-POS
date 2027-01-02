@@ -59,3 +59,44 @@ test('tablet and phones: every account logs in with its own role, kitchen printe
   api.call('disableUser', { id: 2 });
   assert.match((await call('menu')).error, /الدخول/);
 });
+
+test('recipes go out and back as Excel from a browser, for recipe accounts only, with a backup before saving', async (t) => {
+  const ExcelJS = require('exceljs');
+  const db = openDb(':memory:');
+  db.exec(`INSERT OR REPLACE INTO settings VALUES ('strongPasswords','0'); INSERT INTO ingredients (id, name, unit) VALUES (1,'بن','جرام');
+    INSERT INTO products (id, name, name_en, category, price) VALUES (1,'لاتيه','Latte','قهوة',100),(2,'موكا','Mocha','قهوة',90); INSERT INTO recipes VALUES (1,1,18),(2,1,20)`);
+  const api = createApi(db);
+  api.call('setup', { name: 'محاسب', pin: '1234' });
+  api.call('login', { name: 'محاسب', pin: '1234' });
+  api.call('saveUser', { name: 'كاشير', pin: '2222', role: 'cashier' });
+  let copies = 0;
+  const gate = require('../electron/server').createGate({ api, beforeImport: async () => { copies += 1; } });
+  // نفس الطريق من الواي فاي ومن كود الفريق بالنت
+  for (const far of [false, true]) {
+    let token = '';
+    const call = async (name, args = {}) => {
+      try { const r = await (far ? gate.handleRemote('9.9.9.9', token, name, args, true) : gate.handle('1.1.1.1', token, name, args)); if (r.token) token = r.token; return r; } catch (e) { return { error: e.userMessage || e.message }; }
+    };
+    for (const name of ['exportRecipes', 'readRecipes', 'importRecipes']) assert.match((await call(name)).error, /الدخول الأول/);
+    await call('login', { name: 'كاشير', pin: '2222' });
+    for (const name of ['exportRecipes', 'readRecipes', 'importRecipes']) assert.match((await call(name)).error, /مش مسموح/);
+    assert.equal(copies, far ? 1 : 0);
+    token = '';
+    await call('login', { name: 'محاسب', pin: '1234' });
+    const all = (await call('exportRecipes')).data;
+    assert.match(all.name, /^الوصفات-\d{4}-\d\d-\d\d\.xlsx$/);
+    assert.equal((await call('readRecipes', { data: all.data })).data.length, far ? 3 : 2);
+    const one = (await call('exportRecipes', { id: 1 })).data;
+    assert.equal(one.name, 'وصفة-لاتيه.xlsx');
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(Buffer.from(one.data, 'base64'));
+    const name = far ? 'لاتيه نت' : 'لاتيه كبير';
+    wb.worksheets[0].getCell('B2').value = name;
+    const recipes = (await call('readRecipes', { data: Buffer.from(await wb.xlsx.writeBuffer()).toString('base64') })).data;
+    assert.deepEqual((await call('importRecipes', { recipes })).data, { added: 1, changed: 0 });
+    assert.ok(db.prepare('SELECT 1 FROM products WHERE name=?').get(name));
+    assert.match((await call('readRecipes', { data: 'AAAA' })).error, /إكسيل/);
+    assert.ok((await call('exportReport', {})).error && (await call('backup', {})).error);
+  }
+  assert.equal(copies, 2);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE details='وصفة-لاتيه.xlsx' AND user='محاسب'").get().n, 2);
+});

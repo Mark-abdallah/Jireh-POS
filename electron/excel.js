@@ -7,7 +7,9 @@ const { simple } = require('./plain-text');
 // كل ملف بيطلع من البرنامج: نفس كلام الشاشة، من غير همزات
 async function save(wb, file) {
   wb.eachSheet((ws) => ws.eachRow((row) => row.eachCell((cell) => { if (typeof cell.value === 'string') cell.value = simple(cell.value); })));
-  await wb.xlsx.writeFile(file);
+  // من غير مسار: المحتوى نفسه بيرجع (للموبايل والمتصفح)
+  if (!file) return Buffer.from(await wb.xlsx.writeBuffer());
+  return wb.xlsx.writeFile(file);
 }
 
 function valueOf(cell) {
@@ -244,13 +246,14 @@ async function exportRecipes({ recipes, ingredients, categories = [], copy = fal
     'اسم وقسم وسعر المنتج الموجود مبيتغيروش من هنا، بيتغيروا من البرنامج.',
     'اسم الخامة لازم يكون من صفحة «الخامات»، والكمية بنفس وحدتها.',
   ]).forEach((line) => help.addRow([line]));
-  await save(wb, file);
+  return save(wb, file);
 }
 
+// file: مسار، أو محتوى الملف نفسه
 async function readRecipes(file) {
   const refuse = (userMessage) => { throw Object.assign(new Error(), { userMessage }); };
   const wb = workbook();
-  try { await wb.xlsx.readFile(file); } catch { refuse('الملف مش بيتفتح — لازم يكون إكسيل بصيغة xlsx'); }
+  try { await (Buffer.isBuffer(file) ? wb.xlsx.load(file) : wb.xlsx.readFile(file)); } catch { refuse('الملف مش بيتفتح — لازم يكون إكسيل بصيغة xlsx'); }
   const ws = wb.worksheets.find((s) => simple(s.name).trim() === simple('الوصفات')) || wb.worksheets[0];
   const at = {};
   ws?.getRow(1).eachCell((c, i) => { at[simple(text(valueOf(c)))] ??= i; });
@@ -371,4 +374,7 @@ async function exportTables(doc, file) {
   await save(wb, file);
 }
 
-module.exports = { exportTables, importWorkbook, importPreps, exportReport, exportCount, readCount, exportSales, exportRecipes, readRecipes };
+// اسم ملف الوصفات: كلها، أو نسخة من وصفة واحدة
+const recipeFile = (data, day) => (data.copy ? `وصفة-${data.recipes[0].name.replace(/[\\/:*?"<>|]/g, ' ')}.xlsx` : `الوصفات-${day}.xlsx`);
+
+module.exports = { recipeFile, exportTables, importWorkbook, importPreps, exportReport, exportCount, readCount, exportSales, exportRecipes, readRecipes };
