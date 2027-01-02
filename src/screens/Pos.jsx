@@ -276,6 +276,19 @@ function PayModal({ order, methods, rates, canDiscount, hospOpen, onDiscount, on
   );
 }
 
+// الأوردر المفتوح في العمود الجانبي وهو مفيش أوردر مختار: يبان فيه إيه وعليه كام من غير ما يتفتح
+function OpenOrder({ o, onOpen }) {
+  const items = o.items.filter((i) => !i.for_item && !i.pack_id);
+  const waiting = o.items.some((i) => !i.sent);
+  return (
+    <button type="button" className="open-order" onClick={onOpen}>
+      <b>{o.table_no ? `ترابيزة ${o.table_no}` : `تيك أواي #${o.id}`}</b><b>{fmt(o.due ?? o.subtotal)} ج</b>
+      <span>{items.length ? items.map((i) => `${i.qty} × ${i.name}`).join('، ') : 'لسه مفيش طلبات'}</span>
+      <small>{[o.waiter, o.billed ? '🧾 مستني الدفع' : '', o.guest ? '📱 طلب العميل' : '', items.length && waiting ? 'في أصناف لسه متبعتتش للمطبخ' : ''].filter(Boolean).join(' · ')}</small>
+    </button>
+  );
+}
+
 export default function Pos() {
   const { run, toast, prompt, user, conn } = useUi();
   const [menu, setMenu] = useState(null);
@@ -506,13 +519,21 @@ export default function Pos() {
         )}
       </section>
 
-      <aside className="ticket">
-        {!order ? <p>اختار ترابيزة أو تيك أواي</p> : (
+      <aside className={order ? 'ticket' : 'ticket idle'}>
+        {!order ? (
           <>
+            <p>اختار ترابيزة أو تيك أواي</p>
+            {open.length > 0 && <h2>{`الأوردرات المفتوحة (${open.length})`}</h2>}
+            <div className="open-list">{open.map((o) => <OpenOrder key={o.id} o={o} onOpen={() => setOrder(o)} />)}</div>
+          </>
+        ) : (
+          <>
+            <div className="ticket-head">
             <h2>#{order.id} — {order.table_no ? `ترابيزة ${order.table_no}` : 'تيك أواي'}</h2>
             {!!order.guest && <div className="notice">طلب من العميل</div>}
             {takeaway(order) && !isWaiter && <button onClick={() => setSeating({ waiter: order.waiter || '' })}>قلبه ترابيزة</button>}
             {waiters.length > 0 && !isWaiter && <button onClick={() => setChoosing({ orderId: order.id })}>الويتر: {order.waiter || 'اختار'}</button>}
+            </div>
             <ul>
               {order.items.map((i) => { const step = stepOf(i); return (
                 <li key={i.id} className={`${i.sent ? 'sent' : ''}${i.for_item ? ' plus' : ''}`}>
@@ -540,16 +561,20 @@ export default function Pos() {
             {order.deposit > 0 && <div className="line"><span>مدفوع ديبوزيت</span><b>−{fmt(order.deposit)} ج</b></div>}
             <div className="total">{order.deposit > 0 ? 'الباقي' : 'الإجمالي'}: {fmt(order.due ?? order.subtotal)} ج</div>
             {stale(order) && <p className="warn-line">الحساب اتغيّر بعد الطباعة (المطبوع {fmt(order.billed_total)} ج) — اطبعه تاني</p>}
-            {canDiscount && order.items.length > 0 && <button onClick={() => setDiscounting(true)}>{order.discount > 0 ? 'تعديل الخصم' : 'الخصم'}</button>}
+            <div className="ticket-tools">
+              {canDiscount && order.items.length > 0 && <button onClick={() => setDiscounting(true)}>{order.discount > 0 ? 'تعديل الخصم' : 'الخصم'}</button>}
+              {!isWaiter && order.items.length > 0 && <button onClick={() => setPacking(order.id)}>تغليف</button>}
+              {!isWaiter && order.items.some((i) => i.sent) && (
+                <button onClick={() => run(() => call('print', { kind: 'kitchen', orderId: order.id, items: order.items.filter((i) => i.sent) }))}>إعادة طباعة تيكت المطبخ</button>
+              )}
+              {isManager && (order.items.length > 0 || !takeaway(order)) && <button className="danger" onClick={() => cancel(order.id, takeaway(order))}>{takeaway(order) ? 'إلغاء أوردر التيك أواي' : 'إلغاء الأوردر'}</button>}
+            </div>
             {!order.items.length && <button className="danger big" onClick={() => act(async () => { await call('closeEmptyOrder', { orderId: order.id }); setOrder(null); toast(takeaway(order) ? 'أوردر التيك أواي اتلغى' : 'الترابيزة اتقفلت'); })}>{takeaway(order) ? 'إلغاء أوردر التيك أواي (من غير طلب)' : 'إغلاق الترابيزة (من غير طلب)'}</button>}
-            <button disabled={!order.items.some((i) => !i.sent)} onClick={sendKitchen}>إرسال للمطبخ</button>
-            {!isWaiter && order.items.some((i) => i.sent) && (
-              <button onClick={() => run(() => call('print', { kind: 'kitchen', orderId: order.id, items: order.items.filter((i) => i.sent) }))}>إعادة طباعة تيكت المطبخ</button>
-            )}
-            {!isWaiter && order.items.length > 0 && <button onClick={() => setPacking(order.id)}>تغليف</button>}
-            {!isWaiter && <button className="big" disabled={!order.items.length && !order.event_fee} onClick={() => act(async () => { await call('print', { kind: 'customer', orderId: order.id }); setOrder(await call('order', { id: order.id })); })}>طباعة الحساب للعميل</button>}
-            {!isWaiter && <button className="primary big" onClick={() => act(async () => { setOrder(await call('order', { id: order.id })); setPaying(true); })}>تسجيل الدفع</button>}
-            {isManager && (order.items.length > 0 || !takeaway(order)) && <button className="danger" onClick={() => cancel(order.id, takeaway(order))}>{takeaway(order) ? 'إلغاء أوردر التيك أواي' : 'إلغاء الأوردر'}</button>}
+            <div className="ticket-main">
+              <button disabled={!order.items.some((i) => !i.sent)} onClick={sendKitchen}>إرسال للمطبخ</button>
+              {!isWaiter && <button className="big" disabled={!order.items.length && !order.event_fee} onClick={() => act(async () => { await call('print', { kind: 'customer', orderId: order.id }); setOrder(await call('order', { id: order.id })); })}>طباعة الحساب للعميل</button>}
+              {!isWaiter && <button className="primary big" onClick={() => act(async () => { setOrder(await call('order', { id: order.id })); setPaying(true); })}>تسجيل الدفع</button>}
+            </div>
           </>
         )}
       </aside>
