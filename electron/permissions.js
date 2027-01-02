@@ -10,7 +10,7 @@ const FEATURES = [
   { id: 'events', label: 'الحجوزات والمناسبات', handlers: ['events', 'quoteEvent', 'saveEvent', 'cancelEvent', 'eventHint', 'eventReceipt', 'addEventDeposit', 'voidEventDeposit', 'refundEventDeposit', 'addEventPurchase', 'voidEventPurchase'] },
   { id: 'sales', label: 'المبيعات والفريق', handlers: ['salesReport'] },
   { id: 'purchases', label: 'فواتير المشتريات', handlers: ['purchaseLists', 'checkPurchase', 'addPurchase', 'voidPurchase', 'proofPhoto'] },
-  { id: 'drawer', label: 'الدرج وتقفيل اليوم', handlers: ['drawer', 'addDrawerExpense', 'voidDrawerExpense', 'drawerSalaries', 'drawerSalary', 'payPayout', 'openingCash', 'closeShift', 'dayReport', 'addOwnerEntry', 'voidOwnerEntry'] },
+  { id: 'drawer', label: 'الدرج وتقفيل اليوم', handlers: ['drawer', 'addDrawerExpense', 'voidDrawerExpense', 'drawerSalaries', 'drawerSalary', 'payPayout', 'openingCash', 'closeShift', 'dayReport', 'addOwnerEntry', 'voidOwnerEntry', 'addTransfer', 'voidTransfer'] },
   { id: 'expenses', label: 'المصروفات ومراجعة المشتريات والعهدة', handlers: ['expenseLists', 'addExpense', 'voidExpense', 'shift', 'reviewPriceLine', 'cashierOps', 'reviewOps', 'walletPayments', 'saveAccount', 'mergeAccount', 'deleteAccount'] },
   { id: 'waste_add', label: 'تسجيل الهالك', handlers: ['wasteLists', 'addWaste', 'wasteItem'] },
   { id: 'waste', label: 'مراجعة الهالك وتواريخ الصلاحية والخصم من المرتب', handlers: ['wasteReport', 'voidWaste', 'deductWaste', 'expiryLots', 'addLot', 'removeLot', 'expireLot'] },

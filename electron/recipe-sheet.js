@@ -1,4 +1,5 @@
 // شيت الوصفات: يطلع إكسيل، ويرجع بعد التعديل أو بوصفات جديدة. كل خامة في سطر.
+// وممكن وصفة واحدة تطلع نسخة: تتغيّر في الملف وترجع وصفة جديدة بنفس تحلية ولبن وتغليف الأصلية.
 // الملف بيغيّر المكونات وكمياتها بس، والاسم والقسم والسعر للوصفة الجديدة. الوصفة اللي مش في الملف مبتتلمسش
 const { simple } = require('./plain-text');
 
@@ -7,7 +8,7 @@ const digits = (v) => String(v ?? '').trim().replace(/[٠-٩]/g, (d) => '٠١٢�
 const number = (v) => (digits(v) === '' ? NaN : Number(digits(v)));
 const round = (n) => Math.round(n * 1e6) / 1e6;
 
-module.exports = ({ all, log, tx, db, fail, backOffice }) => {
+module.exports = ({ all, run, log, tx, db, fail, backOffice, extras }) => {
   // الاسم زي ما هو الأول، وبعدها من غير همزات (ملفات البرنامج بتطلع من غيرها)
   const finder = (list) => {
     const exact = new Map(list.map((x) => [x.name.trim(), x]));
@@ -23,17 +24,23 @@ module.exports = ({ all, log, tx, db, fail, backOffice }) => {
     return by;
   };
 
-  const sheet = () => {
+  // id: وصفة واحدة علشان تتعمل منها وصفة جديدة، ومن غيره كل الوصفات
+  const sheet = ({ id: only } = {}) => {
     const ings = new Map(all('SELECT id, name, unit FROM ingredients').map((i) => [i.id, i]));
     const lines = linesOf();
+    const products = backOffice.kitchenData[1]().products;
+    const wanted = only ? products.filter((p) => p.id === Number(only)) : products;
+    if (!wanted.length && only) fail('المنتج مش موجود — حدّث الصفحة');
     return {
-      recipes: backOffice.kitchenData[1]().products.map((p) => ({ id: p.id, name: p.name, nameEn: p.nameEn, category: p.category, price: p.price,
+      copy: !!only,
+      categories: [...new Set(products.map((p) => p.category).filter(Boolean))],
+      recipes: wanted.map((p) => ({ id: p.id, name: p.name, nameEn: p.nameEn, category: p.category, price: p.price,
         items: [...(lines.get(p.id) || [])].filter(([id]) => ings.has(id)).map(([id, qty]) => [ings.get(id).name, qty, ings.get(id).unit]) })),
       ingredients: all('SELECT name, unit FROM ingredients WHERE gone=0 ORDER BY name'),
     };
   };
 
-  // recipes: [{ row, id, name, nameEn, category, price, items: [[الخامة, الكمية, الوحدة, السطر]] }]
+  // recipes: [{ row, id, name, nameEn, category, price, like (الوصفة المنسوخة منها), items: [[الخامة, الكمية, الوحدة, السطر]] }]
   function plan(recipes) {
     if (!Array.isArray(recipes) || !recipes.length) fail('مفيش وصفات في الملف');
     const products = all('SELECT id, name FROM products');
@@ -50,6 +57,8 @@ module.exports = ({ all, log, tx, db, fail, backOffice }) => {
       const numbered = byId.get(Number(r.id));
       const found = numbered && key(numbered.name) === key(name) ? numbered : product(name);
       if (!name) { wrong(r.row, 'اكتب اسم المنتج'); continue; }
+      const like = r.like ? product(r.like) : null;
+      if (r.like && found) { wrong(r.row, found === like ? 'ده اسم الوصفة الأصلية. اكتب اسم الوصفة الجديدة' : 'في وصفة في البرنامج بالاسم ده. اكتب اسم تاني'); continue; }
       if (!found && r.id) { wrong(r.row, 'الاسم مش موجود في البرنامج. لو دي وصفة جديدة، سيب خانة الكود فاضية'); continue; }
       const mark = found ? `#${found.id}` : key(name);
       if (seen.has(mark)) { wrong(r.row, 'المنتج مكرر في الملف'); continue; }
@@ -77,7 +86,7 @@ module.exports = ({ all, log, tx, db, fail, backOffice }) => {
       }
       if (out.problems.length > before) continue; // وصفة فيها غلطة مبتتسجلش ناقصة
       const list = [...rows].map(([ingredientId, qty]) => ({ ingredientId, qty }));
-      if (!found) { out.added.push({ name, nameEn: String(r.nameEn).trim(), category: String(r.category).trim(), price, rows: list }); continue; }
+      if (!found) { out.added.push({ name, nameEn: String(r.nameEn).trim(), category: String(r.category).trim(), price, like: like?.id, rows: list }); continue; }
       if (rows.size === old.size && list.every((x) => old.get(x.ingredientId) === x.qty)) { out.same += 1; continue; }
       out.changed.push({ id: found.id, name: found.name, rows: list,
         plus: list.filter((x) => !old.has(x.ingredientId)).length, minus: [...old.keys()].filter((id) => !rows.has(id)).length,
@@ -97,7 +106,16 @@ module.exports = ({ all, log, tx, db, fail, backOffice }) => {
       const { added, changed } = plan(recipes);
       if (!added.length && !changed.length) fail('مفيش حاجة جديدة في الملف تتسجل');
       for (const c of changed) backOffice.saveRecipe[1]({ productId: c.id, rows: c.rows });
-      for (const a of added) backOffice.createRecipe[1]({ ...a, sweet: { types: [] } });
+      for (const { like, ...a } of added) {
+        const id = backOffice.createRecipe[1]({ ...a, sweet: { types: [] } });
+        if (!like) continue;
+        run('UPDATE products SET (sweet_choice, sweet_kind, pack_group, pack_own) = (SELECT sweet_choice, sweet_kind, pack_group, pack_own FROM products WHERE id=?) WHERE id=?', like, id);
+        run('DELETE FROM product_sweets WHERE product_id=?', id);
+        run('DELETE FROM product_packs WHERE product_id=?', id);
+        extras().sweet.copy(like, id, 1);
+        extras().milk.copyLike(like, id);
+        run('INSERT INTO product_packs (product_id, place, ingredient_id, qty, once) SELECT ?, place, ingredient_id, qty, once FROM product_packs WHERE product_id=?', id, like);
+      }
       log('استيراد وصفات من إكسيل', `${added.length} جديدة، ${changed.length} اتعدلت`);
       return { added: added.length, changed: changed.length };
     })],

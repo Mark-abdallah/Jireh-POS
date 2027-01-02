@@ -11,9 +11,9 @@ module.exports = ({ db, all, get, run, log, fail, tx }) => {
     const rows = Array.isArray(saved) && saved.length ? saved : START;
     return rows.map((m) => ({ name: m.name, nameEn: m.nameEn || '', active: m.active !== false }));
   }
-  // كل جدول فيه خانة method: علشان تغيير الاسم يمشي على القديم كله، والمستخدمة متتمسحش
-  const tables = () => all("SELECT name FROM sqlite_master WHERE type='table'").map((t) => t.name).filter((t) => all(`PRAGMA table_info(${t})`).some((c) => c.name === 'method'));
-  const used = (name) => tables().some((t) => get(`SELECT 1 FROM ${t} WHERE method=? LIMIT 1`, name));
+  // كل جدول فيه خانة method (والتحويل فيه كمان to_method): علشان تغيير الاسم يمشي على القديم كله، والمستخدمة متتمسحش
+  const tables = () => all("SELECT name FROM sqlite_master WHERE type='table'").flatMap((t) => all(`PRAGMA table_info(${t.name})`).filter((c) => ['method', 'to_method'].includes(c.name)).map((c) => [t.name, c.name]));
+  const used = (name) => tables().some(([t, c]) => get(`SELECT 1 FROM ${t} WHERE ${c}=? LIMIT 1`, name));
   // نفس القايمة بتتشارك مع باقي البرنامج، فبتتحدث مكانها. المقفولة مش فيها
   const METHODS = [];
   const refresh = () => METHODS.splice(0, METHODS.length, ...list().filter((m) => m.active).map((m) => m.name));
@@ -42,9 +42,9 @@ module.exports = ({ db, all, get, run, log, fail, tx }) => {
     for (const r of next) if (!r.was && used(r.name)) fail(`«${r.name}» اسم متسجل بيه فلوس قبل كده — اختار اسم تاني`);
     // على مرحلتين علشان لو اتنين بدلوا أسمائهم مع بعض
     const renamed = next.filter((r) => r.was && r.was !== r.name);
-    for (const t of renamed.length ? tables() : []) {
-      renamed.forEach((r, i) => run(`UPDATE ${t} SET method=? WHERE method=?`, `~${i}~`, r.was));
-      renamed.forEach((r, i) => run(`UPDATE ${t} SET method=? WHERE method=?`, r.name, `~${i}~`));
+    for (const [t, c] of renamed.length ? tables() : []) {
+      renamed.forEach((r, i) => run(`UPDATE ${t} SET ${c}=? WHERE ${c}=?`, `~${i}~`, r.was));
+      renamed.forEach((r, i) => run(`UPDATE ${t} SET ${c}=? WHERE ${c}=?`, r.name, `~${i}~`));
     }
     run("INSERT INTO settings VALUES ('payMethods',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", JSON.stringify(next.map(({ was, ...m }) => m)));
     refresh();

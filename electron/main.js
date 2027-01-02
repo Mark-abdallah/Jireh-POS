@@ -538,10 +538,10 @@ const native = {
     }
     return { actual: found, unknown };
   },
-  async exportRecipes() {
+  async exportRecipes({ id } = {}) {
     requireUser('recipes');
-    const data = await api.call('recipeSheet');
-    const picked = await dialog.showSaveDialog(win, { defaultPath: `الوصفات-${localDate()}.xlsx`, filters: [{ name: 'Excel', extensions: ['xlsx'] }] });
+    const data = await api.call('recipeSheet', { id });
+    const picked = await dialog.showSaveDialog(win, { defaultPath: id ? `وصفة-${data.recipes[0].name.replace(/[\\/:*?"<>|]/g, ' ')}.xlsx` : `الوصفات-${localDate()}.xlsx`, filters: [{ name: 'Excel', extensions: ['xlsx'] }] });
     if (picked.canceled) return null;
     await exportRecipes(data, picked.filePath);
     return picked.filePath;

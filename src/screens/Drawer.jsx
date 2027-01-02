@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import InvoiceView from '../InvoiceView';
 import { SupplierSelect, Field, ProofPhoto, ProofView, call, can, fmt, useUi } from '../ui';
 import { CollectModal } from '../Credit';
+import Transfer from '../Transfer';
 
 const NOTES = [200, 100, 50, 20, 10, 5, 1, 0.5];
 
@@ -85,6 +86,8 @@ export default function Drawer() {
             {row('مصروفاتي ومشترياتي من الدرج', drawer.expenses.reduce((s, e) => s + e.amount, 0))}
             {drawer.otherSpent > 0 && row('مسحوبات من الدرج (غيرك)', drawer.otherSpent)}
             {drawer.ownerCash > 0 && row('مسحوبات صاحب الكافيه (كاش)', drawer.ownerCash)}
+            {drawer.transferOut > 0 && row('اتحول من الدرج لخزنة تانية', drawer.transferOut)}
+            {drawer.transferIn > 0 && row('اتحول للدرج من خزنة تانية', drawer.transferIn)}
             {row('المفروض في الدرج', drawer.expectedCash, true)}
             {row('المفروض إلكتروني', drawer.expectedElectronic)}
             {drawer.creditTotal > 0 && row('آجل النهارده على العملاء (مش في الدرج)', drawer.creditTotal)}
@@ -205,6 +208,8 @@ export default function Drawer() {
             <div className="total">الإجمالي: {fmt(drawer.owing.reduce((s, c) => s + c.balance, 0))} ج</div>
           </div>
         )}
+
+        <Transfer drawer={drawer} reload={load} />
 
         <div className="card">
           <h2>خاص بصاحب الكافيه</h2>

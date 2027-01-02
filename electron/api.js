@@ -132,7 +132,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
     const open = get('SELECT * FROM shifts WHERE closed_at IS NULL ORDER BY id DESC LIMIT 1');
     if (open) {
       // وردية فاضية اتفتحت بعد تقفيل امبارح تاخد تاريخ النهارده
-      const used = open.opening_cash || get('SELECT 1 FROM orders WHERE shift_id=?', open.id) || get('SELECT 1 FROM expenses WHERE shift_id=?', open.id) || get('SELECT 1 FROM event_deposits WHERE shift_id=?', open.id) || get('SELECT 1 FROM customer_payments WHERE shift_id=?', open.id);
+      const used = open.opening_cash || get('SELECT 1 FROM orders WHERE shift_id=?', open.id) || get('SELECT 1 FROM expenses WHERE shift_id=?', open.id) || get('SELECT 1 FROM event_deposits WHERE shift_id=?', open.id) || get('SELECT 1 FROM customer_payments WHERE shift_id=?', open.id) || get('SELECT 1 FROM transfers WHERE shift_id=?', open.id);
       if (used || open.business_date === localDate()) return open;
       run('UPDATE shifts SET business_date=?, opened_at=?, opened_by=? WHERE id=?', localDate(), stamp(), user.name, open.id);
       return get('SELECT * FROM shifts WHERE id=?', open.id);
@@ -366,12 +366,19 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
     const collectedCash = sum(collections, (m) => m === 'كاش');
     const collectedElectronic = sum(collections, (m) => m !== 'كاش');
     const credits = credit.billsOf(shiftId);
+    const moved = transfers.of(shiftId);
+    const movedCash = transfers.cashOf(moved);
+    const electronicLeft = transfers.electronic([...paid, ...deposits, ...collections], moved);
     const ownerCash = money(get("SELECT COALESCE(SUM(amount),0) AS v FROM owner_draws WHERE shift_id=? AND voided=0 AND kind='مسحوبات شخصية'", shiftId).v);
     const held = all("SELECT id FROM orders WHERE status='hosp' AND shift_id=? ORDER BY id", shiftId).map((o) => orderFull(o.id));
     return {
       ...shift,
       charged: shift?.charge_id ? get('SELECT e.name, a.amount FROM adjustments a JOIN employees e ON e.id=a.employee_id WHERE a.id=? AND a.voided=0', shift.charge_id) || null : null,
       ownerCash,
+      transfers: moved,
+      transferOut: movedCash.out,
+      transferIn: movedCash.in,
+      electronicLeft,
       held: held.map((o) => ({ id: o.id, table_no: o.table_no, type: o.type, due: o.due, reason: o.hosp_reason, by: o.hosp_by })),
       heldTotal: money(held.reduce((s, o) => s + o.due, 0)),
       payments: paid,
@@ -385,8 +392,8 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       depositElectronic,
       cashSales,
       cashSpent,
-      expectedCash: money(shift.opening_cash + cashSales + depositCash + collectedCash - cashSpent - ownerCash),
-      expectedElectronic: money(sum(paid, (m) => m !== 'كاش') + depositElectronic + collectedElectronic),
+      expectedCash: money(shift.opening_cash + cashSales + depositCash + collectedCash + movedCash.in - movedCash.out - cashSpent - ownerCash),
+      expectedElectronic: sum(electronicLeft, () => true),
       openOrders: get("SELECT COUNT(*) AS n FROM orders WHERE status='open' AND (event_main=1 OR EXISTS (SELECT 1 FROM order_items WHERE order_id=orders.id))").n,
     };
   }
@@ -647,6 +654,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
   const { audit } = require('./audit')({ all, get });
   const events = require('./events')({ all, get, run, log, fail, money, amountOf, stamp, localDate, tx: (fn) => tx(db, fn), user: () => user, can: (f) => can(f), METHODS, payProof, currentShift, addPurchase: (a) => purchases.addPurchase(a), voidPurchase: (a) => handlers.voidPurchase[1](a) });
   const credit = require('./credit')({ db, all, get, run, log, fail, money, amountOf, stamp, tx, currentShift, user: () => user, on: (f) => on(f), METHODS, payProof });
+  const transfers = require('./transfers')({ db, all, get, run, log, fail, money, amountOf, stamp, tx, currentShift, user: () => user, can: (f) => can(f), METHODS, drawerCash: () => shiftSummary(currentShift().id).expectedCash });
   const settingText = (v) => (v === undefined || v === '' ? 'فاضي' : v === '1' ? 'مفتوح / 1' : v === '0' ? 'مقفول / 0' : v);
 
   const supply = require('./supply')({ all, get, run, log, fail, money, amountOf, stamp, localDate, tx: (fn) => tx(db, fn), user: () => user });
@@ -1096,7 +1104,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
       const electronic = amountOf(actualElectronic, 'الإلكتروني الفعلي');
       run('UPDATE shifts SET closed_at=?, closed_by=?, expected_cash=?, actual_cash=?, expected_electronic=?, actual_electronic=?, note=? WHERE id=?',
         stamp(), user.name, s.expectedCash, cash, s.expectedElectronic, electronic, note || '', s.id);
-      log('تقفيل اليوم', `كاش ${cash}/${s.expectedCash} — إلكتروني ${electronic}/${s.expectedElectronic}${s.heldTotal ? ` — ضيافة معلقة على الكاشير ${s.heldTotal}` : ''}${s.ownerCash ? ` — مسحوبات صاحب الكافيه ${s.ownerCash}` : ''}${s.creditTotal ? ` — آجل النهارده ${s.creditTotal}` : ''}`);
+      log('تقفيل اليوم', `كاش ${cash}/${s.expectedCash} — إلكتروني ${electronic}/${s.expectedElectronic}${s.heldTotal ? ` — ضيافة معلقة على الكاشير ${s.heldTotal}` : ''}${s.ownerCash ? ` — مسحوبات صاحب الكافيه ${s.ownerCash}` : ''}${s.creditTotal ? ` — آجل النهارده ${s.creditTotal}` : ''}${s.transferOut ? ` — اتحول من الدرج ${s.transferOut}` : ''}${s.transferIn ? ` — اتحول للدرج ${s.transferIn}` : ''}`);
       chargeShort(s, money(s.expectedCash - cash));
       return shiftSummary(s.id);
     })],
@@ -1155,6 +1163,7 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
         chargesCashier: chargesCashier(), chargeTo: employeeOf(user.name)?.name || null,
         expectedCash: s.expectedCash, expectedElectronic: s.expectedElectronic, openOrders: s.openOrders, expenses: rows, held: s.held, heldTotal: s.heldTotal,
         owner: ownerRows(s.id), ownerCash: s.ownerCash,
+        methods: [...METHODS], transfers: s.transfers, transferOut: s.transferOut, transferIn: s.transferIn, electronicLeft: s.electronicLeft,
         otherSpent: money(s.cashSpent - rows.reduce((sum, r) => sum + r.amount, 0)),
         types: all("SELECT name FROM expense_types WHERE name NOT IN ('مرتبات','إيجار','سلف')").map((t) => t.name),
         suppliers: supplierNames(),
@@ -1373,10 +1382,10 @@ function createApi(db, photos = { save: () => 'photo.jpg', read: () => null }, {
     }],
   };
 
-  Object.assign(handlers, events.handlers, credit.handlers);
+  Object.assign(handlers, events.handlers, credit.handlers, transfers.handlers);
   const policy = require('./policy')({ get, run, fail });
   const backOffice = require('./back-office')({ hashPin, db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, policy, can, payProof, sectionOf: (c) => menu.resolve(c), ownPacks: (...a) => packing.ownPacks(...a), pinMilk: (id) => extras.milk.pin(id), sweet: () => extras.sweet, milk: () => extras.milk, isBaseMilk: (id) => extras.milk.base()?.id === id, sizes: () => sizes, addons: () => addons });
-  Object.assign(handlers, backOffice, require('./recipe-sheet')({ all, log, tx, db, fail, backOffice }));
+  Object.assign(handlers, backOffice, require('./recipe-sheet')({ all, run, log, tx, db, fail, backOffice, extras: () => extras }));
   const purchases = require('./purchases')({ db, all, get, run, log, fail, amountOf, money, stamp, localDate, currentShift, moveStock, reverseMoves, tx, METHODS, user: () => user, isBoss: () => can('expenses'), can, policy, setCost, proof, payProof });
   Object.assign(handlers, purchases.handlers);
 

@@ -199,7 +199,8 @@ async function readCount(file) {
 
 // شيت الوصفات: كل خامة في سطر، وصفحة تانية فيها أسماء الخامات ووحداتها
 const RECIPE_HEADS = ['الكود', 'المنتج', 'الاسم بالإنجليزي', 'القسم', 'سعر البيع', 'الخامة', 'الكمية', 'الوحدة'];
-async function exportRecipes({ recipes, ingredients }, file) {
+const LIKE = 'منسوخة من'; // في ملف الوصفة الواحدة بس
+async function exportRecipes({ recipes, ingredients, categories = [], copy = false }, file) {
   const wb = workbook();
   const sheet = (name, heads, widths) => {
     const ws = wb.addWorksheet(name, { views: [{ rightToLeft: true, state: 'frozen', ySplit: 1 }] });
@@ -209,20 +210,40 @@ async function exportRecipes({ recipes, ingredients }, file) {
     widths.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
     return ws;
   };
-  const ws = sheet('الوصفات', RECIPE_HEADS, [8, 30, 28, 20, 12, 30, 12, 10]);
-  for (const r of recipes) for (const [name, qty, unit] of r.items.length ? r.items : [['', '', '']]) ws.addRow([r.id, r.name, r.nameEn, r.category, r.price, name, qty, unit]);
-  ws.autoFilter = { from: 'A1', to: 'H1' };
+  const ws = sheet('الوصفات', copy ? [...RECIPE_HEADS, LIKE] : RECIPE_HEADS, [8, 30, 28, 20, 12, 30, 12, 10, 26]);
+  if (copy) {
+    // وصفة واحدة تتعدل وترجع وصفة جديدة: من غير كود، والاسم في أول سطر بس علشان يتغير مرة واحدة
+    const r = recipes[0];
+    (r.items.length ? r.items : [['', '', '']]).forEach((item, i) => ws.addRow(i ? ['', '', '', '', '', ...item] : ['', r.name, r.nameEn, r.category, r.price, ...item, r.name]));
+    for (const c of ['B2', 'C2', 'D2', 'E2']) ws.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } };
+  } else for (const r of recipes) for (const [name, qty, unit] of r.items.length ? r.items : [['', '', '']]) ws.addRow([r.id, r.name, r.nameEn, r.category, r.price, name, qty, unit]);
+  if (!copy) ws.autoFilter = { from: 'A1', to: 'H1' };
   const list = sheet('الخامات', ['الخامة', 'الوحدة'], [34, 12]);
   ingredients.forEach((i) => list.addRow([i.name, i.unit]));
+  const groups = sheet('الاقسام', ['القسم'], [30]);
+  categories.forEach((c) => groups.addRow([c]));
+  // القسم والخامة بيتختاروا من قايمة، وممكن يتكتبوا باليد
+  // على العمود كله مرة واحدة، علشان الملف ميبقاش فيه سطور فاضية
+  const choose = (col, name, n) => { if (n) ws.dataValidations.add(`${col}2:${col}5000`, { type: 'list', allowBlank: true, showErrorMessage: false, formulae: [`'${name}'!$A$2:$A$${n + 1}`] }); };
+  choose('D', 'الاقسام', categories.length);
+  choose('F', 'الخامات', ingredients.length);
   const help = sheet('طريقة الاستخدام', ['الشرح'], [110]);
-  ['كل خامة في سطر لوحدها.',
+  (copy ? [
+    'الملف ده نسخة من وصفة، علشان تعمل منها وصفة جديدة. الوصفة الأصلية مش هتتغير.',
+    'غيّر الخانات الصفرا: الاسم بالعربي وبالإنجليزي، والقسم من القايمة، وسعر البيع.',
+    'غيّر الكميات، أو زوّد سطر بخامة، أو امسح سطر خامة. كل خامة في سطر لوحدها.',
+    'اسم الخامة من القايمة، والكمية بنفس وحدتها.',
+    'الوصفة الجديدة بتاخد نفس اختيارات التحلية واللبن والتغليف بتاعة الأصلية، وتقدر تغيرها بعد كده من البرنامج.',
+    'عايز كذا وصفة؟ انسخ السطور كلها تحت بعض، وغيّر الاسم في كل نسخة.',
+    'احفظ الملف، وبعدين من شاشة الوصفات دوس «استيراد إكسيل».',
+  ] : ['كل خامة في سطر لوحدها.',
     'وصفة جديدة: اكتبها تحت آخر سطر، وسيب خانة الكود فاضية، واكتب الاسم بالعربي وبالإنجليزي والقسم وسعر البيع والخامات.',
     'لو الوصفة فيها كذا خامة، اكتب اسم المنتج في أول سطر، وممكن تسيبه فاضي في اللي تحته.',
     'تعديل وصفة موجودة: غيّر الكمية، أو زوّد سطر بخامة، أو امسح سطر الخامة. الوصفة بتتسجل بالخامات اللي في الملف بالظبط.',
     'الوصفة اللي تمسحها كلها من الملف مبتتمسحش من البرنامج، بتفضل زي ما هي.',
     'اسم وقسم وسعر المنتج الموجود مبيتغيروش من هنا، بيتغيروا من البرنامج.',
     'اسم الخامة لازم يكون من صفحة «الخامات»، والكمية بنفس وحدتها.',
-  ].forEach((line) => help.addRow([line]));
+  ]).forEach((line) => help.addRow([line]));
   await save(wb, file);
 }
 
@@ -235,6 +256,7 @@ async function readRecipes(file) {
   ws?.getRow(1).eachCell((c, i) => { at[simple(text(valueOf(c)))] ??= i; });
   const col = Object.fromEntries(['id', 'name', 'nameEn', 'category', 'price', 'ingredient', 'qty', 'unit'].map((k, i) => [k, at[simple(RECIPE_HEADS[i])]]));
   if (!col.name || !col.ingredient || !col.qty) refuse('الملف لازم يكون فيه أعمدة «المنتج» و«الخامة» و«الكمية» — صدّر الوصفات من البرنامج واكتب في نفس الملف');
+  const likeAt = at[simple(LIKE)];
   const recipes = [];
   ws.eachRow((row, n) => {
     if (n === 1) return;
@@ -246,7 +268,7 @@ async function readRecipes(file) {
     if (id || name || !r) {
       const same = recipes.find((x) => x.id === id && x.name === name);
       if (same) r = same;
-      else recipes.push(r = { row: n, id, name, nameEn: v('nameEn'), category: v('category'), price: v('price'), items: [] });
+      else recipes.push(r = { row: n, id, name, nameEn: v('nameEn'), category: v('category'), price: v('price'), ...(likeAt && text(valueOf(row.getCell(likeAt))) ? { like: text(valueOf(row.getCell(likeAt))) } : {}), items: [] });
     }
     if (ingredient || qty) r.items.push([ingredient, qty, unit, n]);
   });

@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS purchase_lines (id INTEGER PRIMARY KEY, purchase_id I
 CREATE TABLE IF NOT EXISTS price_history (id INTEGER PRIMARY KEY, ingredient_id INTEGER NOT NULL, price REAL NOT NULL, prev_price REAL, at TEXT NOT NULL, by TEXT, source TEXT NOT NULL, ref INTEGER, note TEXT);
 CREATE TABLE IF NOT EXISTS stock_counts (id INTEGER PRIMARY KEY, at TEXT NOT NULL, by TEXT, ingredient_id INTEGER NOT NULL, system_qty REAL NOT NULL, actual_qty REAL NOT NULL, unit_cost REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS owner_draws (id INTEGER PRIMARY KEY, shift_id INTEGER NOT NULL, kind TEXT NOT NULL, amount REAL NOT NULL, details TEXT NOT NULL, note TEXT, at TEXT NOT NULL, by TEXT, voided INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS transfers (id INTEGER PRIMARY KEY, shift_id INTEGER NOT NULL, method TEXT NOT NULL, to_method TEXT NOT NULL, amount REAL NOT NULL, reason TEXT NOT NULL, taken_by TEXT NOT NULL, at TEXT NOT NULL, by TEXT, voided INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS waste (id INTEGER PRIMARY KEY, at TEXT NOT NULL, shift_id INTEGER, kind TEXT NOT NULL, product_id INTEGER, ingredient_id INTEGER, item TEXT NOT NULL, qty REAL NOT NULL, unit TEXT, cost REAL NOT NULL DEFAULT 0, employee_id INTEGER, employee_name TEXT, nth INTEGER NOT NULL DEFAULT 0, pct REAL NOT NULL DEFAULT 0, charge REAL NOT NULL DEFAULT 0, adjustment_id INTEGER, note TEXT, by TEXT, lot_id INTEGER, voided INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS expiry_lots (id INTEGER PRIMARY KEY, ingredient_id INTEGER NOT NULL, qty REAL NOT NULL, expires_on TEXT NOT NULL, note TEXT, at TEXT NOT NULL, by TEXT, status TEXT NOT NULL DEFAULT 'active', waste_id INTEGER);
 CREATE TABLE IF NOT EXISTS payout_requests (id INTEGER PRIMARY KEY, employee_id INTEGER NOT NULL, month TEXT NOT NULL, amount REAL NOT NULL, available REAL NOT NULL, note TEXT, status TEXT NOT NULL DEFAULT 'pending', requested_by TEXT NOT NULL, requested_at TEXT NOT NULL, decided_by TEXT, decided_at TEXT, decision_note TEXT, adjustment_id INTEGER);
@@ -68,7 +69,7 @@ const INDEXES = {
   expenses: ['shift_id', 'at', 'purchase_ref'], purchases: ['shift_id', 'at', 'supplier_id'], purchase_lines: ['purchase_id', 'ingredient_id'], supplier_txns: ['supplier_id', 'purchase_id', 'expense_id'],
   recipes: ['product_id', 'ingredient_id'], prep_items: ['prep_id'], batches: ['prep_id', 'at'], products: ['size_of'],
   waste: ['shift_id', 'at', 'employee_id'], adjustments: ['employee_id, month', 'expense_id'], attendance: ['employee_id, day', 'day'], leaves: ['employee_id'], salaries: ['employee_id, month', 'expense_id'], rents: ['expense_id'],
-  price_history: ['ingredient_id'], stock_counts: ['at', 'ingredient_id'], expiry_lots: ['ingredient_id'], owner_draws: ['shift_id'], guest_requests: ['status', 'ms', 'order_id'], reviews: ['order_id', 'at'],
+  price_history: ['ingredient_id'], stock_counts: ['at', 'ingredient_id'], expiry_lots: ['ingredient_id'], owner_draws: ['shift_id'], transfers: ['shift_id'], guest_requests: ['status', 'ms', 'order_id'], reviews: ['order_id', 'at'],
   event_deposits: ['event_id', 'shift_id'], events: ['starts_at'], shifts: ['business_date', 'closed_at'], supply_lines: ['order_id', 'ingredient_id'],
 };
 // اللي مفتوح والمستني عدد صغير وسط كل الأوردرات والسجل، فليه فهرس لوحده

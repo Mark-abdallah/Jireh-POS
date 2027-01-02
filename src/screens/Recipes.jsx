@@ -162,7 +162,7 @@ export default function Recipes({ sub }) {
             <thead><tr><th>المنتج</th><th>English</th><th>القسم</th><th>المكونات</th><th /></tr></thead>
             <tbody>
               {data.products.filter((p) => (search ? matches(`${p.name} ${p.nameEn || ''}`, search) : inSection(p))).map((p) => (
-                <tr key={p.id}><td>{p.name}{p.size && <small className="tag">{`حجم ${p.size}`}</small>}</td><td dir="ltr" data-keep="1">{p.nameEn}</td><td>{p.category}</td><td>{data.recipes.filter((r) => r.id === p.id && !isPack(r)).length}</td><td><button onClick={() => openRecipe(p)}>تعديل الوصفة</button></td></tr>
+                <tr key={p.id}><td>{p.name}{p.size && <small className="tag">{`حجم ${p.size}`}</small>}</td><td dir="ltr" data-keep="1">{p.nameEn}</td><td>{p.category}</td><td>{data.recipes.filter((r) => r.id === p.id && !isPack(r)).length}</td><td><button onClick={() => openRecipe(p)}>تعديل الوصفة</button>{can(user, 'recipes') && <>{' '}<button onClick={() => run(async () => { const f = await call('exportRecipes', { id: p.id }); if (f) toast(`اتحفظ: ${f}`); })}>نسخة إكسيل</button></>}</td></tr>
               ))}
             </tbody>
           </table>

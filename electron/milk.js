@@ -56,8 +56,16 @@ module.exports = ({ db, all, get, run, log, fail, tx, names }) => {
     }
   }
   const copy = (from, to, factor) => run('INSERT INTO product_milks SELECT ?, ingredient_id, ROUND(qty*?, 4) FROM product_milks WHERE product_id=?', to, factor, from);
+  // وصفة منسوخة بكميات مختلفة: باقي الأنواع بتزيد وتقل بنفس نسبة لبن المكونات. ولو اللبن اتشال من الوصفة، اختياره مبيتنقلش
+  function copyLike(from, to) {
+    const line = (id) => lineFrom(all(`${LINES} AND r.product_id=? ORDER BY r.rowid`, id), base()?.id);
+    const [old, now] = [line(from), line(to)];
+    if (!now) return;
+    run('UPDATE products SET milk_choice=(SELECT milk_choice FROM products WHERE id=?) WHERE id=?', from, to);
+    copy(from, to, old ? now.qty / old.qty : 1);
+  }
   return {
-    base, pin, own, ownAll, drop, save, copy,
+    base, pin, own, ownAll, drop, save, copy, copyLike,
     handlers: {
       // قسم اللبن جوه الوصفة. mine: اللي متحدد للوصفة دي، وnull = لسه ماشية على كل الأنواع
       recipeMilk: ['accountant', ({ productId } = {}) => {

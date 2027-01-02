@@ -88,3 +88,32 @@ test('a file that is not the recipe sheet is refused', async (t) => {
   const wb = new ExcelJS.Workbook(); wb.addWorksheet('x').addRow(['الخامة', 'الرصيد']); await wb.xlsx.writeFile(file);
   await assert.rejects(() => readRecipes(file), (e) => /صدّر الوصفات/.test(e.userMessage));
 });
+
+test('one recipe goes out, is renamed and changed, and comes back as a new recipe; the original stays', async (t) => {
+  const { db, api, rows, file } = setup(t);
+  db.exec(`INSERT INTO ingredients (id, name, unit) VALUES (4,'لبن لوز','مل'),(5,'سكر','جرام');
+    UPDATE products SET sweet_choice=0, milk_choice=1 WHERE id=1; INSERT INTO product_milks VALUES (1,2,200.5),(1,4,100.25)`);
+  await exportRecipes(api.call('recipeSheet', { id: 1 }), file);
+  const open = async (change) => { const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(file); change(wb.worksheets[0], wb); await wb.xlsx.writeFile(file); return readRecipes(file); };
+  // من غير تغيير الاسم: مفيش حاجة بتتسجل، حتى لو الكميات اتغيرت
+  let recipes = await open((ws, wb) => {
+    assert.deepEqual([ws.rowCount, ws.getCell('B3').value], [3, '']);
+    assert.match(ws.getCell('D2').dataValidation.formulae[0], /الاقسام/);
+    assert.ok(wb.getWorksheet('الاقسام') && wb.getWorksheet('الخامات'));
+    ws.getCell('G3').value = 401;
+  });
+  let check = api.call('checkRecipes', { recipes });
+  assert.deepEqual([check.added, check.changed], [[], []]);
+  assert.match(check.problems[0].why, /الأصلية/);
+  recipes = await open((ws) => { ws.getCell('B2').value = 'لاتيه كبير'; ws.getCell('C2').value = 'Big Latte'; ws.getCell('D2').value = 'شاي'; ws.getCell('E2').value = 130; });
+  check = api.call('checkRecipes', { recipes });
+  assert.deepEqual([check.added, check.problems], [[{ name: 'لاتيه كبير', category: 'شاي', price: 130, count: 2 }], []]);
+  assert.deepEqual(api.call('importRecipes', { recipes }), { added: 1, changed: 0 });
+  const made = db.prepare("SELECT * FROM products WHERE name='لاتيه كبير'").get();
+  assert.deepEqual([made.category, made.price, made.sweet_choice, made.milk_choice, rows(made.id)], ['شاي', 130, 0, 1, [[1, 18], [2, 401]]]);
+  // باقي أنواع اللبن بنفس النسبة
+  assert.deepEqual(db.prepare('SELECT ingredient_id AS i, qty FROM product_milks WHERE product_id=? ORDER BY i').all(made.id).map((r) => [r.i, r.qty]), [[2, 401], [4, 200.5]]);
+  assert.deepEqual(rows(1), [[1, 18], [2, 200.5]]);
+  // نفس الملف تاني: مبيتكررش ومبيعدّلش اللي نزلت
+  assert.match(api.call('checkRecipes', { recipes }).problems[0].why, /بالاسم ده/);
+});
